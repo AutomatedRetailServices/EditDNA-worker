@@ -335,6 +335,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - **v11 (3120:486, 27 nov):** Selly más pequeña (200 px) parada sobre un piso suave con sombra. Logo sin cambiar (la PO lo va a cambiar).
 - **v12 (3121:502, 28 nov):** encabezado en capa propia estilo TikCut con el degradado de Create (azul #2E7AFF → morado #8C4DFF) y brillos suaves; "Good morning, Swanny" sin la mano, blanco 24 px; "Create · Edit · Post = **Sale**" blanco con Sale en rosa claro; avatar blanco translúcido; el contenido va en una tarjeta blanca con esquinas de 32 px arriba.
 - **v13 (3122:518, 28 nov):** logo CutSell.ai en el encabezado (letras blancas, ".ai" rosa claro; el logo se cambiará después); "Good morning, Swanny" centrado debajo de Selly, estilo Claude, 26 px oscuro, con "Create · Edit · Post = Sale" debajo; Record/Upload debajo del saludo; la tarjeta blanca va de y 120 a 656 (termina antes de "Editing with") con esquinas redondeadas abajo también.
+- **v14 (3123:520, 28 nov):** igual que v13, pero el degradado de Create cubre toda la pantalla: la tarjeta blanca flota encima y debajo de ella siguen el azul→morado, "Editing with" y la barra (blancas).
 - Nada cambió en la app todavía.
 
 ## Pendiente · Xcode 27 antes de abril 2027
