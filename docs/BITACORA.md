@@ -339,6 +339,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - **v15 (3124:522, 28 nov):** Record y Upload como botones de la cámara del iPhone, más abajo en la tarjeta (centro y=584): aro blanco de 66 px con borde gris; Record = punto rosa (#F23468) como el botón de grabar; Upload = cuadro redondeado como el "stop" pero con el degradado de Create y flecha blanca. Texto chico debajo de cada uno. Las pastillas viejas quedan ocultas en el frame.
 - **v16 (3125:524, 28 nov):** como TikCut: "Good morning, Swanny" (blanco 28 px) y "Create · Edit · Post = Sale" (blanco, Sale rosa claro) arriba en la barra de color, debajo del logo; la tarjeta blanca empieza en y 192; Selly y los botones de cámara centrados dentro.
 - **v17 (3126:526, 28 nov):** mismas medidas y orden que TikCut (captura de la PO): fila logo/perfil centrada en y 88 (perfil 34 px), saludo 23 px en y 121, frase 15 px debajo, tarjeta gris claro desde y 198 con esquinas de 28 px y hasta abajo (como TikCut), Selly 200 px en y 257–457, botones de cámara donde TikCut tiene "Tap + to start" y sus botones, "Editing with" en y 667 y barra en y 753.
+- **v18 (3127:528, 28 nov):** como el ejemplo de la PO (mascota sobre fondo de color): sin tarjeta blanca; fondo de pantalla completa de arriba a abajo #2E7AFF → #6B66FF → #9E8CFF → #E6E0FF (claro abajo); piso de Selly blanco suave; aros de los botones blancos y textos Record/Upload en blanco; misma organización y medidas de v17.
 - Nada cambió en la app todavía.
 
 ## Pendiente · Xcode 27 antes de abril 2027
