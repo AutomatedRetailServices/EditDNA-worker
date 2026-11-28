@@ -337,6 +337,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - **v13 (3122:518, 28 nov):** logo CutSell.ai en el encabezado (letras blancas, ".ai" rosa claro; el logo se cambiará después); "Good morning, Swanny" centrado debajo de Selly, estilo Claude, 26 px oscuro, con "Create · Edit · Post = Sale" debajo; Record/Upload debajo del saludo; la tarjeta blanca va de y 120 a 656 (termina antes de "Editing with") con esquinas redondeadas abajo también.
 - **v14 (3123:520, 28 nov):** igual que v13, pero el degradado de Create cubre toda la pantalla: la tarjeta blanca flota encima y debajo de ella siguen el azul→morado, "Editing with" y la barra (blancas).
 - **v15 (3124:522, 28 nov):** Record y Upload como botones de la cámara del iPhone, más abajo en la tarjeta (centro y=584): aro blanco de 66 px con borde gris; Record = punto rosa (#F23468) como el botón de grabar; Upload = cuadro redondeado como el "stop" pero con el degradado de Create y flecha blanca. Texto chico debajo de cada uno. Las pastillas viejas quedan ocultas en el frame.
+- **v16 (3125:524, 28 nov):** como TikCut: "Good morning, Swanny" (blanco 28 px) y "Create · Edit · Post = Sale" (blanco, Sale rosa claro) arriba en la barra de color, debajo del logo; la tarjeta blanca empieza en y 192; Selly y los botones de cámara centrados dentro.
 - Nada cambió en la app todavía.
 
 ## Pendiente · Xcode 27 antes de abril 2027
