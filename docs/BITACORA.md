@@ -332,6 +332,8 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
   Espacio "Selly (arrastra la imagen de Selly aquí)" 203×330 en (94,128) y una instancia de Logo/Horizontal (3003:5928) de 170 px debajo.
 - La imagen no se puede subir a Figma desde aquí (proxy); la PO la arrastra al espacio. Mockup compuesto aparte para verlo.
 - Pendiente de la PO: permiso para guardar el arte de Selly en el repo público; el logo de Figma aún usa la bolsa vieja, no el carrito nuevo.
+- **v11 (3120:486, 27 nov):** Selly más pequeña (200 px) parada sobre un piso suave con sombra. Logo sin cambiar (la PO lo va a cambiar).
+- **v12 (3121:502, 28 nov):** encabezado en capa propia estilo TikCut con el degradado de Create (azul #2E7AFF → morado #8C4DFF) y brillos suaves; "Good morning, Swanny" sin la mano, blanco 24 px; "Create · Edit · Post = **Sale**" blanco con Sale en rosa claro; avatar blanco translúcido; el contenido va en una tarjeta blanca con esquinas de 32 px arriba.
 - Nada cambió en la app todavía.
 
 ## Pendiente · Xcode 27 antes de abril 2027
