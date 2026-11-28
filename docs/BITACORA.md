@@ -343,6 +343,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - **v19 (3128:10402, 28 nov):** fondo de v18 + encabezado con el formato de TikCut: cuadrito de 32 px (blanco 22 %, esquinas 9) con play blanco, "CutSell.ai" 18 px blanco (".ai" rosa claro) a su lado, perfil 34 px a la derecha; saludo 22 px y frase 15 px como "Up late, Swanny". El logo horizontal viejo queda oculto en el frame. El play del cuadrito es provisional hasta el logo nuevo.
 - **v20 (3129:532, 28 nov):** igual que v19 con letra más pequeña arriba: "CutSell.ai" 16 px, saludo 19 px, frase 13 px.
 - **v21 (3130:534, 28 nov):** igual que v20 con el fondo al revés: morado arriba (#8C4DFF) → #6661FF → azul (#2E7AFF) → azul muy claro abajo (#D1E5FF).
+- **Imagen de la PO (28 nov):** pantalla de inicio con logo nuevo (carrito + "CutSell.ai"), globos Hello/¡Hola!/Bonjour!, Selly con teléfono y producto, y el carrito. Se adaptó a los colores de v21 (morado arriba, azul abajo), el carrito del logo se cambió por el carrito negro del centro y las letras gruesas blancas llevan relieve 3D (borde lila oscuro y sombra). **Elegido por la PO: logo blanco 3D.** La versión negra queda para fondos claros. Solo es imagen (no en Figma: la subida de imágenes está bloqueada).
 - Nada cambió en la app todavía.
 
 ## Pendiente · Xcode 27 antes de abril 2027
