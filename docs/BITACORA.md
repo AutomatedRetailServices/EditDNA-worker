@@ -341,6 +341,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - **v17 (3126:526, 28 nov):** mismas medidas y orden que TikCut (captura de la PO): fila logo/perfil centrada en y 88 (perfil 34 px), saludo 23 px en y 121, frase 15 px debajo, tarjeta gris claro desde y 198 con esquinas de 28 px y hasta abajo (como TikCut), Selly 200 px en y 257–457, botones de cámara donde TikCut tiene "Tap + to start" y sus botones, "Editing with" en y 667 y barra en y 753.
 - **v18 (3127:528, 28 nov):** como el ejemplo de la PO (mascota sobre fondo de color): sin tarjeta blanca; fondo de pantalla completa de arriba a abajo #2E7AFF → #6B66FF → #9E8CFF → #E6E0FF (claro abajo); piso de Selly blanco suave; aros de los botones blancos y textos Record/Upload en blanco; misma organización y medidas de v17.
 - **v19 (3128:10402, 28 nov):** fondo de v18 + encabezado con el formato de TikCut: cuadrito de 32 px (blanco 22 %, esquinas 9) con play blanco, "CutSell.ai" 18 px blanco (".ai" rosa claro) a su lado, perfil 34 px a la derecha; saludo 22 px y frase 15 px como "Up late, Swanny". El logo horizontal viejo queda oculto en el frame. El play del cuadrito es provisional hasta el logo nuevo.
+- **v20 (3129:532, 28 nov):** igual que v19 con letra más pequeña arriba: "CutSell.ai" 16 px, saludo 19 px, frase 13 px.
 - Nada cambió en la app todavía.
 
 ## Pendiente · Xcode 27 antes de abril 2027
