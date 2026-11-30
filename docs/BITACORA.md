@@ -353,6 +353,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - **Logo final (30 nov 13:58):** la PO generó en otra conversación el logo blanco 3D con su forma original y el punto blanco. Se le quitó el fondo morado (rembg + corte por color): `cutsell_logo_white3d.png` 3403×763 PNG transparente, para R2. Reemplaza a las versiones anteriores (la rehecha con Poppins y la convertida a mano quedaron descartadas).
 - **PO (30 nov 14:05):** se quita el video `selly_home_v2.mp4`; el inicio usa la imagen fija `selly_home_final.png` (Selly con lentes de sol junto al carrito). A R2 van solo 2 archivos: `cutsell_logo_white3d.png` y `selly_home_final.png`.
 - **Corrección PO (30 nov 14:06):** el video es obligatorio; se rehízo `selly_home_v2.mp4` igual que antes. A R2 van los 3 archivos: video, `selly_home_final.png` y logo.
+- **Vista previa completa (30 nov 14:20):** inicio con logo blanco 3D, saludo Fredoka, video de Selly (queda con lentes), Record/Upload estilo cámara y barra; la tarjeta "Editing with" ya no está fija: aparece al tocar Create (resto de la pantalla se oscurece). Falta: URLs de R2 y confirmar ese comportamiento antes de programarlo.
 - Nada cambió en la app todavía.
 
 ## Pendiente · Xcode 27 antes de abril 2027
