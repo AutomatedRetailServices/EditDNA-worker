@@ -365,6 +365,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - **Corrección PO (30 nov 17:47):** sin "+" ni "Tap + to start" (eso es de TikCut). Al elegir un modo, la pantalla queda igual que la principal (Record/Upload estilo cámara), solo cambia la animación de Selly, el chip "Editing with <modo>" y una frase corta del modo. Mockup: Flujo_Create_BRoll_v2.png.
 - **Fondo con productos (30 nov 17:55, PO):** en vez de las burbujas, siluetas blancas muy suaves (5–8 % de opacidad) de productos: guitarra, tacón, cartera, monedero, lentes, tenis, signo $ y 2 etiquetas con "SALE" calado, grandes y giradas, con el mismo formato que las burbujas. Mockup: Inicio_fondo_productos.png. Se aplica a todas las pantallas del proceso. Pendiente aprobación; en la app se dibujarían como imágenes propias (no emoji).
 - **Menú "Create with" con Selly (30 nov 18:02):** la PO mandó las 6 imágenes de Higgsfield (2400×1792). Mockup Menu_Create_with_Selly.png: hoja que sube al tocar Create, tarjetas grandes en 2×3 (Create, B-roll UPDATED seleccionado, Sales Mix NEW, Voiceover SOON, Week Plan, Shop board NEW) con la imagen de Selly arriba y nombre + frase abajo; fondo con siluetas de productos detrás. Imágenes para R2: selly_mode_<modo>.png.
+- **Menú aprobado (30 nov 18:03, PO: "me encanta"):** Figma "Create with v5" (copia de 3133:548) con textos finales, B-roll seleccionado y etiquetas; espacios de imagen nombrados `selly_mode_<modo>.png` para arrastrar.
 - Nada cambió en la app todavía.
 
 ## Pendiente · Xcode 27 antes de abril 2027
