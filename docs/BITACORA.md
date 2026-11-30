@@ -354,6 +354,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - **PO (30 nov 14:05):** se quita el video `selly_home_v2.mp4`; el inicio usa la imagen fija `selly_home_final.png` (Selly con lentes de sol junto al carrito). A R2 van solo 2 archivos: `cutsell_logo_white3d.png` y `selly_home_final.png`.
 - **Corrección PO (30 nov 14:06):** el video es obligatorio; se rehízo `selly_home_v2.mp4` igual que antes. A R2 van los 3 archivos: video, `selly_home_final.png` y logo.
 - **Vista previa completa (30 nov 14:20):** inicio con logo blanco 3D, saludo Fredoka, video de Selly (queda con lentes), Record/Upload estilo cámara y barra; la tarjeta "Editing with" ya no está fija: aparece al tocar Create (resto de la pantalla se oscurece). Falta: URLs de R2 y confirmar ese comportamiento antes de programarlo.
+- **Figma v23 (30 nov 14:28):** 3132:544 "Inicio v23 · final (sin Editing with)" y 3132:627 "Inicio v23 · al tocar Create" (oscurecido + tarjeta Editing with). Espacios para arrastrar: logo (`cutsell_logo_white3d.png`) y Selly (video/`selly_home_final.png`), porque Claude no puede subir imágenes a Figma.
 - Nada cambió en la app todavía.
 
 ## Pendiente · Xcode 27 antes de abril 2027
