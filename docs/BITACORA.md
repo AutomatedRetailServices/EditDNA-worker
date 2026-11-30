@@ -344,6 +344,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - **v20 (3129:532, 28 nov):** igual que v19 con letra más pequeña arriba: "CutSell.ai" 16 px, saludo 19 px, frase 13 px.
 - **v21 (3130:534, 28 nov):** igual que v20 con el fondo al revés: morado arriba (#8C4DFF) → #6661FF → azul (#2E7AFF) → azul muy claro abajo (#D1E5FF).
 - **Imagen de la PO (28 nov):** pantalla de inicio con logo nuevo (carrito + "CutSell.ai"), globos Hello/¡Hola!/Bonjour!, Selly con teléfono y producto, y el carrito. Se adaptó a los colores de v21 (morado arriba, azul abajo), el carrito del logo se cambió por el carrito negro del centro y las letras gruesas blancas llevan relieve 3D (borde lila oscuro y sombra). **Elegido por la PO: logo blanco 3D.** La versión negra queda para fondos claros. Solo es imagen (no en Figma: la subida de imágenes está bloqueada).
+- **Animación de Selly (29–30 nov):** la PO hizo el video en Seedance (1664×1248, 11.4 s) sobre el fondo exacto del escenario; se puso en la pantalla nueva con ajuste de color por fila y bordes difuminados. El video trae los globos dentro (no se van a los 10.5 s). **30 nov: la PO pidió quitar "Create · Edit · Post = Sale"** del encabezado; queda solo el logo, el perfil y "Good morning, Swanny". Falta: permiso para guardar el video (repo público o R2) antes de ponerlo en la app.
 - Nada cambió en la app todavía.
 
 ## Pendiente · Xcode 27 antes de abril 2027
