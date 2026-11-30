@@ -350,6 +350,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - **Video Selly v2 (30 nov 12:23, PO eligió A = usarlo tal cual):** nuevo video de Seedance (2880×2160, 13.1 s): carrito lleno de productos, saca el pouch, selfie con guiño y globos (se van a los 8 s), y termina con lentes de sol. Errores aceptados por la PO: dos "play" en el carrito a los 2.8 s, Selly de espaldas sin pantalla y carrito volteado de 3.0 a 3.3 s, y el texto del pouch a ratos mal escrito. Para R2: `selly_home_v2.mp4` (1170×878, 24 fps, 1.8 MB, color ajustado al fondo, reemplaza a v1), `selly_home_final.png` (Selly con lentes) y `cutsell_logo_white3d.png`.
 - **Logo 4K (30 nov 12:30):** rehecho desde cero, no agrandado: Poppins ExtraBold con esquinas suavizadas, "CutSell." blanco con relieve lila y sombra morada, "a" naranja→rosa→morado, "i" azul→morado con punto de esfera celeste. 4982×1068 PNG transparente; reemplaza a `cutsell_logo_white3d.png` para R2. Poppins es OFL.
 - **PO (30 nov 12:31):** la tarjeta "Editing with" solo debe aparecer cuando la persona presiona Create (por confirmar el detalle).
+- **Logo final (30 nov 13:58):** la PO generó en otra conversación el logo blanco 3D con su forma original y el punto blanco. Se le quitó el fondo morado (rembg + corte por color): `cutsell_logo_white3d.png` 3403×763 PNG transparente, para R2. Reemplaza a las versiones anteriores (la rehecha con Poppins y la convertida a mano quedaron descartadas).
 - Nada cambió en la app todavía.
 
 ## Pendiente · Xcode 27 antes de abril 2027
