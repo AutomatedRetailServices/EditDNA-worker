@@ -374,6 +374,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - **Sales Mix v3 sobrio (1 dic, PO: "más sobrio, mucho color"):** Figma 3136:548 / 3136:612 (copias; v2 sin tocar). Fondo blanco/gris claro, encabezado blanco con línea fina, textos negro/gris, clips y videos en gris oscuro, etiquetas de receta grises, un solo acento índigo #4B43D6 (botones, "Change", selección). Solo Selly lleva color.
 - Sales Mix v4 (Figma 3137:548 setup / 3137:612 resultados): mismos colores de la pantalla de inicio (lavanda/azul claro, degradado morado→azul en botones). Reemplaza v3 oscuro. Solo diseño.
 - Sales Mix v5 (Figma 3138:2 setup / 3138:66 resultados): basado en v2 (encabezado y botones morado→azul de marca). Los cuadros del medio ya no son rosado/verde/azul: clips, videos, números y etiquetas en morado→azul de marca. Solo diseño.
+- Sales Mix v5 vacío (Figma 3139:612): pantalla antes de grabar. Cada parte solo tiene el cuadro de rayas con +, "0 clips", botón Mix apagado hasta tener 1 clip por parte. Los cuadros de color de v5 son relleno (en la app real va la foto del video). Solo diseño.
 - Nada cambió en la app todavía.
 
 ## Pendiente · Xcode 27 antes de abril 2027
