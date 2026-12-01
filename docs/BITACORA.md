@@ -378,6 +378,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - Sales Mix v6 (Figma 3140:2 con clips / 3140:66 vacío): números 1-4, cuadro de rayas y + con color por parte como v2 (Hook rosado #F23496, Body azul #2E7AFF, Benefit morado #8C4DFF, CTA verde #1EBE6E). Cuadros de video siguen como relleno de marca. Solo diseño.
 - Sales Mix v6 resultados (Figma 3141:2): etiquetas H/B/Be/C con el color de su parte (rosado, azul, morado, verde) y letra blanca, igual que los números 1-4. Solo diseño.
 - Sales Mix v6 grabar clip de una parte (Figma 3142:548): clon de la cámara E1. Arriba pasos Hook/Body/Benefit/CTA (Hook activo en rosado), tarjeta "HOOK IDEA" con la idea de qué decir, chip "1 Hook · clip 3" en lugar de + B-roll, tiempos 5s/10s/15s y aro del botón en el color de la parte. Solo diseño.
+- Sales Mix v6 grabar clip (3142:548): PO pidió los tiempos largos de siempre para Record: 10m / 60s / 3m (60s marcado en el color de la parte). Solo diseño.
 - Nada cambió en la app todavía.
 
 ## Pendiente · Xcode 27 antes de abril 2027
