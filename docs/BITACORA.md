@@ -373,6 +373,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - **Sales Mix · plantillas nuevas (1 dic, Figma):** 3135:548 "grabar partes": encabezado degradado con Selly, "Record once. Mix every version.", tarjeta de producto, partes Hook (rosa) / Body (azul) / Benefit (morado) / CTA (verde) con clips y "+", "+ Add part", pie "2 hooks × 2 bodies × 1 benefit × 2 CTAs = 8 videos" y botón "Mix 8 videos". 3135:612 "elegir videos → editor": "8 videos ready", tarjetas verticales con su receta (H1 B2 Be1 C1), selección con ✓, botones "Save all 8" y "Edit 3 videos" (abre el editor). Referencia: pantalla actual de la app (Sales Mix) y Mixer de TikCut. Falta: aprobación de la PO.
 - **Sales Mix v3 sobrio (1 dic, PO: "más sobrio, mucho color"):** Figma 3136:548 / 3136:612 (copias; v2 sin tocar). Fondo blanco/gris claro, encabezado blanco con línea fina, textos negro/gris, clips y videos en gris oscuro, etiquetas de receta grises, un solo acento índigo #4B43D6 (botones, "Change", selección). Solo Selly lleva color.
 - Sales Mix v4 (Figma 3137:548 setup / 3137:612 resultados): mismos colores de la pantalla de inicio (lavanda/azul claro, degradado morado→azul en botones). Reemplaza v3 oscuro. Solo diseño.
+- Sales Mix v5 (Figma 3138:2 setup / 3138:66 resultados): basado en v2 (encabezado y botones morado→azul de marca). Los cuadros del medio ya no son rosado/verde/azul: clips, videos, números y etiquetas en morado→azul de marca. Solo diseño.
 - Nada cambió en la app todavía.
 
 ## Pendiente · Xcode 27 antes de abril 2027
