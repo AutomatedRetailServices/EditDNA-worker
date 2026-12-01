@@ -381,6 +381,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - Sales Mix v6 grabar clip (3142:548): PO pidió los tiempos largos de siempre para Record: 10m / 60s / 3m (60s marcado en el color de la parte). Solo diseño.
 - Sales Mix v6 toca + (Figma 3144:4): PO eligió opción A. Al tocar + de una parte sale una hoja "Add a Hook clip" (número y color de la parte) con los mismos botones Record y Upload del inicio, y Cancel. Record abre la cámara del Sales Mix (3142:548); Upload abre la galería y el clip entra en esa parte. Solo diseño.
 - Sales Mix v6 Selly mezclando (Figma 3145:2): al tocar Mix 8 videos. Encabezado de marca, Selly Sales Mix al centro (lugar para la animación selly_mode_salesmix), barra de avance "3 of 8 ready", tarjeta "Now mixing · video 4" con H2+B2+Be1+C1 en colores de parte, 8 cuadritos (listos, mezclando, en espera) y aviso de que puede salir de la pantalla. Solo diseño.
+- Sales Mix v6 editor con 3 videos (Figma 3146:10420): clon del "14 · Editor base". Arriba selector Video 1 / 2 / 3 con puntos de color por parte (H, B, Be, C), título "3 videos", botón "Export 3", vista del video un poco más pequeña y botón "Apply to all 3" (encendido: lo que se edita se aplica a los 3). Línea de tiempo y herramientas iguales al editor base. Solo diseño.
 - Nada cambió en la app todavía.
 
 ## Pendiente · Xcode 27 antes de abril 2027
