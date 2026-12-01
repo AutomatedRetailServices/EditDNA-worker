@@ -376,6 +376,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - Sales Mix v5 (Figma 3138:2 setup / 3138:66 resultados): basado en v2 (encabezado y botones morado→azul de marca). Los cuadros del medio ya no son rosado/verde/azul: clips, videos, números y etiquetas en morado→azul de marca. Solo diseño.
 - Sales Mix v5 vacío (Figma 3139:612): pantalla antes de grabar. Cada parte solo tiene el cuadro de rayas con +, "0 clips", botón Mix apagado hasta tener 1 clip por parte. Los cuadros de color de v5 son relleno (en la app real va la foto del video). Solo diseño.
 - Sales Mix v6 (Figma 3140:2 con clips / 3140:66 vacío): números 1-4, cuadro de rayas y + con color por parte como v2 (Hook rosado #F23496, Body azul #2E7AFF, Benefit morado #8C4DFF, CTA verde #1EBE6E). Cuadros de video siguen como relleno de marca. Solo diseño.
+- Sales Mix v6 resultados (Figma 3141:2): etiquetas H/B/Be/C con el color de su parte (rosado, azul, morado, verde) y letra blanca, igual que los números 1-4. Solo diseño.
 - Nada cambió en la app todavía.
 
 ## Pendiente · Xcode 27 antes de abril 2027
