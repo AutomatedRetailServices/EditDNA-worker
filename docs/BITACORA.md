@@ -397,6 +397,8 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - Cadena Create con el video nuevo (Higgsfield e5f0c6ba, archivo del PO): Cadena_Create_Create.mp4 y Flujo_Create_completo.mp4 actualizados. Solo diseño.
 - Pantalla de arranque (splash) nueva, 2 opciones en video (preview en scratchpad): A = carrito arriba, CutSell.ai abajo y 3 puntos de carga morado→azul; B = el carrito llega rápido de izquierda a derecha con líneas de velocidad, frena con un rebote encima de CutSell.ai y salen los 3 puntos. Hoy la app muestra el logo viejo de la bolsa con un aro. Falta que PO elija. Solo diseño.
 - Nota PO: la cámara actual de la app es la de la foto del 2 dic (Flip, Flash, Grid, Mirror, Auto-pause, Clon BETA, Script; + B-roll; 10m / 60s / 3m; Upload abajo a la izquierda). Clon ya funciona en la app (CloneViews.swift; Figma 3015:1016 a 3015:1098: inicio, grabar, vista previa, procesando, resultado, falló).
+- PO eligió el arranque opción B (el carrito llega rápido y frena encima de CutSell.ai, 3 puntos). Figma 3162:216 "Arranque v2 · opción B" (lugares para cart_cut.png y la palabra CutSell.ai; la animación está en Splash_B_carrito_llega.mp4). Solo diseño.
+- Clon en los dos lugares (PO): sigue como botón Clon BETA en la cámara y además es tarjeta en el menú. Figma 3162:169 "Create with v8" (v7 + tarjeta ancha Clon BETA abajo). Pantallas de Clon en colores de marca: 3162:2 inicio, 3162:26 grabar, 3162:39 vista previa, 3162:48 procesando, 3162:70 resultado, 3162:79 falló (clones de 3015:1016..1098; el círculo de procesando aún tiene el logo viejo de la bolsa). Video de Selly con sus clones en Higgsfield 28eb22f2 (84 créditos). Solo diseño.
 - Nada cambió en la app todavía.
 
 ## Pendiente · Xcode 27 antes de abril 2027
