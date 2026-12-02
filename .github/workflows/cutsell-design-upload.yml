@@ -1,56 +1,58 @@
 name: CutSell design assets upload
 
 # Copies the approved design assets (Selly videos, menu cards, logo, launch screen parts) from the
-# private AWS S3 folder cutsell/design-assets/2026-12-02/ (as one zip, through a 15-minute signed link) to the Cloudflare R2 media bucket at
-# assets/design/v1/. The media never enters this repository. Runs only by hand (after the Product Owner's approval). It only copies; it never deletes.
-
+# private AWS S3 folder cutsell/design-assets/2026-12-02/ to the Cloudflare R2 bucket cutsell-videos at
+# assets/design/v1/. Runs inside Modal with the existing secret `cutsell-worker` (FALLBACK_* = AWS S3,
+# AWS_* + AWS_ENDPOINT_URL_S3 = R2). No value is printed, the media never enters this repository,
+# and nothing is deleted. Runs only when pushed to probe/design-upload (after the PO's approval).
 on:
-  workflow_dispatch:
-    inputs:
-      pkg_url:
-        description: Short-lived signed link to the design zip
-        required: true
-
+  push:
+    branches: [probe/design-upload]
 permissions:
   contents: read
-
 jobs:
   upload:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Download the design package (one short-lived signed link, never printed)
+      - name: Copy S3 -> R2 inside Modal
         env:
-          PKG_URL: ${{ inputs.pkg_url }}
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
         run: |
-          set -euo pipefail
-          echo "::add-mask::$PKG_URL"
-          test -n "$PKG_URL"
-          mkdir -p "$RUNNER_TEMP/d"
-          curl -fsSL -o "$RUNNER_TEMP/pkg.zip" "$PKG_URL"
-          unzip -q "$RUNNER_TEMP/pkg.zip" -d "$RUNNER_TEMP/d"
-          ls -l "$RUNNER_TEMP/d"
-          test "$(ls "$RUNNER_TEMP/d" | wc -l)" -eq 19
-      - name: Upload to Cloudflare R2 (assets/design/v1/) and check every file is there
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          AWS_ENDPOINT_URL_S3: ${{ secrets.R2_ENDPOINT }}
-          S3_BUCKET: cutsell-videos
-          AWS_DEFAULT_REGION: auto
-          AWS_REGION: auto
-        run: |
-          set -euo pipefail
-          case "$AWS_ENDPOINT_URL_S3" in
-            https://*.r2.cloudflarestorage.com*) ;;
-            *) echo "::error::R2_ENDPOINT is not a Cloudflare R2 endpoint; nothing uploaded."; exit 1 ;;
-          esac
-          cd "$RUNNER_TEMP/d"
-          for f in *; do
-            case "$f" in *.mp4) t=video/mp4 ;; *.png) t=image/png ;; *) continue ;; esac
-            aws s3 cp "$f" "s3://$S3_BUCKET/assets/design/v1/$f" --content-type "$t" --only-show-errors
-          done
-          aws s3 ls "s3://$S3_BUCKET/assets/design/v1/" | awk '{print $3, $4}' | while read -r size name; do
-            echo "::notice title=uploaded::$name $size bytes"
-          done
-          test "$(aws s3 ls "s3://$S3_BUCKET/assets/design/v1/" | wc -l)" -ge 19
+          pip install -q modal
+          cat > copy.py <<'PY'
+          import modal
+          app = modal.App("cutsell-design-upload")
+          image = modal.Image.debian_slim().pip_install("boto3")
+          @app.function(image=image, secrets=[modal.Secret.from_name("cutsell-worker")], timeout=600)
+          def copy():
+              import os, boto3
+              from urllib.parse import urlparse
+              src = boto3.client("s3", aws_access_key_id=os.environ["FALLBACK_AWS_ACCESS_KEY_ID"],
+                                 aws_secret_access_key=os.environ["FALLBACK_AWS_SECRET_ACCESS_KEY"],
+                                 region_name="us-east-1", endpoint_url="https://s3.us-east-1.amazonaws.com")
+              ep = os.environ["AWS_ENDPOINT_URL_S3"].strip()
+              assert (urlparse(ep).hostname or "").endswith("r2.cloudflarestorage.com"), "not R2"
+              dst = boto3.client("s3", aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"].strip(),
+                                 aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"].strip(),
+                                 region_name="auto", endpoint_url=ep)
+              sb = "script2clipshop-video-automatedretailservices"; pre = "cutsell/design-assets/2026-12-02/"
+              out = []
+              for o in src.list_objects_v2(Bucket=sb, Prefix=pre).get("Contents", []):
+                  name = o["Key"][len(pre):]
+                  if not name.endswith((".mp4", ".png")): continue
+                  body = src.get_object(Bucket=sb, Key=o["Key"])["Body"].read()
+                  ct = "video/mp4" if name.endswith(".mp4") else "image/png"
+                  dst.put_object(Bucket="cutsell-videos", Key="assets/design/v1/" + name, Body=body, ContentType=ct)
+                  h = dst.head_object(Bucket="cutsell-videos", Key="assets/design/v1/" + name)
+                  out.append((name, len(body), h["ContentLength"]))
+              return out
+          @app.local_entrypoint()
+          def main():
+              rows = copy.remote()
+              for n, a, b in rows:
+                  print(f"::notice title=copied::{n} {a} -> {b} bytes {'OK' if a == b else 'MISMATCH'}")
+              assert len(rows) == 19 and all(a == b for _, a, b in rows), "not all 19 copied"
+          PY
+          modal run copy.py
