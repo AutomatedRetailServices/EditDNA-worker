@@ -1,0 +1,54 @@
+name: CutSell design assets upload
+
+# Copies the approved design assets (Selly videos, menu cards, logo, launch screen parts) from the
+# private AWS S3 folder cutsell/design-assets/2026-12-02/ to the Cloudflare R2 media bucket at
+# assets/design/v1/. The media never enters this repository. Runs only when pushed to
+# probe/design-upload (after the Product Owner's approval). It only copies; it never deletes.
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [probe/design-upload]
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download from AWS S3 (read only)
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: us-east-1
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/d"
+          aws s3 cp "s3://script2clipshop-video-automatedretailservices/cutsell/design-assets/2026-12-02/" "$RUNNER_TEMP/d/" --recursive --exclude "_test.txt" --only-show-errors
+          ls -l "$RUNNER_TEMP/d"
+          test "$(ls "$RUNNER_TEMP/d" | wc -l)" -eq 19
+      - name: Upload to Cloudflare R2 (assets/design/v1/) and check every file is there
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_ENDPOINT_URL_S3: ${{ secrets.R2_ENDPOINT }}
+          S3_BUCKET: cutsell-videos
+          AWS_DEFAULT_REGION: auto
+          AWS_REGION: auto
+        run: |
+          set -euo pipefail
+          case "$AWS_ENDPOINT_URL_S3" in
+            https://*.r2.cloudflarestorage.com*) ;;
+            *) echo "::error::R2_ENDPOINT is not a Cloudflare R2 endpoint; nothing uploaded."; exit 1 ;;
+          esac
+          cd "$RUNNER_TEMP/d"
+          for f in *; do
+            case "$f" in *.mp4) t=video/mp4 ;; *.png) t=image/png ;; *) continue ;; esac
+            aws s3 cp "$f" "s3://$S3_BUCKET/assets/design/v1/$f" --content-type "$t" --only-show-errors
+          done
+          aws s3 ls "s3://$S3_BUCKET/assets/design/v1/" | awk '{print $3, $4}' | while read -r size name; do
+            echo "::notice title=uploaded::$name $size bytes"
+          done
+          test "$(aws s3 ls "s3://$S3_BUCKET/assets/design/v1/" | wc -l)" -ge 19
