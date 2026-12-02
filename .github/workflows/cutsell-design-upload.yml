@@ -13,7 +13,7 @@ permissions:
 jobs:
   upload:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Copy S3 -> R2 inside Modal
         env:
@@ -21,7 +21,7 @@ jobs:
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
         run: |
           pip install -q modal
-          cat > copy.py <<'PY'
+          cat > cutsell_design_copy.py <<'PY'
           import modal
           app = modal.App("cutsell-design-upload")
           image = modal.Image.debian_slim().pip_install("boto3")
@@ -55,4 +55,4 @@ jobs:
                   print(f"::notice title=copied::{n} {a} -> {b} bytes {'OK' if a == b else 'MISMATCH'}")
               assert len(rows) == 19 and all(a == b for _, a, b in rows), "not all 19 copied"
           PY
-          modal run copy.py
+          modal run cutsell_design_copy.py
