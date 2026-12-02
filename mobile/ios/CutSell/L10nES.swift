@@ -1839,5 +1839,8 @@ enum L10nES {
         "From your camera roll · up to 12\nWe remove the background": "De tu carrete · hasta 12\nLes quitamos el fondo",
         "Up to 12 · %d left": "Hasta 12 · quedan %d",
         "Your items · %d · tap × to remove": "Tus productos · %d · toca × para quitar",
+        "Paste a link to a video you love. Selly copies its editing style and makes the same edit with your video.": "Pega el link de un video que te encanta. Selly copia su estilo de edición y hace la misma edición con tu video.",
+        "Coming soon": "Próximamente",
+        "CutSell.ai is loading": "CutSell.ai está cargando",
     ]
 }

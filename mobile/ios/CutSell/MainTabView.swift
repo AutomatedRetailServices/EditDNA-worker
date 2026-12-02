@@ -1,14 +1,19 @@
 import SwiftUI
 
-/// The tabs at the bottom (Figma "App · Barra de abajo" 3012:31): Create · Edits · Shop board · Plan · You.
-/// The app opens on Create. Shop board (PO 12 Nov): its own tab with the saved boards, kept apart from Edits.
+/// The tabs. 2 Dec (PO, Figma "📱 Diseño nuevo · 2 dic"): the bar shows Create · Edits · Match · Profile.
+/// Shop board and Plan left the bar (they live in the Create menu as Shop board / Week Plan) but stay
+/// reachable by code (routes, reminders, guides), so they keep their cases.
 enum MainTab: String, CaseIterable, Hashable {
-    case create, edits, shopBoard, plan, you
+    case create, edits, match, shopBoard, plan, you
+
+    /// The four tabs drawn in the bar, in order.
+    static let barTabs: [MainTab] = [.create, .edits, .match, .you]
 
     var title: String {
         switch self {
         case .create: return "Create"
         case .edits: return "Edits"
+        case .match: return "Match"
         case .shopBoard: return "Shop\nboards"     // two lines under the icon (PO 12 Nov)
         case .plan: return "Plan"
         case .you: return "Profile"
@@ -20,6 +25,7 @@ enum MainTab: String, CaseIterable, Hashable {
         switch self {
         case .create: return "WITabCreate"
         case .edits: return "WITabEdits"
+        case .match: return "WITabMatch"
         case .shopBoard: return "WITabShopBoard"
         case .plan: return "WITabPlan"
         case .you: return "WITabProfile"
@@ -58,6 +64,8 @@ struct MainTabView: View {
                 EmptyView()
             case .edits:
                 ProjectsView(selectTab: select)
+            case .match:
+                MatchComingSoonView(selectTab: select)
             case .shopBoard:
                 ShopBoardsTabView(selectTab: select)
             case .plan:
@@ -219,7 +227,7 @@ struct CSTabBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(MainTab.allCases, id: \.self) { item in
+            ForEach(MainTab.barTabs, id: \.self) { item in
                 let isActive = item == current
                 Button {
                     select(item)
@@ -233,7 +241,7 @@ struct CSTabBar: View {
                             .interpolation(.high)
                             .frame(width: 24, height: 24)
                             .foregroundStyle(isActive ? CS.accent : CS.wiInk)
-                        Text(L10n.tr(item.title))
+                        Text(item == .match ? item.title : L10n.tr(item.title))   // "Match" is a name, not translated
                             .font(CS.inter(11, isActive ? .bold : .medium))
                             .foregroundStyle(isActive ? CS.accent : CS.wiSecondary)
                             .lineLimit(2)

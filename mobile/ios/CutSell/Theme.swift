@@ -41,45 +41,45 @@ enum CS {
     static let error = Color(hex: 0xFF4D67)
 
     /// Cyan text, links and highlights: #1769FF in day mode (never cyan on white).
-    static let cyan = Color(dark: 0x19E6FF, light: 0x1769FF)
-    static let selection = Color(dark: 0x0DD1FF, light: 0x1769FF)
+    static let cyan = Color(dark: 0x19E6FF, light: 0x7A5CFF)     // 2 Dec (PO): brand violet accent
+    static let selection = Color(dark: 0x0DD1FF, light: 0x7A5CFF)
     static let link = cyan
-    static let selectedCardBorder = Color(hex: 0x1AA6FF)
-    static let checkbox = Color(hex: 0x1677FF)
+    static let selectedCardBorder = Color(hex: 0x8C4DFF)
+    static let checkbox = Color(hex: 0x7A5CFF)
     static let ready = Color(hex: 0x0DFF9E)
     static let draft = Color(hex: 0x5C7AA8)
-    static let alert = Color(hex: 0xFF2E5E)
+    static let alert = Color(hex: 0xF23468)
 
     // MARK: Gradients
 
     /// Main call-to-action ("Create 1 cut", "Allow camera"...).
     static let ctaGradient = LinearGradient(          // White Indigo: accent #1769FF → #4A5BFF
-        colors: [Color(fixed: 0x1769FF), Color(fixed: 0x1769FF)],     // 23 Oct (PO): solid #1769FF everywhere
+        colors: [Color(fixed: 0x8C4DFF), Color(fixed: 0x2E7AFF)],     // 23 Oct (PO): solid #1769FF everywhere
         startPoint: .leading, endPoint: .trailing
     )
     /// White Indigo accent (#1769FF), its soft tint (#EEF3FF) and the neutral black button (#0B1020).
-    static let accent = Color(fixed: 0x1769FF)
-    static let accentSoft = Color(fixed: 0xEEF3FF)
+    static let accent = Color(fixed: 0x7A5CFF)        // 2 Dec (PO): brand violet
+    static let accentSoft = Color(fixed: 0xECE7FF)
     static let accentGradient = ctaGradient
     static let neutralButton = Color(fixed: 0x0B1020)
-    static let wiSuccess = Color(fixed: 0x1FA971), wiSuccessBg = Color(fixed: 0xEAF8F1), wiReady = Color(fixed: 0x33D98C)
-    static let wiError = Color(fixed: 0xE5484D), wiErrorBg = Color(fixed: 0xFFF7F7), wiErrorBg2 = Color(fixed: 0xFDECEC)
+    static let wiSuccess = Color(fixed: 0x1FA971), wiSuccessBg = Color(fixed: 0xEAF8F1), wiReady = Color(fixed: 0x1EBE6E)
+    static let wiError = Color(fixed: 0xF23468), wiErrorBg = Color(fixed: 0xFFF7F7), wiErrorBg2 = Color(fixed: 0xFDECEC)
     static let wiWarning = Color(fixed: 0xF5A524), wiWarningBg = Color(fixed: 0xFFF4E0)
     static let wiPage = Color(fixed: 0xFFFFFF), wiCard = Color(fixed: 0xF8F9FB), wiSurface2 = Color(fixed: 0xF3F5F9)
     static let wiBorder = Color(fixed: 0xE6E9EF), wiInk = Color(fixed: 0x0B1020), wiSecondary = Color(fixed: 0x6B7385)
     /// Smaller primary buttons on alert screens (cyan → pink).
     static let alertButtonGradient = LinearGradient(
-        colors: [Color(fixed: 0x1769FF), Color(fixed: 0x1769FF)],     // 23 Oct (PO): solid #1769FF everywhere
+        colors: [Color(fixed: 0x8C4DFF), Color(fixed: 0x2E7AFF)],     // 23 Oct (PO): solid #1769FF everywhere
         startPoint: .leading, endPoint: .trailing
     )
     /// Selected segment / filter chip.
     static let selectedGradient = LinearGradient(     // White Indigo: the active pill is solid accent
-        colors: [Color(fixed: 0x1769FF), Color(fixed: 0x1769FF)],
+        colors: [Color(fixed: 0x8C4DFF), Color(fixed: 0x2E7AFF)],
         startPoint: .leading, endPoint: .trailing
     )
     /// Selected recording length chip and record ring.
     static let brandGradient = LinearGradient(
-        colors: [Color(hex: 0x7C3AED), Color(hex: 0x1769FF), Color(hex: 0x19E6FF)],
+        colors: [Color(hex: 0x8C4DFF), Color(hex: 0x2E7AFF)],
         startPoint: .leading, endPoint: .trailing
     )
     /// Brand gradient: Cyan → ElectricBlue → Violet → Magenta.

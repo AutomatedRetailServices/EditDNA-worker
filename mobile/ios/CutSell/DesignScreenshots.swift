@@ -227,6 +227,10 @@ struct DesignScreenshotRoot: View {
             ProjectsView()
         case "you":
             YouView(selectTab: { _ in })
+        case "match":
+            MatchComingSoonView(selectTab: { _ in })
+        case "splash":
+            SplashCartView()
         case "plan":
             PlanView(selectTab: { _ in })
         case "shop_boards":

@@ -120,13 +120,8 @@ struct RootView: View {
     var body: some View {
         Group {
             if appState.isBootstrapping {
-                ZStack {
-                    ScreenBackground()
-                    VStack(spacing: 18) {
-                        BrandLogo()
-                        BrandRing(size: 72)
-                    }
-                }
+                // 2 Dec (PO): the new launch screen, the logo's cart rushes in and brakes on "CutSell.ai".
+                SplashCartView()
             } else if let error = appState.bootstrapError {
                 ContentUnavailableView {
                     Label(L10n.tr("Couldn’t start CutSell"), systemImage: "exclamationmark.triangle")
