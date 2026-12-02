@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from cutsell_app.auth_middleware import AuthScopeMiddleware
+from cutsell_app.asset_routes import router as asset_router
 from cutsell_app.auth_routes import router as auth_router
 from cutsell_app.batch_routes import router as batch_router
 from cutsell_app.catalog_routes import router as catalog_router
@@ -76,6 +77,7 @@ async def _processing_limit(_request, exc: ProcessingLimitError):
 
 app.add_middleware(AuthScopeMiddleware)
 app.include_router(auth_router)
+app.include_router(asset_router)
 app.include_router(multipart_router)
 app.include_router(text_router)
 app.include_router(overlay_router)
