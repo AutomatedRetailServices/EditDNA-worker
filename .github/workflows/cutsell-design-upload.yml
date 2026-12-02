@@ -1,14 +1,15 @@
 name: CutSell design assets upload
 
 # Copies the approved design assets (Selly videos, menu cards, logo, launch screen parts) from the
-# private AWS S3 folder cutsell/design-assets/2026-12-02/ to the Cloudflare R2 media bucket at
-# assets/design/v1/. The media never enters this repository. Runs only when pushed to
-# probe/design-upload (after the Product Owner's approval). It only copies; it never deletes.
+# private AWS S3 folder cutsell/design-assets/2026-12-02/ (as one zip, through a 15-minute signed link) to the Cloudflare R2 media bucket at
+# assets/design/v1/. The media never enters this repository. Runs only by hand (after the Product Owner's approval). It only copies; it never deletes.
 
 on:
-  workflow_dispatch: {}
-  push:
-    branches: [probe/design-upload]
+  workflow_dispatch:
+    inputs:
+      pkg_url:
+        description: Short-lived signed link to the design zip
+        required: true
 
 permissions:
   contents: read
@@ -18,15 +19,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Download from AWS S3 (read only)
+      - name: Download the design package (one short-lived signed link, never printed)
         env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: us-east-1
+          PKG_URL: ${{ inputs.pkg_url }}
         run: |
           set -euo pipefail
+          echo "::add-mask::$PKG_URL"
+          test -n "$PKG_URL"
           mkdir -p "$RUNNER_TEMP/d"
-          aws s3 cp "s3://script2clipshop-video-automatedretailservices/cutsell/design-assets/2026-12-02/" "$RUNNER_TEMP/d/" --recursive --exclude "_test.txt" --only-show-errors
+          curl -fsSL -o "$RUNNER_TEMP/pkg.zip" "$PKG_URL"
+          unzip -q "$RUNNER_TEMP/pkg.zip" -d "$RUNNER_TEMP/d"
           ls -l "$RUNNER_TEMP/d"
           test "$(ls "$RUNNER_TEMP/d" | wc -l)" -eq 19
       - name: Upload to Cloudflare R2 (assets/design/v1/) and check every file is there
