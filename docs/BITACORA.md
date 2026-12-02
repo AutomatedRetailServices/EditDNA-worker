@@ -392,6 +392,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - PO: Single, Bulk y Combine van en el menú como tarjetas propias, junto a Sales Mix y los demás. Figma 3157:2 "Create with v6 · 8 tarjetas" (clon de v5 3134:548): Single, Bulk, Combine, B-roll, Sales Mix, Voiceover, Week Plan, Shop board, tarjetas 169x150. Faltan las animaciones de Selly para Single, Bulk y Combine (no hay videos todavía). Solo diseño.
 - PO: Create es UN solo cuadro. Figma 3159:55 "Create with v7" (clon de v5 3134:548, 6 tarjetas): la tarjeta Create ahora muestra 3 chips Single / Bulk / Combine debajo del título. La v6 de 8 tarjetas (3157:2) y la prueba 3159:2 quedan como descartadas (no se borraron). Solo diseño.
 - Tarjeta Create: imagen nueva con Selly en modo selfie (pantalla hacia ella, cámaras hacia nosotros), job ec7251ca/d79c2d69 (4 créditos), elegida por PO. Se quitó el logo de la marca del celular. Archivo selly_mode_create_v2.png (para subir a R2). Solo diseño.
+- PO: Single / Bulk / Combine funcionan igual que hoy en la app (se eligen en la galería; los chips de la tarjeta Create son informativos). Antes de la galería sube "What are you promoting?" (producto y marca). Figma 3160:2: esa hoja sobre el inicio modo Create, con "Mixed products? Detect for me" para Bulk. Video Flujo_Create_completo.mp4 (inicio → Create → menú → Create → Upload → producto → galería Combine). Las cadenas ahora muestran los chips Single · Bulk · Combine en la tarjeta Create. Solo diseño.
 - Nada cambió en la app todavía.
 
 ## Pendiente · Xcode 27 antes de abril 2027
