@@ -354,6 +354,14 @@ final class CreateMenuState: ObservableObject {
     @Published var mode: CreateWithMode = .create
     /// 2 Dec (PO): Record in Clon mode opens the CutSell camera straight into Clon (read once by the camera).
     var cloneNext = false
+    /// A mode was picked in the menu (Home then shows that mode; the chip shows only then, PO 30 Nov).
+    @Published var modeChosen = false
+
+    /// 3 Dec (PO): the Home tab -- back to the start screen (Selly's show, no mode).
+    func goHome() {
+        showMenu = false
+        modeChosen = false
+    }
 }
 
 // MARK: - Home (Figma "📱 Diseño nuevo · 2 dic" §2)
@@ -375,8 +383,7 @@ struct HomeV2View: View {
     @ObservedObject private var account = AccountProfile.shared
     @EnvironmentObject private var appState: AppState
     @State private var voiceOverSoon = false
-    /// The mode was picked in the menu (the chip shows only then, PO 30 Nov).
-    @State private var modeChosen = false
+    private var modeChosen: Bool { menu.modeChosen }
     /// 2 Dec (PO): while no mode is picked, Home plays a little show (see `runIdleShow`).
     @State private var idle: IdleStep = .sellyIntro
     @State private var bubble: String?
@@ -424,7 +431,7 @@ struct HomeV2View: View {
         .safeAreaInset(edge: .bottom) { CSTabBar(current: .create, select: selectTab) }
         .sheet(isPresented: $menu.showMenu) {
             CreateWithMenu(selected: modeChosen ? menu.mode : nil) { mode in
-                withAnimation(.easeOut(duration: 0.25)) { menu.mode = mode; modeChosen = true }
+                withAnimation(.easeOut(duration: 0.25)) { menu.mode = mode; menu.modeChosen = true }
                 menu.showMenu = false
             }
             .presentationDetents([.large])

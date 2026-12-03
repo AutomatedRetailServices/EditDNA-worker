@@ -1844,6 +1844,7 @@ enum L10nES {
         "CutSell.ai is loading": "CutSell.ai está cargando",
         "Editing with": "Editando con",
         "Start Sales Mix": "Empezar Sales Mix",
+        "Home": "Inicio",
         "Hi, I'm Selly 👋": "Hola, soy Selly 👋",
         "{} IDEA": "IDEA DE {}",
         "{} · clip {}": "{} · clip {}",

@@ -1,18 +1,20 @@
 import SwiftUI
 
-/// The tabs. 2 Dec (PO, Figma "📱 Diseño nuevo · 2 dic"): the bar shows Create · Edits · Match · Profile.
+/// The tabs. 2 Dec (PO, Figma "📱 Diseño nuevo · 2 dic"): the bar shows Create · Edits · Match · Profile;
+/// 3 Dec (PO): plus Home in the middle (between Edits and Match), back to the start screen (Selly, no mode).
 /// Shop board and Plan left the bar (they live in the Create menu as Shop board / Week Plan) but stay
 /// reachable by code (routes, reminders, guides), so they keep their cases.
 enum MainTab: String, CaseIterable, Hashable {
-    case create, edits, match, shopBoard, plan, you
+    case create, edits, home, match, shopBoard, plan, you
 
     /// The four tabs drawn in the bar, in order.
-    static let barTabs: [MainTab] = [.create, .edits, .match, .you]
+    static let barTabs: [MainTab] = [.create, .edits, .home, .match, .you]
 
     var title: String {
         switch self {
         case .create: return "Create"
         case .edits: return "Edits"
+        case .home: return "Home"
         case .match: return "Match"
         case .shopBoard: return "Shop\nboards"     // two lines under the icon (PO 12 Nov)
         case .plan: return "Plan"
@@ -25,6 +27,7 @@ enum MainTab: String, CaseIterable, Hashable {
         switch self {
         case .create: return "WITabCreate"
         case .edits: return "WITabEdits"
+        case .home: return "WITabHome"
         case .match: return "WITabMatch"
         case .shopBoard: return "WITabShopBoard"
         case .plan: return "WITabPlan"
@@ -60,7 +63,7 @@ struct MainTabView: View {
                 .allowsHitTesting(tab == .create)
                 .accessibilityHidden(tab != .create)
             switch tab {
-            case .create:
+            case .create, .home:
                 EmptyView()
             case .edits:
                 ProjectsView(selectTab: select)
@@ -182,6 +185,8 @@ struct MainTabView: View {
     }
 
     private func select(_ next: MainTab) {
+        // Home = the Create tab's start screen: Selly, no mode picked.
+        if next == .home { CreateMenuState.shared.goHome(); tab = .create; return }
         tab = next
     }
 }
@@ -224,14 +229,25 @@ struct ReadyBanner: View {
 struct CSTabBar: View {
     let current: MainTab
     let select: (MainTab) -> Void
+    @ObservedObject private var menu = CreateMenuState.shared
+
+    /// On the Create tab: Home is lit on the start screen (no mode), Create once a mode is picked.
+    private func lit(_ item: MainTab) -> Bool {
+        switch item {
+        case .home: return current == .create && !menu.modeChosen
+        case .create: return current == .create && menu.modeChosen
+        default: return item == current
+        }
+    }
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(MainTab.barTabs, id: \.self) { item in
-                let isActive = item == current
+                let isActive = lit(item)
                 Button {
                     // 2 Dec (PO): Create again while on Create opens the "Create with" menu.
                     if item == .create && current == .create { CreateMenuState.shared.showMenu = true }
+                    if item == .home { CreateMenuState.shared.goHome() }
                     select(item)
                 } label: {
                     // Icons on one line for every tab (Figma 3012:31: top-aligned, 5 pt down), so the two-line
@@ -267,7 +283,7 @@ struct CSTabBar: View {
                 .accessibilityIdentifier("tab_\(item.rawValue)")
             }
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 4)
         .frame(height: 68)        // floating capsule just above the home indicator
         .background(CS.wiPage, in: Capsule())
         .overlay(Capsule().stroke(CS.wiBorder, lineWidth: 1))

@@ -571,9 +571,19 @@ final class ShopBoardStoreTests: XCTestCase {
 // stay as screens, opened from the Create menu)
 
 final class ShopBoardTabTests: XCTestCase {
+    @MainActor func testHomeClearsTheModeAndClosesTheMenu() {
+        let menu = CreateMenuState.shared
+        menu.modeChosen = true; menu.showMenu = true
+        menu.goHome()
+        XCTAssertFalse(menu.modeChosen)
+        XCTAssertFalse(menu.showMenu)
+    }
+
     func testBarIsCreateEditsMatchProfileAndShopBoardStaysAScreen() {
-        XCTAssertEqual(MainTab.barTabs, [.create, .edits, .match, .you])
-        XCTAssertEqual(MainTab.allCases, [.create, .edits, .match, .shopBoard, .plan, .you])
+        // 3 Dec (PO): Home sits in the middle, between Edits and Match.
+        XCTAssertEqual(MainTab.barTabs, [.create, .edits, .home, .match, .you])
+        XCTAssertEqual(MainTab.allCases, [.create, .edits, .home, .match, .shopBoard, .plan, .you])
+        XCTAssertNotNil(UIImage(named: MainTab.home.image))
         XCTAssertNotNil(UIImage(named: MainTab.match.image))
         XCTAssertEqual(MainTab.shopBoard.title, "Shop\nboards")
         XCTAssertNotNil(UIImage(named: MainTab.shopBoard.image))
