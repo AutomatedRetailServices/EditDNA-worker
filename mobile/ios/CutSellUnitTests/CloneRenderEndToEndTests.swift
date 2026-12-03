@@ -25,16 +25,21 @@ final class CloneRenderEndToEndTests: XCTestCase {
     }
 
     func testTwoTakesRenderToTheEndWithSound() async throws {
-        let a = try await makeTake(seconds: 4)
-        let b = try await makeTake(seconds: 4)
+        // The simulator draws with the CPU (no GPU): slow, so short takes and up to 4 minutes.
+        executionTimeAllowance = 240
+        let a = try await makeTake(seconds: 1.5)
+        let b = try await makeTake(seconds: 1.5)
         defer { [a, b].forEach { try? FileManager.default.removeItem(at: $0.folder) } }
         let started = Date()
-        let url = try await CloneRender.render([a, b]) { _ in }
+        let url = try await CloneRender.render([a, b]) { p in
+            print("clone-e2e progress \(Int(p * 100)) % after \(String(format: "%.1f", Date().timeIntervalSince(started))) s")
+        }
+        print("clone-e2e done in \(String(format: "%.1f", Date().timeIntervalSince(started))) s")
         defer { try? FileManager.default.removeItem(at: url) }
         XCTAssertLessThan(Date().timeIntervalSince(started), 180, "the render must not hang")
         let asset = AVURLAsset(url: url)
         let seconds = CMTimeGetSeconds(try await asset.load(.duration))
-        XCTAssertEqual(seconds, 4, accuracy: 0.3)
+        XCTAssertEqual(seconds, 1.5, accuracy: 0.3)
         let videoTracks = try await asset.loadTracks(withMediaType: .video)
         let audioTracks = try await asset.loadTracks(withMediaType: .audio)
         XCTAssertEqual(videoTracks.count, 1)
