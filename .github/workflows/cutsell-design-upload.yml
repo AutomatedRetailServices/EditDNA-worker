@@ -53,6 +53,6 @@ jobs:
               rows = copy.remote()
               for n, a, b in rows:
                   print(f"::notice title=copied::{n} {a} -> {b} bytes {'OK' if a == b else 'MISMATCH'}")
-              assert len(rows) == 24 and all(a == b for _, a, b in rows), "not all 24 copied"
+              assert len(rows) == 25 and all(a == b for _, a, b in rows), "not all 25 copied"
           PY
           modal run cutsell_design_copy.py
