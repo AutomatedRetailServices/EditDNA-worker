@@ -97,16 +97,25 @@ struct MainTabView: View {
         .overlay(alignment: .bottom) {
             // 23 Oct: a whole Bulk is done -- "Your 10 videos are ready ✨" / "9 ready, 1 needs attention" · View.
             if let text = queue.groupToast, queue.readyToast == nil {
-                GroupReadyToast(text: text) {
+                GroupReadyToast(text: text, action: queue.groupPlanIDs == nil ? "View" : "Plan week") {
                     queue.groupToast = nil
-                    queue.requestedEditsFilter = "ready"
-                    select(.edits)
+                    if let ids = queue.groupPlanIDs {
+                        // Batch and Plan: Plan my week opens with the batch's videos already chosen.
+                        queue.groupPlanIDs = nil
+                        PlanWeekStore.shared.preselect = ids
+                        AppRouter.shared.pending = .planWeek
+                        select(.plan)
+                    } else {
+                        queue.requestedEditsFilter = "ready"
+                        select(.edits)
+                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 84)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .task(id: text) {
-                    try? await Task.sleep(nanoseconds: 8_000_000_000)
+                    // Batch and Plan: a little longer, it is the way to Plan my week.
+                    try? await Task.sleep(nanoseconds: queue.groupPlanIDs == nil ? 8_000_000_000 : 15_000_000_000)
                     if queue.groupToast == text { queue.groupToast = nil }
                 }
             }

@@ -323,19 +323,19 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .create: return "Create"
+        case .create: return "Clean Cut"          // v9 (3 Dec): Create -> Clean Cut
         case .broll: return "B-roll"
         case .salesMix: return "Sales Mix"
         case .voiceover: return "Voiceover"
-        case .weekPlan: return "Week Plan"
+        case .weekPlan: return "Batch and Plan"   // v9 (3 Dec): Week Plan -> Batch and Plan
         case .shopBoard: return "Shop board"
-        case .clon: return "Clon"
+        case .clon: return "Clone"                // v9: in English
         }
     }
 
     var phrase: String {
         switch self {
-        case .create: return "Single, bulk & combined"
+        case .create: return "One video, many at once, or combined into one."
         case .broll: return "Talk, then add product shots"
         case .salesMix: return "Few clips into many videos"
         case .voiceover: return "Your voice over your clips"
@@ -347,8 +347,8 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
 
     var tag: String? {
         switch self {
-        case .broll: return "UPDATED"
-        case .salesMix, .shopBoard: return "NEW"
+        // v9 (3 Dec, ADHD review): only two tags that mean something -- NEW and BETA; Voiceover says SOON (dimmed card).
+        case .salesMix: return "NEW"
         case .voiceover: return "SOON"
         case .clon: return "BETA"
         default: return nil
@@ -374,15 +374,24 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
         default: return "card_\(rawValue).png"
         }
     }
+    /// The line under "Editing with <mode>" on Home (the card's phrase unless the Figma screen says otherwise).
+    var homePhrase: String {
+        self == .weekPlan ? "Clean cut many videos at once, then plan your week" : phrase
+    }
+
+    /// v9 (3 Dec): the small cards under Clean Cut, in alphabetical order; Voiceover (not ready) last.
+    static let menuGrid: [CreateWithMode] = [.broll, .weekPlan, .clon, .salesMix, .shopBoard, .voiceover]
+
     /// Card color while the image is not on this iPhone yet.
     var cardTint: Color {
         switch self {
-        case .create: return Color(fixed: 0xE1DEFD)
-        case .broll: return Color(fixed: 0xDDF1F4)
+        // Figma v9 3167:2 image fills.
+        case .create: return Color(fixed: 0xEEEAFE)
+        case .broll: return Color(fixed: 0xE6F4FF)
         case .salesMix: return Color(fixed: 0xFDE8F3)
-        case .voiceover: return Color(fixed: 0xE9E6F6)
-        case .weekPlan: return Color(fixed: 0xD8E7FE)
-        case .shopBoard: return Color(fixed: 0xFFE9DE)
+        case .voiceover: return Color(fixed: 0xECE9F7)
+        case .weekPlan: return Color(fixed: 0xE4EEFF)
+        case .shopBoard: return Color(fixed: 0xFFEDE6)
         case .clon: return Color(fixed: 0xE4ECFF)
         }
     }
@@ -419,6 +428,8 @@ struct HomeV2View: View {
     let selectTab: (MainTab) -> Void
     var askPromoting: (PromotingPurpose, @escaping () -> Void) -> Void = { _, then in then() }
     var onShopBoard: () -> Void = {}
+    /// Batch and Plan (3 Dec): Single (one video) or Multiple (2 to 10) -- cut clean, then Plan my week with them.
+    var onBatchPlan: (CreateMode) -> Void = { _ in }
 
     @ObservedObject private var assets = DesignAssetStore.shared
     @ObservedObject private var menu = CreateMenuState.shared
@@ -457,7 +468,8 @@ struct HomeV2View: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("homeModeChip")
-                        Text(L10n.tr(menu.mode.phrase)).font(CS.inter(12, .medium)).foregroundStyle(Color(fixed: 0xF0ECFF))
+                        Text(L10n.tr(menu.mode.homePhrase)).font(CS.inter(12, .medium)).foregroundStyle(Color(fixed: 0xF0ECFF))
+                            .multilineTextAlignment(.center)
                     }
                     .padding(.bottom, 14)
                     .transition(.opacity)
@@ -631,9 +643,9 @@ struct HomeV2View: View {
         case .salesMix:
             startButton("Start Sales Mix", id: "homeStartSalesMix") { askPromoting(.salesMix, onMix) }
         case .weekPlan:
-            startButton("Plan my week", id: "homePlanWeek") {
-                AppRouter.shared.pending = .planWeek
-                selectTab(.plan)
+            // Figma "Batch and Plan v1" (3169:71 / 3169:149, 3 Dec): Single video | Multiple, one button, the 3 steps.
+            BatchPlanActions { kind in
+                askPromoting(.upload(kind)) { onBatchPlan(kind) }
             }
         case .shopBoard:
             startButton("Make a board", id: "homeMakeBoard", action: onShopBoard)
@@ -731,29 +743,35 @@ struct HomeV2Backdrop: View {
     }
 }
 
-// MARK: - Create with menu (Figma "Create with v8")
+// MARK: - Create with menu (Figma "Create with v9" 3167:2, 3 Dec)
 
+/// v9 (ADHD review, 3 Dec): one big "Clean Cut" card that says START HERE, then six small cards in alphabetical
+/// order (Voiceover, not ready yet, last and dimmed), a short phrase on every card (no chips), and only two tags:
+/// NEW and BETA.
 struct CreateWithMenu: View {
     let selected: CreateWithMode?
     let onPick: (CreateWithMode) -> Void
     @ObservedObject private var assets = DesignAssetStore.shared
 
     private let grid = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+    private static let ink = Color(fixed: 0x0A0F21)
+    private static let gray = Color(fixed: 0x6B7385)
+    private static let purple = Color(fixed: 0x7A5CFF)
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 4) {
-                Text(L10n.tr("Create with")).font(CS.jakarta(24, .heavy)).foregroundStyle(CS.wiInk)
-                Text(L10n.tr("Pick a mode. Selly edits your videos.")).font(CS.inter(13, .medium)).foregroundStyle(CS.wiSecondary)
+                Text(L10n.tr("Create with")).font(CS.jakarta(22, .heavy)).foregroundStyle(Self.ink)
+                Text(L10n.tr("Pick a mode. Selly edits your videos.")).font(CS.jakarta(13, .medium)).foregroundStyle(Self.gray)
+                heroCard(.create).padding(.top, 10)
                 LazyVGrid(columns: grid, spacing: 12) {
-                    ForEach(CreateWithMode.allCases.filter { $0 != .clon }) { mode in card(mode) }
+                    ForEach(CreateWithMode.menuGrid) { mode in card(mode) }
                 }
-                .padding(.top, 12)
-                wideCard(.clon).padding(.top, 12)
+                .padding(.top, 14)
             }
-            .padding(20)
+            .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 24)
         }
-        .background(Color(fixed: 0xF6F5FC))
+        .background(Color.white)
     }
 
     private func image(_ mode: CreateWithMode) -> some View {
@@ -766,76 +784,153 @@ struct CreateWithMenu: View {
         .clipped()
     }
 
+    /// NEW / BETA: purple with white letters; SOON: light blue with purple letters (Figma 3167:52-57).
     private func tagView(_ tag: String) -> some View {
-        let color: Color = tag == "UPDATED" ? Color(fixed: 0x1EBE6E) : tag == "SOON" ? .white : Color(fixed: 0x7A5CFF)
-        return Text(L10n.tr(tag)).font(CS.inter(9, .heavy))
-            .foregroundStyle(tag == "SOON" ? Color(fixed: 0x7A5CFF) : .white)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(color, in: Capsule())
+        let soon = tag == "SOON"
+        return Text(L10n.tr(tag)).font(CS.jakarta(9, .bold))
+            .foregroundStyle(soon ? Self.purple : .white)
+            .padding(.horizontal, 6).frame(height: 16)
+            .background(soon ? Color(fixed: 0xE5F0FF) : Self.purple, in: Capsule())
     }
 
-    private func createChips(size: CGFloat, pad: CGFloat, gap: CGFloat) -> some View {
-        HStack(spacing: gap) {
-            ForEach(["Single", "Bulk", "Combine"], id: \.self) { word in
-                Text(L10n.tr(word)).font(CS.inter(size, .bold)).foregroundStyle(Color(fixed: 0x5A4BC8))
-                    .lineLimit(1).fixedSize()
-                    .padding(.horizontal, pad).padding(.vertical, 3)
-                    .background(Color(fixed: 0xECE7FF), in: Capsule())
+    private func outline(_ mode: CreateWithMode, hero: Bool) -> some View {
+        let on = mode == selected
+        return RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .stroke(hero || on ? Color(fixed: 0x8C4DFF) : Color(fixed: 0xE5E8F0), lineWidth: hero || on ? (on ? 2 : 1.5) : 1)
+    }
+
+    /// Clean Cut: the picture on the left (150 pt), START HERE, the name and its phrase (Figma 3167:7).
+    private func heroCard(_ mode: CreateWithMode) -> some View {
+        Button { onPick(mode) } label: {
+            HStack(spacing: 16) {
+                image(mode).frame(width: 150, height: 150)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L10n.tr("START HERE")).font(CS.jakarta(10, .bold)).foregroundStyle(.white)
+                        .padding(.horizontal, 8).frame(height: 20)
+                        .background(Self.purple, in: Capsule())
+                    Text(L10n.tr(mode.title)).font(CS.jakarta(20, .heavy)).foregroundStyle(Self.ink)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                    Text(L10n.tr(mode.phrase)).font(CS.jakarta(12, .medium)).foregroundStyle(Self.gray)
+                        .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.trailing, 12)
+                Spacer(minLength: 0)
             }
+            .frame(maxWidth: .infinity, minHeight: 150, maxHeight: 150)
+            .background(mode == selected ? Color(fixed: 0xEEEBFF) : .white)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(outline(mode, hero: true))
         }
+        .buttonStyle(BubblePress())
+        .accessibilityIdentifier("createWith_\(mode.rawValue)")
     }
 
+    /// A small card: picture (100 pt), the tag on its top-right corner, the name and a two-line phrase (Figma 3167:16).
     private func card(_ mode: CreateWithMode) -> some View {
         Button { onPick(mode) } label: {
             VStack(alignment: .leading, spacing: 0) {
-                image(mode).frame(height: 118).overlay(alignment: .topTrailing) {
+                image(mode).frame(height: 100).overlay(alignment: .topTrailing) {
                     if let tag = mode.tag { tagView(tag).padding(8) }
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.tr(mode.title)).font(CS.inter(16, .heavy)).foregroundStyle(CS.wiInk)
-                    if mode == .create {
-                        // 2 Dec (PO, on device): on a 393-pt iPhone "Combine" was cut; a tighter row when needed.
-                        ViewThatFits(in: .horizontal) {
-                            createChips(size: 10, pad: 7, gap: 5)
-                            createChips(size: 9, pad: 5, gap: 3)
-                            createChips(size: 8, pad: 4, gap: 2)
-                        }
-                    } else {
-                        Text(L10n.tr(mode.phrase)).font(CS.inter(11, .medium)).foregroundStyle(CS.wiSecondary).lineLimit(2)
-                    }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L10n.tr(mode.title)).font(CS.jakarta(15, .heavy)).foregroundStyle(Self.ink)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                    Text(L10n.tr(mode.phrase)).font(CS.jakarta(11, .medium)).foregroundStyle(Self.gray)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, minHeight: 68, alignment: .topLeading)
+                .padding(.horizontal, 12).padding(.top, 10)
+                .frame(maxWidth: .infinity, minHeight: 66, alignment: .topLeading)
             }
             .background(mode == selected ? Color(fixed: 0xEEEBFF) : .white)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(mode == selected ? Color(fixed: 0x8C4DFF) : Color(fixed: 0xE8E8F0), lineWidth: mode == selected ? 2 : 1))
+            .overlay(outline(mode, hero: false))
+            // Voiceover is not ready yet: dimmed (it still opens and says "soon").
+            .opacity(mode == .voiceover ? 0.5 : 1)
         }
         .buttonStyle(BubblePress())
         .accessibilityIdentifier("createWith_\(mode.rawValue)")
     }
+}
 
-    private func wideCard(_ mode: CreateWithMode) -> some View {
-        Button { onPick(mode) } label: {
-            HStack(spacing: 0) {
-                image(mode).frame(width: 140, height: 92)
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        Text(L10n.tr(mode.title)).font(CS.inter(16, .heavy)).foregroundStyle(CS.wiInk)
-                        if let tag = mode.tag { tagView(tag) }
-                    }
-                    Text(L10n.tr(mode.phrase)).font(CS.inter(11, .medium)).foregroundStyle(CS.wiSecondary)
+
+// MARK: - Batch and Plan (Figma "Batch and Plan v1" 3169:71 Multiple / 3169:149 Single, 3 Dec)
+
+/// PO 3 Dec: "Debe dar la opción de single a multiple". Single = the gallery lets her pick one video; Multiple = up
+/// to 10 (from 2). The videos are cut clean (one group, one notice), then Plan my week opens with them chosen.
+/// Screenshots only: open Batch and Plan on Single.
+enum BatchPlanPreview { @MainActor static var single = false }
+
+struct BatchPlanActions: View {
+    let onStart: (CreateMode) -> Void
+    @State private var multiple = !BatchPlanPreview.single
+
+    static let maxVideos = CreateLimits.maxClips   // 10 (PO 3 Dec)
+
+    var body: some View {
+        VStack(spacing: 0) {
+            picker
+            Button { onStart(multiple ? .bulk : .single) } label: {
+                HStack(spacing: 8) {
+                    Text(L10n.tr(multiple ? "Start batch" : "Upload one video")).font(CS.inter(17, .bold))
+                    Image(systemName: "arrow.right").font(.system(size: 15, weight: .bold))
                 }
-                .padding(.horizontal, 14)
-                Spacer(minLength: 0)
+                .foregroundStyle(.white)
+                .frame(width: 220, height: 48)
+                .background(CS.ctaGradient, in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.9), lineWidth: 2))
             }
-            .background(mode == selected ? Color(fixed: 0xEEEBFF) : .white)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(mode == selected ? Color(fixed: 0x8C4DFF) : Color(fixed: 0xE8E8F0), lineWidth: mode == selected ? 2 : 1))
+            .buttonStyle(BubblePress())
+            .accessibilityIdentifier("homeBatchStart")
+            .padding(.top, 9)
+            Text(L10n.tr(multiple ? "Many videos: clean cut all, then plan" : "One video: clean cut, then plan"))
+                .font(CS.inter(11, .bold)).foregroundStyle(Color.white.opacity(0.85))
+                .padding(.top, 9)
+            steps.padding(.top, 14)
         }
-        .buttonStyle(BubblePress())
-        .accessibilityIdentifier("createWith_\(mode.rawValue)")
+    }
+
+    private var picker: some View {
+        HStack(spacing: 4) {
+            segment("Single video", on: !multiple, id: "batchSingle") { multiple = false }
+            segment("Multiple", on: multiple, id: "batchMultiple") { multiple = true }
+        }
+        .padding(4)
+        .background(Color.white.opacity(0.22), in: Capsule())
+        .overlay(Capsule().stroke(Color.white.opacity(0.45), lineWidth: 1))
+    }
+
+    private func segment(_ title: String, on: Bool, id: String, action: @escaping () -> Void) -> some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.2)) { action() }
+        } label: {
+            Text(L10n.tr(title)).font(CS.inter(13, .bold))
+                .foregroundStyle(on ? Color(fixed: 0x5C4AED) : .white)
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(width: 124, height: 36)
+                .background(on ? Color.white : Color.clear, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    static func stepTexts(multiple: Bool) -> [String] {
+        multiple ? ["Pick up to 10 videos", "Keep CutSell open while they upload", "Close it. Selly tells you when they're ready"]
+                 : ["Pick your video", "Keep CutSell open while it uploads", "Close it. Selly tells you when it's ready"]
+    }
+
+    private var steps: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            ForEach(Array(Self.stepTexts(multiple: multiple).enumerated()), id: \.offset) { index, text in
+                HStack(spacing: 10) {
+                    Text(verbatim: "\(index + 1)").font(CS.inter(11, .bold)).foregroundStyle(.white)
+                        .frame(width: 22, height: 22)
+                        .background(Color.white.opacity(0.25), in: Circle())
+                    Text(L10n.tr(text)).font(CS.inter(12, .medium)).foregroundStyle(.white)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .frame(maxWidth: 322, alignment: .leading)
     }
 }

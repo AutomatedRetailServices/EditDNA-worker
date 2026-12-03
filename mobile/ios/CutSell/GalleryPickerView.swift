@@ -309,6 +309,8 @@ struct GalleryPickerView: View {
     var pickLimit: Int = 10
     /// The modes offered in the picker (Create: Single / Combine; Plan's Bulk: Bulk only).
     var allowedModes: [CreateMode] = CreateMode.allCases
+    /// Batch and Plan · Multiple: at least 2 videos (one video is "Single").
+    var minPick: Int = 1
 
     @StateObject private var library = GalleryLibrary()
     @State private var mode: CreateMode = .single
@@ -503,7 +505,7 @@ struct GalleryPickerView: View {
                     .padding(.top, 14)
             }
             PrimaryButton(title: pickTitle?(selection.count) ?? mode.ctaTitle(max(selection.count, mode == .single ? 1 : selection.count)),
-                          isEnabled: !selection.isEmpty) {
+                          isEnabled: selection.count >= max(1, minPick)) {
                 if pickTitle != nil {
                     let chosen = selection.compactMap { id in library.assets.first { $0.localIdentifier == id } }
                     onCreate(mode, chosen, StyleChoice(), [])

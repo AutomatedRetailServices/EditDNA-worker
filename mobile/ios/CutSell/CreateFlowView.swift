@@ -18,6 +18,8 @@ struct CreateFlowView: View {
     @State private var afterCamera: AfterCamera?
     @State private var showingGallery = false
     @State private var galleryMode: CreateMode = .single
+    /// Batch and Plan (3 Dec): the gallery was opened from Batch and Plan -- only the chosen kind, then Plan my week.
+    @State private var galleryPlanAfter = false
     @State private var recorded: LocalVideo?
     /// B-roll after STOP (PO 10 Nov 2026): the shots that go with `recorded` (empty = a normal recording).
     @State private var recordedShots: [LocalVideo] = []
@@ -62,13 +64,14 @@ struct CreateFlowView: View {
         NavigationStack(path: $path) {
             // 2 Dec (PO): the new home (Figma "📱 Diseño nuevo · 2 dic" §2); HomeHubView stays for the screenshots.
             HomeV2View(
-                onUpload: { mode in galleryMode = mode; showingGallery = true },
+                onUpload: { mode in galleryMode = mode; galleryPlanAfter = false; showingGallery = true },
                 onMix: { showingMix = true },
                 onRecord: { showingCamera = true },
                 onOpenProject: { path.append($0) },
                 selectTab: selectTab,
                 askPromoting: ask,
-                onShopBoard: { showingShopBoard = true }
+                onShopBoard: { showingShopBoard = true },
+                onBatchPlan: { kind in galleryMode = kind; galleryPlanAfter = true; showingGallery = true }
             )
             .onChange(of: router.pending) { _, destination in openFromGuide(destination) }
             .toolbar(.hidden, for: .navigationBar)
@@ -186,7 +189,7 @@ struct CreateFlowView: View {
         // Build 24: the gallery is presented from an item that carries the mode, so the Bulk / Combine chip
         // that opened it always wins (with isPresented the cover could read a stale galleryMode → Single).
         .fullScreenCover(item: Binding(
-            get: { showingGallery ? GalleryRoute(mode: galleryMode) : nil },
+            get: { showingGallery ? GalleryRoute(mode: galleryMode, planAfter: galleryPlanAfter) : nil },
             set: { if $0 == nil { showingGallery = false } }
         ), onDismiss: {
             if let next = jobAfterGallery {
@@ -197,12 +200,16 @@ struct CreateFlowView: View {
             GalleryPickerView(
                 onCancel: { showingGallery = false },
                 onCreate: { mode, assets, style, broll in
-                    jobAfterGallery = CreateJob(mode: mode, source: .library(assets), style: style, brollAssetIDs: broll)
+                    var next = CreateJob(mode: mode, source: .library(assets), style: style, brollAssetIDs: broll)
+                    next.planAfter = route.planAfter
+                    jobAfterGallery = next
                     showingGallery = false
                 },
                 initialMode: route.mode,
-                // Figma 484:214: Single · Bulk · Combine at the bottom of the gallery.
-                allowedModes: CreateMode.allCases
+                // Figma 484:214: Single · Bulk · Combine at the bottom of the gallery. Batch and Plan: only the
+                // kind she chose (Single = one video; Multiple = 2 to 10, PO 3 Dec).
+                allowedModes: route.planAfter ? [route.mode] : CreateMode.allCases,
+                minPick: route.planAfter && route.mode == .bulk ? 2 : 1
             )
         }
         .fullScreenCover(item: $job, onDismiss: {
@@ -369,6 +376,8 @@ struct CreateFlowView: View {
 
     /// Plan · In progress: a Bulk send of several videos is followed as one group.
     static func bulkGroup(for job: CreateJob) -> String? {
+        // Batch and Plan: even one video is followed as a group, so its notice can open Plan my week with it.
+        if job.planAfter { return ProcessingQueue.planGroupPrefix + UUID().uuidString }
         if job.mode == .bulk, case .library(let assets) = job.source, assets.count > 1 { return "bulk-" + UUID().uuidString }
         return nil
     }
@@ -702,10 +711,13 @@ struct CreateJob: Identifiable {
     var brollKeepOrder = true
     /// What she is promoting, chosen before this job (captured when the job is made).
     var promoting: PromotingChoice.Pick? = PromotingChoice.current
+    /// Batch and Plan (3 Dec): once every video is cut, the notice opens Plan my week with them chosen.
+    var planAfter = false
 }
 
 /// The gallery sheet and the mode it opens in (Single / Bulk / Combine).
 struct GalleryRoute: Identifiable {
     let mode: CreateMode
-    var id: String { mode.rawValue }
+    var planAfter = false
+    var id: String { mode.rawValue + (planAfter ? "-plan" : "") }
 }

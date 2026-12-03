@@ -41,6 +41,9 @@ final class ProcessingQueue: ObservableObject {
     @Published var readyToast: (projectID: String, name: String)?
     /// 23 Oct: "Your 10 videos are ready ✨" / "9 ready, 1 needs attention" -- one notice for a whole Bulk.
     @Published var groupToast: String?
+    /// Batch and Plan (3 Dec): the ready videos of a finished batch -- the notice's button opens Plan my week with them.
+    @Published var groupPlanIDs: [String]?
+    static let planGroupPrefix = "plan-"
     /// "processing": Edits opens on its Processing filter ("Go to Edits").
     @Published var requestedEditsFilter: String?
     /// Mix: the Mix just started (Edits opens on Processing and shows its group).
@@ -164,6 +167,8 @@ final class ProcessingQueue: ObservableObject {
     private func groupDone(_ id: String, _ g: GroupNotify.Group) {
         GroupNotify.post(id, g)
         groupToast = GroupNotify.title(g)
+        let ready = Array(NSOrderedSet(array: g.ready).compactMap { $0 as? String })
+        groupPlanIDs = id.hasPrefix(Self.planGroupPrefix) && !ready.isEmpty ? ready : nil
         items.removeAll { $0.group == id && $0.state == .ready }
         if !items.contains(where: { $0.group == id }) { bulkGroups.removeAll { $0.id == id } }
     }
@@ -585,7 +590,7 @@ struct ReadyToast: View {
                 .foregroundStyle(CS.wiInk)
                 .lineLimit(1)
             Spacer(minLength: 8)
-            Button(L10n.tr("View"), action: onView)
+            Button(L10n.tr(action), action: onView)
                 .font(CS.inter(14, .bold))
                 .foregroundStyle(CS.accent)
                 .accessibilityIdentifier("readyToastView")
@@ -609,6 +614,8 @@ struct ReadyToast: View {
 
 struct GroupReadyToast: View {
     let text: String
+    /// "View" (Edits) or, for Batch and Plan, "Plan week".
+    var action = "View"
     let onView: () -> Void
 
     var body: some View {
@@ -620,7 +627,7 @@ struct GroupReadyToast: View {
                 .foregroundStyle(CS.wiInk)
                 .lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 8)
-            Button(L10n.tr("View"), action: onView)
+            Button(L10n.tr(action), action: onView)
                 .font(CS.inter(14, .bold))
                 .foregroundStyle(CS.accent)
                 .accessibilityIdentifier("groupToastView")
