@@ -1,5 +1,6 @@
 import AVFoundation
 import AVKit
+import CoreImage
 import SwiftUI
 
 // MARK: - Design media (PO 2 Dec)
@@ -68,57 +69,175 @@ final class DesignAssetStore: ObservableObject {
     }
 }
 
-/// A looping, muted video (Selly). Plays the intro once, then loops its last `loopSeconds` (the waving loop).
+/// 2 Dec (PO, on device): the Selly videos were rendered over their own gradient with soft circles; shown as they
+/// are, that background sat as a box over the Home backdrop. Like the approved design videos, the background is
+/// keyed out per row: each row's background colour is read at the left and right edges, and only pixels that
+/// differ from it (Selly, the cart, the products, the board) are kept, with a soft ramp. Built-in Core Image
+/// filters only, in the video's own (non-linear) colour values, so it matches the design render.
+enum SellyKey {
+    static let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+
+    /// `source` with its background made transparent. `threshold`/`ramp` in 0-255 steps (design: 10 / 30).
+    static func keyed(_ source: CIImage, threshold: CGFloat = 10, ramp: CGFloat = 30) -> CIImage {
+        let extent = source.extent
+        guard extent.width > 24, extent.height > 2 else { return source }
+        let smooth = source.clampedToExtent().applyingGaussianBlur(sigma: 3).cropped(to: extent)
+        func edge(_ x: CGFloat) -> CIImage {
+            smooth.cropped(to: CGRect(x: extent.minX + x, y: extent.minY, width: 1, height: extent.height))
+                .clampedToExtent().cropped(to: extent)
+        }
+        let half = CIVector(x: 0.5, y: 0, z: 0, w: 0)
+        func halved(_ image: CIImage) -> CIImage {
+            image.applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": half, "inputGVector": CIVector(x: 0, y: 0.5, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: 0.5, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1)])
+        }
+        let background = halved(edge(6)).applyingFilter("CIAdditionCompositing",
+                                                         parameters: [kCIInputBackgroundImageKey: halved(edge(extent.width - 7))])
+        let difference = source.applyingFilter("CIDifferenceBlendMode", parameters: [kCIInputBackgroundImageKey: background])
+            .applyingFilter("CIMaximumComponent")
+        let gain = 255 / ramp, bias = -threshold / ramp
+        let mask = difference.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: gain, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: gain, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: gain, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
+            "inputBiasVector": CIVector(x: bias, y: bias, z: bias, w: 0)])
+            .applyingFilter("CIColorClamp")
+        return source.applyingFilter("CIBlendWithMask", parameters: [
+            kCIInputBackgroundImageKey: CIImage.empty().cropped(to: extent), kCIInputMaskImageKey: mask]).cropped(to: extent)
+    }
+
+    /// A still (card or first frame) keyed the same way.
+    static func keyedImage(_ url: URL, maxWidth: CGFloat = 900) -> UIImage? {
+        guard var image = CIImage(contentsOf: url) else { return nil }
+        let scale = min(1, maxWidth / image.extent.width)
+        if scale < 1 { image = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) }
+        let out = keyed(image)
+        guard let cg = context.createCGImage(out, from: out.extent) else { return nil }
+        return UIImage(cgImage: cg)
+    }
+}
+
+/// A Selly still (card or poster frame) with its background keyed out, keyed once off the main thread.
+struct SellyStill: View {
+    let url: URL
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack { if let image { Image(uiImage: image).resizable().scaledToFit() } }
+            .task(id: url) {
+                let url = url
+                image = await Task.detached(priority: .userInitiated) { SellyKey.keyedImage(url) }.value
+            }
+    }
+}
+
+/// A muted Selly video with its background keyed out, drawn into a transparent layer so the Home backdrop shows
+/// through. Plays the intro once, then loops its last `loopSeconds` (or the whole video) for as long as it is shown.
 struct SellyVideo: UIViewRepresentable {
     let url: URL
     var loopSeconds: Double? = nil
+    /// Shown (keyed) until the first video frame is drawn.
+    var poster: URL? = nil
 
-    func makeUIView(context: Context) -> PlayerView {
-        let view = PlayerView()
+    func makeUIView(context: Context) -> KeyedPlayerView {
+        let view = KeyedPlayerView()
+        view.showPoster(poster)
         view.play(url: url, loopSeconds: loopSeconds)
         return view
     }
 
-    func updateUIView(_ view: PlayerView, context: Context) {
+    func updateUIView(_ view: KeyedPlayerView, context: Context) {
         if view.current != url { view.play(url: url, loopSeconds: loopSeconds) }
     }
 
-    final class PlayerView: UIView {
-        override class var layerClass: AnyClass { AVPlayerLayer.self }
-        private var player: AVQueuePlayer?
-        private var looper: AVPlayerLooper?
+    static func dismantleUIView(_ view: KeyedPlayerView, coordinator: ()) { view.stop() }
+
+    final class KeyedPlayerView: UIView {
+        private var player: AVPlayer?
+        private var output: AVPlayerItemVideoOutput?
+        private var link: CADisplayLink?
         private var endObserver: NSObjectProtocol?
+        private var loopStart = CMTime.zero
         private(set) var current: URL?
+        private var drewFrame = false
+        /// Frames are keyed at about twice the view's width (a 1664-pt-wide frame would be wasted work).
+        private var targetWidth: CGFloat { max(320, bounds.width * UIScreen.main.scale) }
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            backgroundColor = .clear
+            isOpaque = false
+            layer.contentsGravity = .resizeAspect
+        }
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        func showPoster(_ poster: URL?) {
+            guard let poster else { return }
+            Task.detached(priority: .userInitiated) { [weak self] in
+                guard let image = SellyKey.keyedImage(poster)?.cgImage else { return }
+                await MainActor.run { if let self, !self.drewFrame { self.layer.contents = image } }
+            }
+        }
 
         func play(url: URL, loopSeconds: Double?) {
+            stop()
             current = url
-            if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+            drewFrame = false
             let item = AVPlayerItem(url: url)
-            let queue = AVQueuePlayer()
-            queue.isMuted = true
-            queue.preventsDisplaySleepDuringVideoPlayback = false
-            (layer as! AVPlayerLayer).player = queue
-            (layer as! AVPlayerLayer).videoGravity = .resizeAspect
-            backgroundColor = .clear
-            player = queue
+            let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+            item.add(output)
+            let player = AVPlayer(playerItem: item)
+            player.isMuted = true
+            player.preventsDisplaySleepDuringVideoPlayback = false
+            player.actionAtItemEnd = .pause
+            self.player = player
+            self.output = output
+            loopStart = .zero
             if let loopSeconds {
-                // Intro once, then the last part again and again.
-                queue.insert(item, after: nil)
-                endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
-                    guard let self, let player = self.player else { return }
-                    let duration = CMTimeGetSeconds(item.duration)
-                    let start = max(0, duration - loopSeconds)
-                    let loopItem = AVPlayerItem(url: url)
-                    self.looper = AVPlayerLooper(player: player, templateItem: loopItem,
-                                                 timeRange: CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 600),
-                                                                        end: CMTime(seconds: duration, preferredTimescale: 600)))
-                    player.play()
+                Task { [weak self] in
+                    guard let duration = try? await item.asset.load(.duration) else { return }
+                    let start = max(0, CMTimeGetSeconds(duration) - loopSeconds)
+                    await MainActor.run { self?.loopStart = CMTime(seconds: start, preferredTimescale: 600) }
                 }
-            } else {
-                looper = AVPlayerLooper(player: queue, templateItem: item)
             }
-            queue.play()
+            // At the end: back to the loop start and on again (the intro plays once).
+            endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+                guard let self, let player = self.player else { return }
+                player.seek(to: self.loopStart, toleranceBefore: .zero, toleranceAfter: .zero) { _ in player.play() }
+            }
+            let link = CADisplayLink(target: self, selector: #selector(tick))
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 24)
+            link.add(to: .main, forMode: .common)
+            self.link = link
+            player.play()
         }
+
+        func stop() {
+            link?.invalidate(); link = nil
+            if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+            endObserver = nil
+            player?.pause(); player = nil; output = nil
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            // Off screen (another tab, a cover): pause; back on screen: go on.
+            if window == nil { player?.pause() } else { player?.play() }
+        }
+
+        @objc private func tick() {
+            guard let output, window != nil else { return }
+            let time = output.itemTime(forHostTime: CACurrentMediaTime())
+            guard output.hasNewPixelBuffer(forItemTime: time),
+                  let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) else { return }
+            var image = CIImage(cvPixelBuffer: buffer)
+            let scale = min(1, targetWidth / image.extent.width)
+            if scale < 1 { image = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) }
+            let keyed = SellyKey.keyed(image)
+            if let cg = SellyKey.context.createCGImage(keyed, from: keyed.extent) { layer.contents = cg; drewFrame = true }
+        }
+
+        deinit { link?.invalidate(); if let endObserver { NotificationCenter.default.removeObserver(endObserver) } }
     }
 }
 
@@ -316,18 +435,25 @@ struct HomeV2View: View {
 
     @ViewBuilder private var stage: some View {
         let file = modeChosen ? menu.mode.videoFile : "selly_home_v2.mp4"
+        let still = modeChosen ? menu.mode.cardFile : "selly_home_final.png"
         ZStack {
+            // The video once it is on the iPhone (its still shows until the first frame is drawn); until then the
+            // still alone (small, it arrives first), so the stage is never empty.
             if let url = assets.url(file) {
-                SellyVideo(url: url, loopSeconds: modeChosen ? nil : 4.0)
+                SellyVideo(url: url, loopSeconds: modeChosen ? nil : 4.0, poster: assets.url(still))
                     .id(file)
-                    .mask(RadialGradient(colors: [.black, .black, .clear], center: .center, startRadius: 60, endRadius: 210))
                     .transition(.opacity)
-            } else if let still = assets.url(modeChosen ? menu.mode.cardFile : "selly_home_final.png"),
-                      let image = UIImage(contentsOfFile: still.path) {
-                Image(uiImage: image).resizable().scaledToFit()
-                    .mask(RadialGradient(colors: [.black, .black, .clear], center: .center, startRadius: 60, endRadius: 210))
+            } else if let url = assets.url(still) {
+                SellyStill(url: url).id(still)
             }
         }
+        // Soft edges only: the background is keyed out, so nothing reads as a box.
+        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.07),
+                                     .init(color: .black, location: 0.93), .init(color: .clear, location: 1)],
+                             startPoint: .top, endPoint: .bottom))
+        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.04),
+                                     .init(color: .black, location: 0.96), .init(color: .clear, location: 1)],
+                             startPoint: .leading, endPoint: .trailing))
         .frame(maxWidth: .infinity)
         .aspectRatio(4.0 / 3.0, contentMode: .fit)
         .accessibilityHidden(true)
@@ -478,6 +604,17 @@ struct CreateWithMenu: View {
             .background(color, in: Capsule())
     }
 
+    private func createChips(size: CGFloat, pad: CGFloat, gap: CGFloat) -> some View {
+        HStack(spacing: gap) {
+            ForEach(["Single", "Bulk", "Combine"], id: \.self) { word in
+                Text(L10n.tr(word)).font(CS.inter(size, .bold)).foregroundStyle(Color(fixed: 0x5A4BC8))
+                    .lineLimit(1).fixedSize()
+                    .padding(.horizontal, pad).padding(.vertical, 3)
+                    .background(Color(fixed: 0xECE7FF), in: Capsule())
+            }
+        }
+    }
+
     private func card(_ mode: CreateWithMode) -> some View {
         Button { onPick(mode) } label: {
             VStack(alignment: .leading, spacing: 0) {
@@ -487,12 +624,11 @@ struct CreateWithMenu: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L10n.tr(mode.title)).font(CS.inter(16, .heavy)).foregroundStyle(CS.wiInk)
                     if mode == .create {
-                        HStack(spacing: 5) {
-                            ForEach(["Single", "Bulk", "Combine"], id: \.self) { word in
-                                Text(L10n.tr(word)).font(CS.inter(10, .bold)).foregroundStyle(Color(fixed: 0x5A4BC8))
-                                    .padding(.horizontal, 7).padding(.vertical, 3)
-                                    .background(Color(fixed: 0xECE7FF), in: Capsule())
-                            }
+                        // 2 Dec (PO, on device): on a 393-pt iPhone "Combine" was cut; a tighter row when needed.
+                        ViewThatFits(in: .horizontal) {
+                            createChips(size: 10, pad: 7, gap: 5)
+                            createChips(size: 9, pad: 5, gap: 3)
+                            createChips(size: 8, pad: 4, gap: 2)
                         }
                     } else {
                         Text(L10n.tr(mode.phrase)).font(CS.inter(11, .medium)).foregroundStyle(CS.wiSecondary).lineLimit(2)
