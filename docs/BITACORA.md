@@ -405,7 +405,17 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - Figma ordenado: página nueva "📱 Diseño nuevo · 2 dic (orden del flujo)" con las versiones aprobadas en orden: 1 Arranque, 2 Inicio, 3 Menú Create with (7 modos), 4 Create, 5 Sales Mix, 6 Week Plan, 7 Shop board, 8 Clon, 9 Edits, 10 Profile, 11 Match (por diseñar). Son clones; las páginas viejas quedan igual. Barra de abajo nueva (PO): Create / Edits / Match / Profile. Se quitan Shop boards y Plan de la barra (están en el menú Create) y el círculo de Profile de arriba. Nombre del botón nuevo elegido por PO: Match (auto-editor que copia el estilo de edición de un video por link). Solo diseño.
 - Revisión de colores en la página "📱 Diseño nuevo · 2 dic" (28 pantallas). Regla: acción principal = degradado #8C4DFF→#2E7AFF; acento (links, íconos activos, seleccionado, SOON) = #7A5CFF; borde seleccionado = #8C4DFF; grabar y errores = un solo rojo #F23468; éxito / listo / UPDATED = verde #1EBE6E; colores de partes de Sales Mix (rosado, azul, morado, verde) se quedan a propósito. Se cambiaron: 57 azules viejos #1769FF, degradados azules viejos (#2F7BFF→#0A55F0, #8C4DFF→#4F6BFF, #1769FF→#7C3AED→#FF21D7), 32 sombras azules/cian, verdes #33D98C/#0F9678, rojos #FF2E5E/#E5484D, morados #5B3FE0/#6B47FF, bordes cian del ✓. Edits y Profile ahora con la barra nueva; se quitó el círculo S de arriba también en los fondos de las hojas.
 - Pendiente de color: el logo viejo de la bolsa sigue en Edits, Profile y Clon procesando (hay que poner el carrito; subir imágenes a Figma está bloqueado, PO arrastra splash_cart.png). Solo diseño.
-- Nada cambió en la app todavía.
+- Servidor (OK de PO): nueva ruta `GET /v1/design/manifest` (cutsell_app/asset_routes.py + 2 pruebas). Firma por 6 h solo los mp4/png de R2 `assets/design/v1/`; pide sesión (401 sin sesión). Subido a feat/simple-engine-v1 en bc6ae46f y desplegado en Render cutsell-api (en vivo).
+- App (rama feature/shop-board, PO: "al testflight"):
+  - Arranque opción B (SplashCartView: el carrito llega rápido y frena sobre CutSell.ai, 3 puntos; respeta Reducir movimiento).
+  - Barra nueva Create · Edits · Match · Profile; Match = pantalla "Coming soon"; tocar Create estando en Create abre el menú.
+  - Inicio nuevo (HomeV2View): degradado de marca, logo, saludo por la hora, video de Selly bajado de R2 por el manifest (DesignAssetStore, guardado en el iPhone), botones por modo (Sales Mix = "Start Sales Mix", Week Plan = "Plan my week", Shop board = "Make a board", el resto Record/Upload).
+  - Menú "Create with" con 7 modos (6 tarjetas + Clon ancha); Create con chips Single · Bulk · Combine.
+  - Colores de marca en toda la interfaz (Theme + barrido de ~110 colores fijos: azul viejo → #7A5CFF/#8C4DFF, rojo → #F23468, verde → #1EBE6E). No se tocaron colores de subtítulos ni plantillas de boards (son contenido).
+  - Logo del carrito en lugar de la bolsa (BrandLogo, BrandIcon, aviso "Your cut is ready").
+  - Sales Mix nuevo (Figma 5 · Sales Mix): página clara, encabezado con Selly, colores por parte (Hook rosado, Body azul, Benefit morado, CTA verde), hoja Record/Upload, cámara de la parte (pasos arriba, tarjeta de idea, "1 Hook · clip 3", 10m/60s/3m del color de la parte), "Selly is mixing your videos" y "Your mixes" (tocar uno lo abre).
+  - Textos en español para todo lo nuevo.
+- Pendiente: diseñar Match; el editor de un video de la Mix con su cadena Hook → Body → Benefit → CTA (Figma 3163:1229) todavía abre el editor normal; en el simulador sin sesión no salen los videos de Selly (el manifest pide sesión).
 
 ## Pendiente · Xcode 27 antes de abril 2027
 
