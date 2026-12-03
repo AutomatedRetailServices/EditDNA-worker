@@ -4,15 +4,11 @@ name: CutSell fetch generated media
 # cutsell/design-assets/<day>/ so it can be reviewed and keyed before it goes to R2. Runs inside Modal
 # with the existing secret `cutsell-worker` (FALLBACK_* = AWS S3). No secret value is printed, the media
 # never enters this repository, nothing is deleted. Only the Higgsfield CDN host is accepted.
+# The job to fetch is in fetch-media.txt (one line: "<url> <name>"); runs on push to probe/fetch-media.
 on:
-  workflow_dispatch:
-    inputs:
-      url:
-        description: "Higgsfield result URL (d8j0ntlcm91z4.cloudfront.net only)"
-        required: true
-      name:
-        description: "File name to save (e.g. selly_home_run_raw2.mp4)"
-        required: true
+  push:
+    branches: [probe/fetch-media]
+    paths: [fetch-media.txt]
 permissions:
   contents: read
 jobs:
@@ -20,13 +16,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v4
       - name: Fetch into S3 inside Modal
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-          SRC_URL: ${{ inputs.url }}
-          DST_NAME: ${{ inputs.name }}
         run: |
+          read -r SRC_URL DST_NAME < fetch-media.txt; export SRC_URL DST_NAME
           pip install -q modal
           cat > cutsell_fetch_media.py <<'PY'
           import modal, os, re
