@@ -451,6 +451,9 @@ struct CloneFlowView: View {
             finalURL = url
             step = .result
         } catch {
+            let ns = error as NSError
+            CutSellDiagnostics.log("clone_render_failed", ["domain": ns.domain, "code": "\(ns.code)",
+                                                           "takes": "\(takes.count)", "at": String(format: "%.2f", progress)])
             step = .failed("We couldn't create your clones. Try again.")
         }
     }

@@ -274,8 +274,32 @@ struct SellyVideo: UIViewRepresentable {
             if window == nil { player?.pause() } else { player?.play() }
         }
 
+        /// 3 Dec (PO: Clon stuck at 14 % then failed): Home stays alive under full-screen covers (camera, Clon,
+        /// Sales Mix…) and under other tabs; the video kept decoding and keying there, competing with the Clon
+        /// render for the GPU and memory. It now plays only while it is really on screen.
+        private var suspended = false
+        private var isOnScreen: Bool {
+            guard let window, !isHidden else { return false }
+            if window.rootViewController?.presentedViewController != nil { return false }
+            var view: UIView? = self
+            while let v = view {
+                if v.isHidden || v.alpha < 0.01 || v.layer.opacity < 0.01 { return false }
+                view = v.superview
+            }
+            return true
+        }
+
         @objc private func tick() {
-            guard let output, window != nil else { return }
+            guard let output, let player else { return }
+            if !isOnScreen {
+                if !suspended { suspended = true; player.pause(); link?.preferredFrameRateRange = CAFrameRateRange(minimum: 2, maximum: 4, preferred: 2) }
+                return
+            }
+            if suspended {
+                suspended = false
+                player.play()
+                link?.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 24)
+            }
             let time = output.itemTime(forHostTime: CACurrentMediaTime())
             guard output.hasNewPixelBuffer(forItemTime: time),
                   let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) else { return }

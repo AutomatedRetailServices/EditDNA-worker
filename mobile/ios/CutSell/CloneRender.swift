@@ -127,6 +127,20 @@ enum CloneRender {
         return SIMD3<Float>(Float(pixel[0]), Float(pixel[1]), Float(pixel[2])) / 255
     }
 
+    /// Average colour of the room only (the person cut away); nil without a usable mask.
+    static func backgroundAverage(_ image: CIImage, mask: CIImage?) -> SIMD3<Float>? {
+        guard let mask else { return nil }
+        let room = CIFilter.blendWithMask()
+        room.inputImage = CIImage.empty()           // where the person is: nothing
+        room.backgroundImage = image                // everywhere else: the room
+        room.maskImage = mask
+        guard let roomOnly = room.outputImage?.cropped(to: image.extent) else { return nil }
+        let personShare = average(mask.cropped(to: image.extent)).x     // 0...1 of the frame covered by the person
+        let roomShare = max(0.05, 1 - personShare)
+        guard personShare < 0.9 else { return nil }
+        return average(roomOnly) / roomShare
+    }
+
     static func matched(_ image: CIImage, gain: SIMD3<Float>) -> CIImage {
         let f = CIFilter.colorMatrix()
         f.inputImage = image
@@ -160,13 +174,19 @@ enum CloneRender {
         for take in earlier { readers.append(try await FrameReader(url: take.videoURL)) }
 
         // Light / colour: each earlier take matched to the last one (gain per channel, kept gentle).
+        // 3 Dec (PO: "la piel cambia mucho, uno sale marrón"): measured on the BACKGROUND only (the room is the
+        // same in every take); the whole-frame average changed with where the person stood and pushed skin
+        // towards brown. Without a mask, no correction at all rather than a wrong one.
         var gains: [SIMD3<Float>] = []
         if let ref = background.frame(0) {
-            let target = average(ref)
-            for reader in readers {
-                let mean = reader.frame(0).map(average) ?? target
+            let target = backgroundAverage(ref, mask: CloneRender.mask(last, frame: 0))
+            for (k, reader) in readers.enumerated() {
+                guard let target, let image = reader.frame(0),
+                      let mean = backgroundAverage(image, mask: CloneRender.mask(earlier[k], frame: 0)) else {
+                    gains.append(SIMD3<Float>(repeating: 1)); continue
+                }
                 gains.append(simd_clamp(target / simd_max(mean, SIMD3<Float>(repeating: 0.02)),
-                                        SIMD3<Float>(repeating: 0.85), SIMD3<Float>(repeating: 1.18)))
+                                        SIMD3<Float>(repeating: 0.9), SIMD3<Float>(repeating: 1.12)))
             }
         }
 
@@ -222,7 +242,11 @@ enum CloneRender {
                 picture = cutOut(original, mask: mask).composited(over: picture)
             }
             let out = portrait(picture, width: CGFloat(last.width), height: CGFloat(last.height))
-            while !videoIn.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
+            if writer.status == .failed { throw writer.error ?? RenderError.writer }
+            while !videoIn.isReadyForMoreMediaData {
+                if writer.status == .failed { throw writer.error ?? RenderError.writer }
+                try await Task.sleep(nanoseconds: 2_000_000)
+            }
             guard let pool = adaptor.pixelBufferPool else { throw RenderError.writer }
             var buffer: CVPixelBuffer?
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
