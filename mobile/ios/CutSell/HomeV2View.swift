@@ -319,7 +319,7 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
         case .broll: return "selly_mode_broll.mp4"
         case .salesMix: return "selly_mode_salesmix.mp4"
         case .weekPlan: return "selly_mode_weekplan.mp4"
-        case .shopBoard: return "selly_mode_shopboard_v4.mp4"   // 2 Dec (PO): board alone on the app background, no grey shadows, white title
+        case .shopBoard: return "selly_mode_shopboard_v5.mp4"   // PO: board alone on the app background, no grey shadows, white title, navy jeans (3 Dec)
         default: return "selly_mode_\(rawValue).mp4"
         }
     }
