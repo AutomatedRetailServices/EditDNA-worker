@@ -428,6 +428,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - 3 dic, PO: ícono de la app (el que sale en las notificaciones y en la pantalla del iPhone) cambiado al carrito de la marca con la etiqueta $ (imagen de PO, 1024×1024, sin transparencia). El viejo era el carrito morado con brillo.
 - 3 dic: el primer video de correr (job f198b2cd) salió con el carrito vacío; PO dio OK a un segundo intento (96 créditos más, total 192). Segundo intento (job f5680298) con la imagen de Selly y el carrito lleno como cuadro inicial y final: correcto (carrito lleno, sale a la derecha, entra por la izquierda, frena, termina en la pose de la selfie). Guardado como selly_home_run.mp4 en S3 y R2 (24 archivos); la app ya lo busca con ese nombre.
 - Ruta nueva para bajar resultados de Higgsfield (el proxy bloquea su CDN): workflow probe/fetch-media (Modal baja el archivo a S3 privado; solo acepta el CDN de Higgsfield). Para subir imágenes a Higgsfield: S3 con URL firmada + media_import_url.
+- TestFlight: build 119 VALID (run 47153520515): show del inicio con Selly corriendo, botón Home, jean azul marino, logo de la marca, ícono nuevo. Assessment en docs/design-audit/build-119/.
 - Pendiente: diseñar Match; el editor de un video de la Mix con su cadena Hook → Body → Benefit → CTA (Figma 3163:1229) todavía abre el editor normal; en el simulador sin sesión no salen los videos de Selly (el manifest pide sesión).
 
 ## Pendiente · Xcode 27 antes de abril 2027
