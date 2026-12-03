@@ -230,6 +230,8 @@ struct CSTabBar: View {
             ForEach(MainTab.barTabs, id: \.self) { item in
                 let isActive = item == current
                 Button {
+                    // 2 Dec (PO): Create again while on Create opens the "Create with" menu.
+                    if item == .create && current == .create { CreateMenuState.shared.showMenu = true }
                     select(item)
                 } label: {
                     // Icons on one line for every tab (Figma 3012:31: top-aligned, 5 pt down), so the two-line

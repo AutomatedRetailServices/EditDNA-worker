@@ -60,7 +60,8 @@ struct CreateFlowView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            HomeHubView(
+            // 2 Dec (PO): the new home (Figma "📱 Diseño nuevo · 2 dic" §2); HomeHubView stays for the screenshots.
+            HomeV2View(
                 onUpload: { mode in galleryMode = mode; showingGallery = true },
                 onMix: { showingMix = true },
                 onRecord: { showingCamera = true },

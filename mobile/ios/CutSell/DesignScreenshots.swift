@@ -227,6 +227,10 @@ struct DesignScreenshotRoot: View {
             ProjectsView()
         case "you":
             YouView(selectTab: { _ in })
+        case "home_v2":
+            HomeV2View(onUpload: { _ in }, onRecord: {}, onOpenProject: { _ in }, selectTab: { _ in })
+        case "create_menu":
+            CreateWithMenu(selected: .create) { _ in }
         case "match":
             MatchComingSoonView(selectTab: { _ in })
         case "splash":
