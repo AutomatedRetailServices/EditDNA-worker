@@ -224,37 +224,67 @@ enum CloneRender {
         // Sound first (small): every take from 0 s, same loudness, as long as the last take.
         let sound = try await mixedSound(takes)
 
-        // Pictures.
-        // 3 Dec (PO on device: stuck at 14-17 %, then "We couldn't create your clones"):
-        //  - every frame is made inside its own autorelease pool: before, hundreds of images, pixel buffers and
-        //    sample buffers piled up in one long loop until iOS stopped the writer;
-        //  - the writer interleaves sound and pictures: while it does not take a picture we keep feeding sound
-        //    (and the other way round), and if neither moves for 20 s we stop with an error instead of waiting forever.
+        // Pictures and sound.
+        // 3 Dec (PO on device: stuck at 14-17 %, then "We couldn't create your clones"; reproduced in the
+        // simulator as a writer that stopped taking data): the writer interleaves sound and pictures and decides
+        // which one it wants next. Writing them from one loop in turns could wait for the one it did not want.
+        // Now each one is pulled by the writer itself on its own queue (Apple's pattern), every picture is made
+        // in its own autorelease pool (memory no longer piles up), and if nothing moves for 30 s the writer is
+        // cancelled and the error is logged instead of waiting forever.
         let frameCount = last.frames.count
-        for i in 0..<frameCount {
-            let t = last.frames[i].t
-            try await waitForPicture(videoIn, audio: audioIn, sound: sound, writer: writer, ahead: t + 1)
+        var made = 0
+        let video = ClonePump(input: videoIn, label: "clone.video") {
+            if made >= frameCount { return .done }
+            let i = made
             let status: FrameStatus = autoreleasepool {
-                frameInto(i, t: t, last: last, earlier: earlier, background: background, readers: readers,
-                          gains: gains, adaptor: adaptor)
+                frameInto(i, t: last.frames[i].t, last: last, earlier: earlier, background: background,
+                          readers: readers, gains: gains, adaptor: adaptor)
             }
-            if status == .noPicture {
+            switch status {
+            case .noPicture:
                 if i < frameCount - 1 {
                     CutSellDiagnostics.log("clone_render_short", ["frame": "\(i)", "of": "\(frameCount)",
                                                                   "reader": background.failure ?? "end"])
                 }
-                break
-            }
-            // Sound for this stretch of time (interleaved with the pictures).
-            try await appendSound(sound, upTo: t + 0.5, input: audioIn, writer: writer, maxWait: 2)
-            if i % 15 == 0 {
-                let p = Double(i) / Double(max(1, frameCount))
-                DispatchQueue.main.async { progress(p) }
+                return .done
+            case .skipped where writer.status == .failed:
+                return .failed
+            default:
+                made += 1
+                if i % 15 == 0 {
+                    let p = Double(i) / Double(max(1, frameCount))
+                    DispatchQueue.main.async { progress(p) }
+                }
+                return .appended
             }
         }
-        videoIn.markAsFinished()
-        try await appendSound(sound, upTo: .infinity, input: audioIn, writer: writer, maxWait: 20, mustFinish: true)
-        audioIn.markAsFinished()
+        let audio = ClonePump(input: audioIn, label: "clone.audio") {
+            if sound.written >= sound.samples.count { return .done }
+            return appendChunk(sound, limit: sound.samples.count, input: audioIn) ? .appended : .failed
+        }
+        let watchdog = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                let waiting = [video, audio].filter { !$0.isFinished }
+                if waiting.isEmpty { return }
+                if waiting.allSatisfy({ $0.idle > 30 }) {
+                    CutSellDiagnostics.log("clone_render_stalled", [
+                        "frame": "\(made)", "of": "\(frameCount)",
+                        "sound_s": String(format: "%.2f", Double(sound.written) / sampleRate),
+                        "video_done": "\(video.isFinished)", "audio_done": "\(audio.isFinished)",
+                        "writer": "\(writer.status.rawValue)"])
+                    writer.cancelWriting()
+                    video.stop(); audio.stop()
+                    return
+                }
+            }
+        }
+        async let videoDone: Void = video.run()
+        async let audioDone: Void = audio.run()
+        _ = await (videoDone, audioDone)
+        watchdog.cancel()
+        if writer.status == .cancelled { throw RenderError.stalled }
+        if writer.status == .failed || video.failed || audio.failed { throw writer.error ?? RenderError.writer }
         await writer.finishWriting()
         guard writer.status == .completed else { throw writer.error ?? RenderError.writer }
         CutSellDiagnostics.log("clone_render", [
@@ -305,29 +335,8 @@ enum CloneRender {
         return adaptor.append(buffer, withPresentationTime: CMTime(seconds: t, preferredTimescale: 90_000)) ? .written : .skipped
     }
 
-    /// Waits until the writer takes another picture. Meanwhile sound up to `ahead` seconds is fed (the writer may be
-    /// waiting for sound to interleave). Throws the writer's error, or `.stalled` after 20 s without any progress.
-    static func waitForPicture(_ video: AVAssetWriterInput, audio: AVAssetWriterInput, sound: SoundCursor,
-                               writer: AVAssetWriter, ahead: Double) async throws {
-        var still = Date()
-        while !video.isReadyForMoreMediaData {
-            if writer.status == .failed { throw writer.error ?? RenderError.writer }
-            let limit = min(sound.samples.count, Int(ahead * sampleRate))
-            if audio.isReadyForMoreMediaData, sound.written < limit {
-                if !appendChunk(sound, limit: limit, input: audio) { throw writer.error ?? RenderError.writer }
-                still = Date()
-                continue
-            }
-            if Date().timeIntervalSince(still) > 20 {
-                CutSellDiagnostics.log("clone_render_stalled", ["wait": "picture", "sound_s": String(format: "%.2f", Double(sound.written) / sampleRate)])
-                throw RenderError.stalled
-            }
-            try await Task.sleep(nanoseconds: 2_000_000)
-        }
-    }
-
     /// One piece of sound (0.1 s at most) up to sample `limit`. false = the writer refused it.
-    private static func appendChunk(_ sound: SoundCursor, limit: Int, input: AVAssetWriterInput) -> Bool {
+    static func appendChunk(_ sound: SoundCursor, limit: Int, input: AVAssetWriterInput) -> Bool {
         let count = min(4_800, limit - sound.written)
         guard count > 0 else { return true }
         guard let buffer = sampleBuffer(Array(sound.samples[sound.written..<(sound.written + count)]),
@@ -335,6 +344,60 @@ enum CloneRender {
         guard input.append(buffer) else { return false }
         sound.written += count
         return true
+    }
+
+    /// Feeds one writer input when the writer asks for data (on its own queue), until `step` says done or failed.
+    final class ClonePump: @unchecked Sendable {
+        enum Step { case appended, done, failed }
+        let input: AVAssetWriterInput
+        let queue: DispatchQueue
+        let step: () -> Step
+        private let lock = NSLock()
+        private var finished = false
+        private var lastMove = Date()
+        private var continuation: CheckedContinuation<Void, Never>?
+        private(set) var failed = false
+
+        init(input: AVAssetWriterInput, label: String, step: @escaping () -> Step) {
+            self.input = input; self.queue = DispatchQueue(label: label); self.step = step
+        }
+
+        var isFinished: Bool { lock.lock(); defer { lock.unlock() }; return finished }
+        /// Seconds since this input last took data (0 once finished).
+        var idle: Double { lock.lock(); defer { lock.unlock() }; return finished ? 0 : Date().timeIntervalSince(lastMove) }
+
+        func run() async {
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                lock.lock(); continuation = c; let done = finished; lock.unlock()
+                if done { finish(failed: false); return }
+                input.requestMediaDataWhenReady(on: queue) { [self] in
+                    while !isFinished && input.isReadyForMoreMediaData {
+                        switch step() {
+                        case .appended:
+                            lock.lock(); lastMove = Date(); lock.unlock()
+                        case .done:
+                            finish(failed: false); return
+                        case .failed:
+                            finish(failed: true); return
+                        }
+                    }
+                }
+            }
+        }
+
+        /// The watchdog gave up (the writer was cancelled).
+        func stop() { finish(failed: true) }
+
+        private func finish(failed: Bool) {
+            lock.lock()
+            let first = !finished
+            finished = true
+            if failed { self.failed = true }
+            let c = continuation; continuation = nil
+            lock.unlock()
+            if first { input.markAsFinished() }
+            c?.resume()
+        }
     }
 
     // MARK: Sound
@@ -378,28 +441,6 @@ enum CloneRender {
             out.append(contentsOf: chunk)
         }
         return out
-    }
-
-    /// Sound up to `seconds`. While the writer does not take sound (it may want the next picture first) this returns
-    /// after `maxWait` seconds without progress, and the rest goes later; at the end (`mustFinish`) that is an error.
-    static func appendSound(_ sound: SoundCursor, upTo seconds: Double, input: AVAssetWriterInput, writer: AVAssetWriter,
-                            maxWait: Double, mustFinish: Bool = false) async throws {
-        let limit = seconds.isFinite ? min(sound.samples.count, Int(seconds * sampleRate)) : sound.samples.count
-        var still = Date()
-        while sound.written < limit {
-            if writer.status == .failed { throw writer.error ?? RenderError.writer }
-            if input.isReadyForMoreMediaData {
-                if !appendChunk(sound, limit: limit, input: input) { throw writer.error ?? RenderError.writer }
-                still = Date()
-                continue
-            }
-            if Date().timeIntervalSince(still) > maxWait {
-                guard mustFinish else { return }
-                CutSellDiagnostics.log("clone_render_stalled", ["wait": "sound", "sound_s": String(format: "%.2f", Double(sound.written) / sampleRate)])
-                throw RenderError.stalled
-            }
-            try await Task.sleep(nanoseconds: 2_000_000)
-        }
     }
 
     /// Floats -> an audio sample buffer (mono 48 kHz) starting at sample `start`.
