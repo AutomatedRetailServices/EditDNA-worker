@@ -62,11 +62,11 @@ struct SplashCartView: View {
                     }
                     Image("SplashCart")
                         .resizable().interpolation(.high).scaledToFit()
-                        .frame(width: 160)
+                        .frame(width: 150)   // 3 Dec: the new cart is about square (150 x 151)
                         .rotationEffect(.degrees(braked || reduceMotion ? 0 : -8), anchor: .bottom)
                         .offset(x: arrived || reduceMotion ? 0 : -420)
                 }
-                .frame(height: 140)
+                .frame(height: 156)
                 Image("SplashWord")
                     .resizable().interpolation(.high).scaledToFit()
                     .frame(width: 236)
