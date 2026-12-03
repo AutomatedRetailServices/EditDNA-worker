@@ -67,6 +67,9 @@ final class CloneFrontCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDele
         }
         session.beginConfiguration()
         defer { session.commitConfiguration() }
+        // 3 Dec (PO: "la piel cambia mucho"): no wide colour (P3) and no HDR. The live preview showed P3 colour
+        // while the takes were saved and drawn as plain sRGB, so you and your clones looked a different colour.
+        session.automaticallyConfiguresCaptureDeviceForWideColor = false
         session.sessionPreset = session.canSetSessionPreset(.hd1920x1080) ? .hd1920x1080 : .high
         let input = try AVCaptureDeviceInput(device: camera)
         guard session.canAddInput(input) else { throw CloneFrontError.noCamera }
@@ -96,6 +99,11 @@ final class CloneFrontCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDele
         try? camera.lockForConfiguration()
         camera.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 30)
         camera.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 30)
+        if camera.activeFormat.supportedColorSpaces.contains(.sRGB) { camera.activeColorSpace = .sRGB }
+        if camera.activeFormat.isVideoHDRSupported {
+            camera.automaticallyAdjustsVideoHDREnabled = false
+            camera.isVideoHDREnabled = false
+        }
         camera.unlockForConfiguration()
         device = camera
     }

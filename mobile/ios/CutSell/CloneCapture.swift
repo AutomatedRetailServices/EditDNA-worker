@@ -18,6 +18,8 @@ enum CloneSupport {
 
     static func configuration() -> ARWorldTrackingConfiguration {
         let config = ARWorldTrackingConfiguration()
+        // 3 Dec: no HDR video (it shifts skin colour between the live view and the saved takes).
+        if #available(iOS 16.0, *) { config.videoHDRAllowed = false }
         if hasLiDAR, ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
             config.frameSemantics = .personSegmentationWithDepth
         } else {
