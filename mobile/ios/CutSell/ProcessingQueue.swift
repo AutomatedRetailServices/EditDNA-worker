@@ -590,7 +590,7 @@ struct ReadyToast: View {
                 .foregroundStyle(CS.wiInk)
                 .lineLimit(1)
             Spacer(minLength: 8)
-            Button(L10n.tr(action), action: onView)
+            Button(L10n.tr("View"), action: onView)
                 .font(CS.inter(14, .bold))
                 .foregroundStyle(CS.accent)
                 .accessibilityIdentifier("readyToastView")
