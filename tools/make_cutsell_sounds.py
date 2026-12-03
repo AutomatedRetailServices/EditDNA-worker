@@ -29,6 +29,14 @@ SOUNDS = (
     ("glass", "Glass", "glass.m4a", "kenney", "Audio/glass_004.ogg", None, "", 12.0),
     ("typing", "Typing", "typing_3s.m4a", "keyboard", "Human Typing/human_vel-001.wav", 3.0, "afade=t=out:st=2.7:d=0.3,", 40.0),
     ("typing_long", "Typing (long)", "typing.m4a", "keyboard", "Human Typing/human_vel-001.wav", 9.0, "", 40.0),
+    # 3 Dec 2026 (PO): Typing 2 (human_vel-002), Typing 3 (human_vel-004), Typing 4 (generated-007_irregular):
+    # 3 s each, and the whole file when stretched.
+    ("typing2", "Typing 2", "typing2_3s.m4a", "keyboard", "Human Typing/human_vel-002.wav", 3.0, "afade=t=out:st=2.7:d=0.3,", 40.0),
+    ("typing2_long", "Typing 2 (long)", "typing2.m4a", "keyboard", "Human Typing/human_vel-002.wav", None, "", 40.0),
+    ("typing3", "Typing 3", "typing3_3s.m4a", "keyboard", "Human Typing/human_vel-004.wav", 3.0, "afade=t=out:st=2.7:d=0.3,", 40.0),
+    ("typing3_long", "Typing 3 (long)", "typing3.m4a", "keyboard", "Human Typing/human_vel-004.wav", None, "", 40.0),
+    ("typing4", "Typing 4", "typing4_3s.m4a", "keyboard", "Generated Typing/generated-007_irregular.wav", 3.0, "afade=t=out:st=2.7:d=0.3,", 40.0),
+    ("typing4_long", "Typing 4 (long)", "typing4.m4a", "keyboard", "Generated Typing/generated-007_irregular.wav", None, "", 40.0),
 )
 AUTHORS = {"kenney": "Kenney", "keyboard": "unicaegames"}
 
