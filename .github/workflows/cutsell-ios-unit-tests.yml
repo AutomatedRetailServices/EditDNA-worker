@@ -83,5 +83,10 @@ jobs:
           xcodebuild test-without-building "${common[@]}" -test-timeouts-enabled YES -default-test-execution-time-allowance 60 -maximum-test-execution-time-allowance 240 2>&1 | tee "$RUNNER_TEMP/test.log" | grep -E --line-buffered "Test Case|Executed [0-9]+ test|error:|\*\* TEST"
           tstatus=${PIPESTATUS[0]}
           grep -E "error: -\[|XCTAssert" "$RUNNER_TEMP/test.log" | head -25 | while IFS= read -r l; do echo "::error title=test::$(echo "$l" | cut -c1-300)"; done
+          if [ "$tstatus" != 0 ]; then
+            echo "---- why the test run failed (end of log, without passed lines) ----"
+            grep -vE "Test Case .* passed|^\s*$" "$RUNNER_TEMP/test.log" | tail -60
+            grep -nE "crash|Crash|Restarting after unexpected exit|Early unexpected exit|Testing failed|failed to|Test runner exited|signal" "$RUNNER_TEMP/test.log" | head -30
+          fi
           exit "$tstatus"
 
