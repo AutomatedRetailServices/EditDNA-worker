@@ -567,11 +567,14 @@ final class ShopBoardStoreTests: XCTestCase {
     }
 }
 
-// MARK: - Shop board tab (PO 12 Nov: its own tab, between Edits and Plan)
+// MARK: - Tabs (PO 2 Dec: the bar is Create · Edits · Match · Profile; Shop board and Plan left the bar but
+// stay as screens, opened from the Create menu)
 
 final class ShopBoardTabTests: XCTestCase {
-    func testShopBoardTabSitsBetweenEditsAndPlan() {
-        XCTAssertEqual(MainTab.allCases, [.create, .edits, .shopBoard, .plan, .you])
+    func testBarIsCreateEditsMatchProfileAndShopBoardStaysAScreen() {
+        XCTAssertEqual(MainTab.barTabs, [.create, .edits, .match, .you])
+        XCTAssertEqual(MainTab.allCases, [.create, .edits, .match, .shopBoard, .plan, .you])
+        XCTAssertNotNil(UIImage(named: MainTab.match.image))
         XCTAssertEqual(MainTab.shopBoard.title, "Shop\nboards")
         XCTAssertNotNil(UIImage(named: MainTab.shopBoard.image))
         XCTAssertNotNil(L10nES.table["Your boards, saved as you make them."])
