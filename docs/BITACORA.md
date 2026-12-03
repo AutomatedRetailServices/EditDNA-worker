@@ -440,6 +440,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
   - Menú v9: tarjeta grande "Clean Cut" con START HERE arriba; abajo 6 tarjetas en orden alfabético (B-roll, Batch and Plan, Clone, Sales Mix, Shop board, Voiceover); Voiceover al final y atenuada (SOON); solo NEW (Sales Mix) y BETA (Clone); sin chips Single · Bulk · Combine (frase corta). Nombres: Create → Clean Cut, Week Plan → Batch and Plan, Clon → Clone.
   - Batch and Plan (PO: "debe dar la opción de single a multiple"; sin "3+"; límite 10 como Cut.ai): selector Single video | Multiple, botón "Start batch" / "Upload one video", frase corta y 3 pasos (elige, deja CutSell abierto mientras sube, ciérralo y Selly te avisa). La galería solo deja el tipo elegido: Single = 1 video; Multiple = 2 a 10. Los videos van como un grupo (aunque sea 1); al terminar, el aviso dice "Plan week" y abre Plan my week con esos videos ya elegidos.
   - Prueba nueva MenuV9BatchPlanTests. Capturas: create_menu, batch_plan, batch_plan_single.
+- TestFlight: build 122 VALID (run 47214521869, commit 6528c345): arreglos de Clon + menú v9 + Batch and Plan. Assessment en docs/design-audit/build-122/.
 - Pendiente: diseñar Match; el editor de un video de la Mix con su cadena Hook → Body → Benefit → CTA (Figma 3163:1229) todavía abre el editor normal; en el simulador sin sesión no salen los videos de Selly (el manifest pide sesión).
 
 ## Pendiente · Xcode 27 antes de abril 2027
