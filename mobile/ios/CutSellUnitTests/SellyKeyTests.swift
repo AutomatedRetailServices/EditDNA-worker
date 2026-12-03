@@ -43,4 +43,26 @@ final class SellyKeyTests: XCTestCase {
         XCTAssertLessThan(alpha(keyed, x: Int(50 * scale), yFromTop: Int(50 * scale)), 0.2, "a faint circle is clear")
         XCTAssertGreaterThan(alpha(keyed, x: Int(135 * scale), yFromTop: Int(80 * scale)), 0.9, "Selly stays")
     }
+
+    /// PO 3 Dec (holes in the jeans on the iPhone): a colour with the background's brightness but another hue
+    /// (light navy denim, brown leather) must stay opaque; only the background itself goes.
+    func testSameBrightnessOtherColourStays() {
+        XCTAssertNotNil(SellyKey.keyKernel, "the per-channel key kernel compiles")
+        let size = CGSize(width: 200, height: 120)
+        let bg = UIColor(red: 45 / 255, green: 117 / 255, blue: 238 / 255, alpha: 1)     // the board row's blue
+        let image = UIGraphicsImageRenderer(size: size).image { ctx in
+            let c = ctx.cgContext
+            c.setFillColor(bg.cgColor); c.fill(CGRect(origin: .zero, size: size))
+            c.setFillColor(UIColor(red: 70 / 255, green: 90 / 255, blue: 150 / 255, alpha: 1).cgColor)  // light-wash navy
+            c.fill(CGRect(x: 40, y: 30, width: 40, height: 60))
+            c.setFillColor(UIColor(red: 150 / 255, green: 100 / 255, blue: 70 / 255, alpha: 1).cgColor) // boot highlight
+            c.fill(CGRect(x: 120, y: 30, width: 40, height: 60))
+        }
+        let source = CIImage(cgImage: image.cgImage!)
+        let keyed = SellyKey.keyed(source)
+        let scale = source.extent.width / 200
+        XCTAssertLessThan(alpha(keyed, x: Int(100 * scale), yFromTop: Int(10 * scale)), 0.1, "background is clear")
+        XCTAssertGreaterThan(alpha(keyed, x: Int(60 * scale), yFromTop: Int(60 * scale)), 0.9, "navy denim stays")
+        XCTAssertGreaterThan(alpha(keyed, x: Int(140 * scale), yFromTop: Int(60 * scale)), 0.9, "brown leather stays")
+    }
 }

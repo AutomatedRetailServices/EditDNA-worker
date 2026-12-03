@@ -94,6 +94,14 @@ enum SellyKey {
         }
         let background = halved(edge(6)).applyingFilter("CIAdditionCompositing",
                                                          parameters: [kCIInputBackgroundImageKey: halved(edge(extent.width - 7))])
+        // 3 Dec (PO, on device: "holes" in the jeans): the built-in difference/maximum chain behaved like a
+        // brightness comparison, so a product with the background's brightness but another colour (navy jeans,
+        // brown boots) went see-through. One small kernel does exactly what the design key does: per pixel, the
+        // largest of |R-R'|, |G-G'|, |B-B'| against the row's background, then the 10-40 ramp.
+        if let kernel = keyKernel,
+           let out = kernel.apply(extent: extent, arguments: [source, background, threshold / 255, ramp / 255]) {
+            return out
+        }
         let difference = source.applyingFilter("CIDifferenceBlendMode", parameters: [kCIInputBackgroundImageKey: background])
             .applyingFilter("CIMaximumComponent")
         let gain = 255 / ramp, bias = -threshold / ramp
@@ -105,6 +113,16 @@ enum SellyKey {
         return source.applyingFilter("CIBlendWithMask", parameters: [
             kCIInputBackgroundImageKey: CIImage.empty().cropped(to: extent), kCIInputMaskImageKey: mask]).cropped(to: extent)
     }
+
+    /// Per-channel key (premultiplied output). Core Image kernel language: compiled once, on any iOS we support.
+    static let keyKernel: CIColorKernel? = CIColorKernel(source: """
+        kernel vec4 sellyKey(__sample s, __sample b, float t, float r) {
+            vec3 d = abs(s.rgb - b.rgb);
+            float m = max(d.r, max(d.g, d.b));
+            float a = clamp((m - t) / r, 0.0, 1.0) * s.a;
+            return vec4(s.rgb * a, a);
+        }
+        """)
 
     /// A still (card or first frame) keyed the same way.
     static func keyedImage(_ url: URL, maxWidth: CGFloat = 900) -> UIImage? {
