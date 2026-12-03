@@ -169,9 +169,9 @@ struct BrollGalleryFlow: View {
                 Spacer()
                 Text(L10n.tr(pick.step == .talking ? "1 of 2" : "2 of 2"))
                     .font(CS.inter(12, .bold))
-                    .foregroundStyle(Color(fixed: 0x1769FF))
+                    .foregroundStyle(Color(fixed: 0x7A5CFF))
                     .frame(width: 64, height: 24)
-                    .background(Color(fixed: 0xEEF3FF), in: Capsule())
+                    .background(Color(fixed: 0xECE7FF), in: Capsule())
             }
             .padding(.horizontal, 20)
         }
@@ -197,7 +197,7 @@ struct BrollGalleryFlow: View {
                 Button { recordInstead() } label: {
                     Text(L10n.tr("Record shots instead"))
                         .font(CS.inter(13, .bold))
-                        .foregroundStyle(Color(fixed: 0x1769FF))
+                        .foregroundStyle(Color(fixed: 0x7A5CFF))
                 }
                 .buttonStyle(.plain)
                 .disabled(working)
@@ -307,7 +307,7 @@ struct BrollGalleryTile: View {
                         .font(CS.inter(11, .bold))
                         .foregroundStyle(.white)
                         .frame(width: 70, height: 24)
-                        .background(Color(fixed: 0x1769FF), in: Capsule())
+                        .background(Color(fixed: 0x7A5CFF), in: Capsule())
                         .padding(6)
                 }
             }
@@ -317,7 +317,7 @@ struct BrollGalleryTile: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay {
                 if number != nil {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color(fixed: 0x1769FF), lineWidth: 2)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color(fixed: 0x7A5CFF), lineWidth: 2)
                 }
             }
             .contentShape(Rectangle())

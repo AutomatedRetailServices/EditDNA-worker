@@ -129,9 +129,9 @@ struct BrollAfterSwitch: View {
                             .foregroundStyle(.white)
                             .frame(width: 150, height: 34)
                             .background(
-                                Capsule().fill(LinearGradient(colors: [Color(fixed: 0x2F7BFF), Color(fixed: 0x0A55F0)],
+                                Capsule().fill(LinearGradient(colors: [Color(fixed: 0x2F7BFF), Color(fixed: 0x6A45E8)],
                                                               startPoint: .top, endPoint: .bottom))
-                                    .shadow(color: Color(fixed: 0x1769FF, opacity: 0.4), radius: 5, x: 0, y: 4)
+                                    .shadow(color: Color(fixed: 0x7A5CFF, opacity: 0.4), radius: 5, x: 0, y: 4)
                             )
                     } else {
                         Text(L10n.tr("+ B-roll"))
@@ -176,7 +176,7 @@ struct BrollShotPill: View {
             .padding(.horizontal, 14)
             .frame(minWidth: 150, alignment: .leading)
             .frame(height: 30)
-            .background(Color(fixed: 0xE5484D), in: Capsule())
+            .background(Color(fixed: 0xF23468), in: Capsule())
             .accessibilityIdentifier("brollShotPill")
     }
 }
@@ -190,7 +190,7 @@ private struct SoundBadge: View {
             .font(.system(size: 9, weight: .bold))
             .foregroundStyle(on ? Color.white : Color(fixed: 0x6B7385))
             .frame(width: 22, height: 22)
-            .background(on ? Color(fixed: 0x1769FF) : Color.white, in: Circle())
+            .background(on ? Color(fixed: 0x7A5CFF) : Color.white, in: Circle())
             .overlay(Circle().stroke(Color.white, lineWidth: 2))
     }
 }
@@ -584,7 +584,7 @@ struct BrollSummaryView: View {
             Spacer(minLength: 0)
             Button { keepOrder.toggle() } label: {
                 Capsule()
-                    .fill(keepOrder ? Color(fixed: 0x1769FF) : Color(fixed: 0xD5DAE3))
+                    .fill(keepOrder ? Color(fixed: 0x7A5CFF) : Color(fixed: 0xD5DAE3))
                     .frame(width: 48, height: 28)
                     .overlay(alignment: keepOrder ? .trailing : .leading) {
                         Circle().fill(.white).frame(width: 24, height: 24).padding(2)
@@ -632,7 +632,7 @@ struct BrollNumberBadge: View {
             .font(CS.inter(12, .bold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(Circle().fill(Color(fixed: 0x1769FF)))
+            .background(Circle().fill(Color(fixed: 0x7A5CFF)))
             .overlay(Circle().stroke(.white, lineWidth: 2))
     }
 }

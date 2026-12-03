@@ -492,7 +492,7 @@ struct TimelineV4: View {
                             Text(ClipSpeed.label(window.speed))
                                 .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
                                 .padding(.horizontal, 4).padding(.vertical, 1)
-                                .background(Color(hex: 0x1769FF), in: RoundedRectangle(cornerRadius: 3))
+                                .background(Color(hex: 0x7A5CFF), in: RoundedRectangle(cornerRadius: 3))
                                 .padding(.trailing, 4).padding(.bottom, 12)
                                 .allowsHitTesting(false)
                         }

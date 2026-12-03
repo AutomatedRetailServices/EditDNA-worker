@@ -149,7 +149,7 @@ struct EditorV2View: View {
                 if !playback.isPlaying && !playback.isBuilding {
                     Image("EdPlayIcon").resizable().frame(width: 44, height: 44)
                         .background(Color(hex: 0x091226), in: RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0x1AA6FF, opacity: 0.9), lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0x8C4DFF, opacity: 0.9), lineWidth: 1))
                         .opacity(playback.currentTime < 0.05 ? 1 : 0)
                 }
                 if playback.isBuilding {
@@ -207,10 +207,10 @@ struct EditorV2View: View {
             if image == "EdPause" {
                 Image(systemName: "pause.fill")
                     .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Color(hex: 0x1769FF))
+                    .foregroundStyle(Color(hex: 0x7A5CFF))
                     .frame(width: 32, height: 32)
                     .background(Color(hex: 0x0A1326), in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(hex: 0x1769FF), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(hex: 0x7A5CFF), lineWidth: 1))
                     .frame(width: 44, height: 44)
             } else {
                 Image(image).resizable().frame(width: 44, height: 44)

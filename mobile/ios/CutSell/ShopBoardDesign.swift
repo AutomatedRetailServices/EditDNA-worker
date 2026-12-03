@@ -559,7 +559,7 @@ struct ShopSegmentTabs: View {
                 Button { withAnimation(.easeOut(duration: 0.15)) { selected = i } } label: {
                     Text(L10n.tr(titles[i]))
                         .font(CS.inter(13, on ? .heavy : .semibold))
-                        .foregroundStyle(Color(fixed: on ? 0x1769FF : 0x6B7385))
+                        .foregroundStyle(Color(fixed: on ? 0x7A5CFF : 0x6B7385))
                         .lineLimit(1).minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity).frame(height: 30)
                         .background {
@@ -609,7 +609,7 @@ struct ShopSwatchRow<Leading: View>: View {
                     let chosen = isChosen(i)
                     Button { pick(i) } label: {
                         Circle().fill(colors[i].color).frame(width: 24, height: 24)
-                            .overlay(Circle().strokeBorder(chosen ? Color(fixed: 0x1769FF) : Color(fixed: 0xE6E9EF), lineWidth: chosen ? 3 : 1))
+                            .overlay(Circle().strokeBorder(chosen ? Color(fixed: 0x7A5CFF) : Color(fixed: 0xE6E9EF), lineWidth: chosen ? 3 : 1))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(L10n.tr(ShopPalette.name(of: colors[i])))
@@ -710,7 +710,7 @@ struct ShopTitleDesignSheet: View {
             slider("Letter space", value: $model.titleSpacing, range: -2...8, id: "shopTitleSpacing").padding(.top, 14)
             titleColorRow.padding(.top, 16)
             Text(L10n.tr("Tap any line on your board to move it, turn it or change its letters"))
-                .font(CS.inter(12, .medium)).foregroundStyle(Color(fixed: 0x1769FF))
+                .font(CS.inter(12, .medium)).foregroundStyle(Color(fixed: 0x7A5CFF))
                 .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 14)
         }
     }
@@ -723,13 +723,13 @@ struct ShopTitleDesignSheet: View {
                 VStack {
                     Spacer()
                     Text(L10n.tr(layout.name)).font(CS.inter(11, .bold))
-                        .foregroundStyle(Color(fixed: on ? 0x1769FF : 0x6B7385)).padding(.bottom, 6)
+                        .foregroundStyle(Color(fixed: on ? 0x7A5CFF : 0x6B7385)).padding(.bottom, 6)
                 }
             }
             .frame(width: 106, height: 100)
-            .background(Color(fixed: on ? 0xEEF3FF : 0xF7F4EF), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(Color(fixed: on ? 0xECE7FF : 0xF7F4EF), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color(fixed: on ? 0x1769FF : 0xE6E9EF), lineWidth: on ? 2 : 1))
+                .strokeBorder(Color(fixed: on ? 0x7A5CFF : 0xE6E9EF), lineWidth: on ? 2 : 1))
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(BubblePress())
@@ -791,7 +791,7 @@ struct ShopTitleDesignSheet: View {
                 .foregroundStyle(on ? Color.white : Color(fixed: enabled ? 0x0B1020 : 0xB4BAC6))
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .frame(width: width, height: 30)
-                .background(Color(fixed: on ? 0x1769FF : 0xF3F5F9), in: Capsule())
+                .background(Color(fixed: on ? 0x7A5CFF : 0xF3F5F9), in: Capsule())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -834,9 +834,9 @@ struct ShopTitleDesignSheet: View {
             }
             .padding(.horizontal, 14)
             .frame(height: 48)
-            .background(Color(fixed: on ? 0xEEF3FF : 0xFFFFFF), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(Color(fixed: on ? 0xECE7FF : 0xFFFFFF), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color(fixed: on ? 0x1769FF : 0xE6E9EF), lineWidth: on ? 1.5 : 1))
+                .strokeBorder(Color(fixed: on ? 0x7A5CFF : 0xE6E9EF), lineWidth: on ? 1.5 : 1))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -862,7 +862,7 @@ struct ShopTitleDesignSheet: View {
             }
             .padding(.top, 14)
             Text(L10n.tr("Hold anything: Front · Back · Duplicate · Delete"))
-                .font(CS.inter(12, .medium)).foregroundStyle(Color(fixed: 0x1769FF))
+                .font(CS.inter(12, .medium)).foregroundStyle(Color(fixed: 0x7A5CFF))
                 .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 12)
         }
     }
@@ -899,9 +899,9 @@ struct ShopSlider: View {
             let t = CGFloat((value - range.lowerBound) / (range.upperBound - range.lowerBound))
             ZStack(alignment: .leading) {
                 Capsule().fill(Color(fixed: 0xE6E9EF)).frame(height: 4)
-                Capsule().fill(Color(fixed: 0x1769FF)).frame(width: max(0, w * t), height: 4)
+                Capsule().fill(Color(fixed: 0x7A5CFF)).frame(width: max(0, w * t), height: 4)
                 Circle().fill(Color.white).frame(width: 20, height: 20)
-                    .overlay(Circle().strokeBorder(Color(fixed: 0x1769FF), lineWidth: 2))
+                    .overlay(Circle().strokeBorder(Color(fixed: 0x7A5CFF), lineWidth: 2))
                     .offset(x: w * t - 10)
             }
             .frame(height: geo.size.height)
@@ -1069,14 +1069,14 @@ struct ShopCutTab: View {
         return Button { model.cut = cut } label: {
             VStack(spacing: 0) {
                 ShopCutSample(cut: cut).frame(width: 106, height: 76)
-                Text(L10n.tr(cut.name)).font(CS.inter(11, .bold)).foregroundStyle(Color(fixed: on ? 0x1769FF : 0x6B7385))
+                Text(L10n.tr(cut.name)).font(CS.inter(11, .bold)).foregroundStyle(Color(fixed: on ? 0x7A5CFF : 0x6B7385))
                     .frame(width: 106, height: 24)
-                    .background(Color(fixed: on ? 0xEEF3FF : 0xFFFFFF))
+                    .background(Color(fixed: on ? 0xECE7FF : 0xFFFFFF))
             }
             .frame(width: 106, height: 100)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color(fixed: on ? 0x1769FF : 0xE6E9EF), lineWidth: on ? 2 : 1))
+                .strokeBorder(Color(fixed: on ? 0x7A5CFF : 0xE6E9EF), lineWidth: on ? 2 : 1))
         }
         .buttonStyle(BubblePress())
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -1151,7 +1151,7 @@ struct ShopHoldMenu: View {
                 Image(systemName: icon).font(.system(size: 13, weight: .semibold))
                 Text(L10n.tr(title)).font(CS.inter(8.5, .bold)).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .foregroundStyle(Color(fixed: destructive ? 0xE5484D : 0x0B1020))
+            .foregroundStyle(Color(fixed: destructive ? 0xF23468 : 0x0B1020))
             // 5 buttons fit the smallest board (19 Nov probe: "Front" and "Delete" were cut off).
             .frame(width: 46, height: 40)
             .contentShape(Rectangle())
@@ -1257,7 +1257,7 @@ struct ShopTrashBin: View {
             .font(.system(size: 20, weight: .semibold))
             .foregroundStyle(hot ? Color.white : Color(fixed: 0x0B1020))
             .frame(width: 52, height: 52)
-            .background(Circle().fill(hot ? Color(fixed: 0xE5484D) : Color.white.opacity(0.92)))
+            .background(Circle().fill(hot ? Color(fixed: 0xF23468) : Color.white.opacity(0.92)))
             .overlay(Circle().strokeBorder(Color.white.opacity(hot ? 0 : 1), lineWidth: 1))
             .shadow(color: Color(fixed: 0x0D1433, opacity: 0.22), radius: 8, x: 0, y: 3)
             .scaleEffect(hot ? 1.22 : 1)

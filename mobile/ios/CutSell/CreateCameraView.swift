@@ -361,8 +361,8 @@ struct CreateCameraView: View {
     private var autoPauseBadge: some View {
         HStack(spacing: 8) {
             if camera.live.saving {
-                Circle().fill(Color(fixed: 0xE5484D)).frame(width: 9, height: 9)
-                Text(verbatim: "REC").font(CS.inter(14, .heavy)).foregroundStyle(Color(fixed: 0xE5484D))
+                Circle().fill(Color(fixed: 0xF23468)).frame(width: 9, height: 9)
+                Text(verbatim: "REC").font(CS.inter(14, .heavy)).foregroundStyle(Color(fixed: 0xF23468))
             } else {
                 Text(L10n.tr("Waiting for voice…")).font(CS.inter(14, .semibold)).foregroundStyle(Color(fixed: 0xB8BECB))
             }
@@ -391,7 +391,7 @@ struct CreateCameraView: View {
                 } label: {
                     Text(L10n.tr("OK")).font(CS.inter(15, .bold)).foregroundStyle(.white)
                         .frame(maxWidth: .infinity).frame(height: 48)
-                        .background(Color(fixed: 0x1769FF), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .background(Color(fixed: 0x7A5CFF), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("autoPauseNoticeOK")
@@ -555,12 +555,12 @@ struct CreateCameraView: View {
             VStack(spacing: 4) {
                 Image(systemName: system)
                     .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(on ? Color(fixed: 0x1769FF) : .white)
+                    .foregroundStyle(on ? Color(fixed: 0x7A5CFF) : .white)
                     .frame(width: 36, height: 36)
                 Text(L10n.tr(title))
                     .font(CS.inter(13, .semibold))
                     .lineLimit(1).minimumScaleFactor(0.7)
-                    .foregroundStyle(on ? Color(fixed: 0x1769FF) : .white)
+                    .foregroundStyle(on ? Color(fixed: 0x7A5CFF) : .white)
             }
             .frame(width: 62)
         }
@@ -599,7 +599,7 @@ struct CreateCameraView: View {
                         .background {
                             if isSelected {
                                 Capsule().fill(CS.accentGradient)
-                                    .shadow(color: Color(hex: 0x1769FF, opacity: 0.28), radius: 6)
+                                    .shadow(color: Color(hex: 0x7A5CFF, opacity: 0.28), radius: 6)
                             }
                         }
                 }
@@ -618,11 +618,11 @@ struct CreateCameraView: View {
             ZStack {
                 Circle().fill(Color(hex: 0x45474F)).frame(width: 104, height: 104)
                 Circle().fill(CS.accentGradient).frame(width: 90, height: 90)
-                    .shadow(color: Color(hex: 0x1769FF, opacity: 0.45), radius: 9)
+                    .shadow(color: Color(hex: 0x7A5CFF, opacity: 0.45), radius: 9)
                 Circle().fill(CS.background).frame(width: 78, height: 78)
                 if camera.isRecording && inBrollCamera {
                     // E3: a shot is recording (red #E5484D).
-                    Circle().fill(Color(fixed: 0xE5484D)).frame(width: 64, height: 64)
+                    Circle().fill(Color(fixed: 0xF23468)).frame(width: 64, height: 64)
                 } else if camera.isRecording {
                     RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0xFF2E5E)).frame(width: 32, height: 32)
                 } else {

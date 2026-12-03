@@ -1212,7 +1212,7 @@ struct PlanWeekView: View {
                 HStack(spacing: 8) {
                     Text(PlanDay.short(day)).font(CS.inter(14, .bold)).foregroundStyle(Color.ink)
                     if allPosted {
-                        Text(L10n.tr("POSTED")).font(CS.inter(9, .bold)).foregroundStyle(Color(hex: 0x33D98C))
+                        Text(L10n.tr("POSTED")).font(CS.inter(9, .bold)).foregroundStyle(Color(hex: 0x1EBE6E))
                             .frame(width: 58, height: 18).background(Color(hex: 0x143324), in: Capsule())
                     } else if isToday {
                         Text(L10n.tr("TODAY")).font(CS.inter(9, .bold)).foregroundStyle(.white)

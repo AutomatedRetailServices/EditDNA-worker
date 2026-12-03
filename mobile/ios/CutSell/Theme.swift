@@ -88,7 +88,7 @@ enum CS {
     static let brandStroke = LinearGradient(
         stops: [
             .init(color: Color(fixed: 0x19E5FF), location: 0),
-            .init(color: Color(fixed: 0x1769FF), location: 0.35),
+            .init(color: Color(fixed: 0x7A5CFF), location: 0.35),
             .init(color: Color(fixed: 0x7D3BED), location: 0.70),
             .init(color: Color(fixed: 0xFF21D6), location: 1),
         ],
@@ -160,7 +160,7 @@ enum LightPalette {
     // White Indigo (PO 23 Oct, Figma 12_Prototype): page #FFFFFF, cards #F8F9FB, surface 2 #F3F5F9, borders #E6E9EF,
     // text #0B1020 / #6B7385, accent #1769FF. Grey text keeps #6B7385 everywhere (legible on white).
     static let page: UInt32 = 0xFFFFFF, card: UInt32 = 0xF8F9FB, surface2: UInt32 = 0xF3F5F9, ink: UInt32 = 0x0B1020,
-               secondary: UInt32 = 0x6B7385, muted: UInt32 = 0x6B7385, border: UInt32 = 0xE6E9EF, accent: UInt32 = 0x1769FF
+               secondary: UInt32 = 0x6B7385, muted: UInt32 = 0x6B7385, border: UInt32 = 0xE6E9EF, accent: UInt32 = 0x7A5CFF
 
     /// Hand-set light values for the foundation tokens (dark hex → light hex).
     private static let tokens: [UInt32: UInt32] = [
@@ -430,7 +430,7 @@ struct OptionCard: View {
             .softPuff(.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(isSelected ? Color(fixed: 0x0A55F0) : .clear, lineWidth: 2)
+                    .stroke(isSelected ? Color(fixed: 0x6A45E8) : .clear, lineWidth: 2)
             )
         }
         .buttonStyle(.plain)

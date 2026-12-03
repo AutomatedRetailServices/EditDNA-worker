@@ -133,7 +133,7 @@ struct ProcessingContent: View {
     @State private var retrying = false
     @State private var retryFailed = false
 
-    private static let errorRed = Color(fixed: 0xE5484D)
+    private static let errorRed = Color(fixed: 0xF23468)
 
     /// White Indigo (Figma 1179:2 "Single · Processing ✅ APROBADO").
     var body: some View {
@@ -376,7 +376,7 @@ struct VideoFirstFrame: View {
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).stroke(Color(fixed: 0xFFFFFF), lineWidth: 3))
-        .shadow(color: Color(fixed: 0x1769FF, opacity: 0.28), radius: 16, y: 12)
+        .shadow(color: Color(fixed: 0x7A5CFF, opacity: 0.28), radius: 16, y: 12)
     }
 }
 

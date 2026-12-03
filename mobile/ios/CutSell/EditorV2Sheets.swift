@@ -32,7 +32,7 @@ struct AddCaptionsSheet: View {
                     }
                     Spacer()
                     ZStack {
-                        Circle().fill(auto ? Color(hex: 0x1677FF) : .clear)
+                        Circle().fill(auto ? Color(hex: 0x7A5CFF) : .clear)
                             .overlay(Circle().stroke(auto ? .clear : CS.borderDefault, lineWidth: 1.5))
                         if auto { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white) }
                     }
@@ -188,7 +188,7 @@ struct VoiceOverRecordSheet: View {
                         }
                     } label: {
                         ZStack {
-                            Circle().fill(LinearGradient(colors: [Color(hex: 0x1769FF), Color(hex: 0x0E46D9)], startPoint: .top, endPoint: .bottom))
+                            Circle().fill(LinearGradient(colors: [Color(hex: 0x7A5CFF), Color(hex: 0x0E46D9)], startPoint: .top, endPoint: .bottom))
                                 .frame(width: 76, height: 76)
                             Circle().stroke(LinearGradient(colors: [CS.cyan, Color(hex: 0x7C3AED), CS.magenta], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 4)
                                 .frame(width: 84, height: 84)
@@ -243,7 +243,7 @@ struct VoiceOverRecordSheet: View {
                         .font(CS.inter(15, .semibold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity).frame(height: 46)
-                        .background(LinearGradient(colors: [CS.cyan, Color(hex: 0x1769FF), CS.magenta], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 14))
+                        .background(LinearGradient(colors: [CS.cyan, Color(hex: 0x7A5CFF), CS.magenta], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 14))
                 }
                 .buttonStyle(.plain)
                 .disabled(saving)

@@ -1100,8 +1100,8 @@ struct EditorV4View: View {
                 Group {
                     if playback.isPlaying {
                         HStack(spacing: 5) {
-                            RoundedRectangle(cornerRadius: 1).stroke(Color(hex: 0x1769FF), lineWidth: 2).frame(width: 5, height: 16)
-                            RoundedRectangle(cornerRadius: 1).stroke(Color(hex: 0x1769FF), lineWidth: 2).frame(width: 5, height: 16)
+                            RoundedRectangle(cornerRadius: 1).stroke(Color(hex: 0x7A5CFF), lineWidth: 2).frame(width: 5, height: 16)
+                            RoundedRectangle(cornerRadius: 1).stroke(Color(hex: 0x7A5CFF), lineWidth: 2).frame(width: 5, height: 16)
                         }
                     } else {
                         Image("Ed4CtlPlay").resizable().frame(width: 24, height: 24)
@@ -1166,7 +1166,7 @@ struct EditorV4View: View {
     /// ‹ › : the white line jumps to the previous / next ◇ (CapCut).
     private func arrow(_ symbol: String, _ label: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color(hex: 0x1769FF))
+            Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color(hex: 0x7A5CFF))
                 .frame(width: 24, height: 36).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1196,7 +1196,7 @@ struct EditorV4View: View {
                     Text(L10n.tr(curve.title)).font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(curve == current ? Color.white : CS.textPrimaryF)
                         .padding(.horizontal, 9).frame(height: 24)
-                        .background(Capsule().fill(curve == current ? Color(hex: 0x1769FF) : Color.white.opacity(0.08)))
+                        .background(Capsule().fill(curve == current ? Color(hex: 0x7A5CFF) : Color.white.opacity(0.08)))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("keyCurve_\(curve.rawValue)")

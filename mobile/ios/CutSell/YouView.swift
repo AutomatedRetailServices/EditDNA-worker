@@ -422,7 +422,7 @@ struct YouToggleRow: View {
             HStack {
                 Text(L10n.tr(title)).font(CS.inter(14, .medium)).foregroundStyle(YouStyle.primary)
                 Spacer()
-                Toggle("", isOn: $isOn).labelsHidden().tint(Color(hex: 0x1769FF)).accessibilityIdentifier(id)
+                Toggle("", isOn: $isOn).labelsHidden().tint(Color(hex: 0x7A5CFF)).accessibilityIdentifier(id)
             }
             .frame(minHeight: 50)
             if let note {
@@ -632,7 +632,7 @@ struct StoragePage: View {
                     Text(L10n.tr("Free up space")).font(CS.inter(16, .semibold)).foregroundStyle(.white)
                 }
                 .frame(maxWidth: .infinity).frame(height: 52)
-                .background(Color(hex: 0x1769FF), in: RoundedRectangle(cornerRadius: 16))
+                .background(Color(hex: 0x7A5CFF), in: RoundedRectangle(cornerRadius: 16))
             }
             .buttonStyle(.plain)
             .disabled(freeing)

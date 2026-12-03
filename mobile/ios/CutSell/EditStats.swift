@@ -185,14 +185,14 @@ struct EditStatsPage: View {
         .padding(18)
         .background {
             ZStack {
-                LinearGradient(colors: [Color(fixed: 0x1769FF), Color(fixed: 0x5B3BFF), Color(fixed: 0xB13CF2)],
+                LinearGradient(colors: [Color(fixed: 0x7A5CFF), Color(fixed: 0x5B3BFF), Color(fixed: 0xB13CF2)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
                 Circle().fill(Color(fixed: 0x00E5FF, opacity: 0.35)).frame(width: 180).blur(radius: 40).offset(x: 120, y: -60)
                 Circle().fill(Color(fixed: 0xFF1F3D, opacity: 0.25)).frame(width: 160).blur(radius: 50).offset(x: -110, y: 80)
             }
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
-        .shadow(color: Color(fixed: 0x1769FF, opacity: 0.35), radius: 16, y: 8)
+        .shadow(color: Color(fixed: 0x7A5CFF, opacity: 0.35), radius: 16, y: 8)
     }
 
     /// A 24-hour day; the hours saved fill it (more than a day: full, "×N days").

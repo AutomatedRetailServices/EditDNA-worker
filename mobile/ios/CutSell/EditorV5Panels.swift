@@ -104,7 +104,7 @@ struct PillButtonV5: View {
             .foregroundStyle(destructive ? Color(hex: 0xFF4D6D) : (isOn ? Color(fixed: 0xFFFFFF) : CS.wiInk))
             .padding(.horizontal, 14)
             .frame(height: 36)
-            .background(isOn ? Color(hex: 0x1769FF) : Color(hex: 0x0A1326), in: RoundedRectangle(cornerRadius: 18))
+            .background(isOn ? Color(hex: 0x7A5CFF) : Color(hex: 0x0A1326), in: RoundedRectangle(cornerRadius: 18))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -439,7 +439,7 @@ struct CleanUpRowV5: View {
                             .font(.system(size: 12)).foregroundStyle(CS.textSecondaryF).lineLimit(1).minimumScaleFactor(0.8)
                     }
                 }
-                .toggleStyle(SwitchToggleStyle(tint: Color(hex: 0x1769FF)))
+                .toggleStyle(SwitchToggleStyle(tint: Color(hex: 0x7A5CFF)))
                 .accessibilityIdentifier("cleanUpToggle")
             }
             if let progress {
@@ -478,7 +478,7 @@ struct SpeedPanelV5: View {
                     } label: {
                         Text(ClipSpeed.label(speed)).font(.system(size: 15, weight: .medium)).foregroundStyle(chosen ? Color.white : CS.wiInk)
                             .frame(maxWidth: .infinity).frame(height: 42)
-                            .background(chosen ? Color(hex: 0x1769FF) : Color(hex: 0x0A1326), in: RoundedRectangle(cornerRadius: 12))
+                            .background(chosen ? Color(hex: 0x7A5CFF) : Color(hex: 0x0A1326), in: RoundedRectangle(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
                     .disabled(clipID == nil)
@@ -890,7 +890,7 @@ struct VoiceOverSheetV5: View {
                     Button { tapMic() } label: {
                         ZStack {
                             Circle().strokeBorder(Tornasol.angular, lineWidth: 3).frame(width: 84, height: 84)
-                                .shadow(color: Color(hex: 0x1769FF, opacity: 0.6), radius: isRecording && !recorder.isPaused ? 12 : 6)
+                                .shadow(color: Color(hex: 0x7A5CFF, opacity: 0.6), radius: isRecording && !recorder.isPaused ? 12 : 6)
                             Image("Ed4VoiceMicBig").resizable().frame(width: 84, height: 84)
                             if isRecording && !recorder.isPaused {
                                 Circle().stroke(Color(hex: 0xFF3861), lineWidth: 2).frame(width: 92, height: 92)

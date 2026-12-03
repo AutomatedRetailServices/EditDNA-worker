@@ -293,17 +293,17 @@ struct ShopBoardsGrid: View {
         LazyVGrid(columns: columns, spacing: 14) {
             Button(action: onNew) {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color(fixed: 0xEEF3FF))
+                    .fill(Color(fixed: 0xECE7FF))
                     .overlay {
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(Color(fixed: 0x1769FF), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                            .strokeBorder(Color(fixed: 0x7A5CFF), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
                     }
                     .overlay {
                         VStack(spacing: 10) {
                             Text(verbatim: "+").font(CS.inter(28, .bold))
                             Text(L10n.tr("New Shop board")).font(CS.inter(12, .bold))
                         }
-                        .foregroundStyle(Color(fixed: 0x1769FF))
+                        .foregroundStyle(Color(fixed: 0x7A5CFF))
                     }
                     .aspectRatio(9 / 16, contentMode: .fit)
             }
