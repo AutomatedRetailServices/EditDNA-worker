@@ -377,7 +377,7 @@ extension DraftEditorViewModel {
     func sourceLength(of clip: AudioClipItem) -> Double {
         switch clip.kind {
         case .sfx:
-            if clip.sfxID == "typing" || clip.sfxID == "typing_long" { return SfxLibrary.duration(of: "typing_long") ?? 9 }
+            if let long = SfxLibrary.longID(of: clip.sfxID ?? "") { return SfxLibrary.duration(of: long) ?? 9 }
             return SfxLibrary.duration(of: clip.sfxID ?? "") ?? clip.sourceOut
         case .voice, .music:
             if let assetID = clip.assetID,
@@ -405,8 +405,11 @@ extension DraftEditorViewModel {
             let newOut = max(item.sourceIn + 0.1, min(total, item.sourceOut + (time - item.end)))
             changed.sourceOut = newOut
             if item.kind == .sfx {
-                if item.sfxID == "typing", newOut > 3.0 + 0.01 { changed.sfxID = "typing_long" }
-                if item.sfxID == "typing_long", newOut <= 3.0 + 0.01, item.sourceIn < 0.01 { changed.sfxID = "typing" }
+                // A typing sound stretched past 3 s uses its long file; back to 3 s or less, its short one.
+                if let id = item.sfxID, let long = SfxLibrary.longPairs[id], newOut > 3.0 + 0.01 { changed.sfxID = long }
+                if let id = item.sfxID, let short = SfxLibrary.shortID(ofLong: id), newOut <= 3.0 + 0.01, item.sourceIn < 0.01 {
+                    changed.sfxID = short
+                }
             }
         }
         let result = changed
@@ -421,8 +424,8 @@ extension DraftEditorViewModel {
         switch edge {
         case .start: return max(0, item.start - item.sourceIn)...(item.end - 0.1)
         case .end:
-            let total = item.kind == .sfx && (item.sfxID == "typing" || item.sfxID == "typing_long")
-                ? (SfxLibrary.duration(of: "typing_long") ?? 9) : sourceLength(of: item)
+            let long = item.kind == .sfx ? SfxLibrary.longID(of: item.sfxID ?? "") : nil
+            let total = long.map { SfxLibrary.duration(of: $0) ?? 9 } ?? sourceLength(of: item)
             return (item.start + 0.1)...max(item.start + 0.1, item.start + (total - item.sourceIn))
         }
     }
@@ -561,18 +564,30 @@ struct SfxManifest: Decodable {
 final class SfxLibrary: ObservableObject {
     static let shared = SfxLibrary()
 
-    /// The five buttons of the Audio panel (Figma 1119:1973). "typing_long" is the 9 s typing used
-    /// when Typing is stretched past 3 s.
+    /// The buttons of the Audio panel (Figma 1119:1973; 3 Dec, PO: + Typing 2, 3, 4). Each typing sound has a
+    /// long file used when it is stretched past 3 s (typing 9 s, typing2 8.25 s, typing3 6.25 s, typing4 6.5 s).
     nonisolated static let buttons: [(id: String, name: String)] = [
         ("tap", "Tap"), ("good", "Good"), ("wrong", "Wrong"), ("glass", "Glass"), ("typing", "Typing"),
+        ("typing2", "Typing 2"), ("typing3", "Typing 3"), ("typing4", "Typing 4"),
     ]
+    /// short id -> long id.
+    nonisolated static let longPairs: [String: String] = [
+        "typing": "typing_long", "typing2": "typing2_long", "typing3": "typing3_long", "typing4": "typing4_long",
+    ]
+    /// Every file the editor needs (the buttons + the long typing files).
+    nonisolated static var allIDs: [String] { buttons.map(\.id) + longPairs.values.sorted() }
+    nonisolated static func shortID(ofLong id: String) -> String? { longPairs.first { $0.value == id }?.key }
+    /// The long file of a typing sound (short or long id); nil for any other sound.
+    nonisolated static func longID(of id: String) -> String? { longPairs[id] ?? (shortID(ofLong: id) != nil ? id : nil) }
     nonisolated static func name(of id: String) -> String {
-        id == "typing_long" ? "Typing" : (buttons.first { $0.id == id }?.name ?? "Sound")
+        let shown = shortID(ofLong: id) ?? id
+        return buttons.first { $0.id == shown }?.name ?? "Sound"
     }
 
     /// Lengths known before the manifest arrives (the files made from the CC0 packs).
     nonisolated static let builtInDurations: [String: Double] = [
         "tap": 0.612, "good": 0.539, "wrong": 0.139, "glass": 0.692, "typing": 3.0, "typing_long": 9.0,
+        "typing2": 3.0, "typing2_long": 8.25, "typing3": 3.0, "typing3_long": 6.25, "typing4": 3.0, "typing4_long": 6.5,
     ]
 
     @Published private(set) var ready: Set<String> = []
@@ -607,7 +622,7 @@ final class SfxLibrary: ObservableObject {
         }
     }
 
-    var allReady: Bool { (Self.buttons.map(\.id) + ["typing_long"]).allSatisfy { ready.contains($0) } }
+    var allReady: Bool { Self.allIDs.allSatisfy { ready.contains($0) } }
 
     /// Seconds of sound each file really holds (read from the file once it is here).
     @Published private(set) var measured: [String: Double] = [:]
@@ -617,7 +632,7 @@ final class SfxLibrary: ObservableObject {
     /// Length to give a new sound: the file's own length when known (an AAC file can be a few ms
     /// shorter than its nominal length), else the known one.
     func length(of id: String) -> Double {
-        let nominal = Self.duration(of: id) ?? (id == "typing" ? 3 : 0.6)
+        let nominal = Self.duration(of: id) ?? (Self.longPairs[id] != nil ? 3 : 0.6)
         guard let real = measured[id], real > 0.05 else { return nominal }
         return min(nominal, (real * 1000).rounded(.down) / 1000)
     }
@@ -634,7 +649,7 @@ final class SfxLibrary: ObservableObject {
     /// Downloads every sound the first time the Audio panel opens; later opens use the copies.
     /// A file is "ready" only once it is on this iPhone AND plays (checked with AVFoundation).
     func prepare() async {
-        let ids = Self.buttons.map(\.id) + ["typing_long"]
+        let ids = Self.allIDs
         for id in ids where !checked.contains(id) {
             guard let url = Self.localURL(id) else { continue }
             if let seconds = await Self.playableSeconds(url) {
