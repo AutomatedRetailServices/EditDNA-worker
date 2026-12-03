@@ -288,7 +288,7 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
         case .broll: return "selly_mode_broll.mp4"
         case .salesMix: return "selly_mode_salesmix.mp4"
         case .weekPlan: return "selly_mode_weekplan.mp4"
-        case .shopBoard: return "selly_mode_shopboard.mp4"
+        case .shopBoard: return "selly_mode_shopboard_v2.mp4"   // 2 Dec (PO): the board alone sits on the app background
         default: return "selly_mode_\(rawValue).mp4"
         }
     }
@@ -321,6 +321,8 @@ final class CreateMenuState: ObservableObject {
     static let shared = CreateMenuState()
     @Published var showMenu = false
     @Published var mode: CreateWithMode = .create
+    /// 2 Dec (PO): Record in Clon mode opens the CutSell camera straight into Clon (read once by the camera).
+    var cloneNext = false
 }
 
 // MARK: - Home (Figma "📱 Diseño nuevo · 2 dic" §2)
@@ -474,6 +476,9 @@ struct HomeV2View: View {
             startButton("Make a board", id: "homeMakeBoard", action: onShopBoard)
         case .voiceover:
             cameraButtons(record: { voiceOverSoon = true }, upload: { voiceOverSoon = true })
+        case .clon:
+            // 2 Dec (PO): Clon is made only with the CutSell camera, so no Upload.
+            cameraButtons(record: { askPromoting(.record) { CreateMenuState.shared.cloneNext = true; onRecord() } }, upload: nil)
         default:
             cameraButtons(record: { askPromoting(.record, onRecord) },
                           upload: { askPromoting(.upload(.single)) { onUpload(.single) } })
@@ -481,11 +486,12 @@ struct HomeV2View: View {
     }
 
     /// Record (red dot) and Upload (arrow in a gradient square), like the iPhone camera (Figma "Inicio v15").
-    private func cameraButtons(record: @escaping () -> Void, upload: @escaping () -> Void) -> some View {
+    private func cameraButtons(record: @escaping () -> Void, upload: (() -> Void)?) -> some View {
         HStack(spacing: 56) {
             roundButton(title: "Record", id: "hubRecord", action: record) {
                 Circle().fill(Color(fixed: 0xF23468)).frame(width: 50, height: 50)
             }
+            if let upload {
             roundButton(title: "Upload", id: "hubMode_single", action: upload) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -493,6 +499,7 @@ struct HomeV2View: View {
                         .frame(width: 34, height: 34)
                     Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
                 }
+            }
             }
         }
     }

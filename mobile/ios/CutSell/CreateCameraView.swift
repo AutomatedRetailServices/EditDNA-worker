@@ -128,6 +128,14 @@ struct CreateCameraView: View {
         .animation(.easeOut(duration: 0.2), value: prompter.isOn)
         .onAppear {
             prompter.context = scriptContext ?? TeleprompterContext()
+            // Home in Clon mode → Record: straight into Clon (on an iPhone that can do it).
+            if allowsClone, CreateMenuState.shared.cloneNext {
+                CreateMenuState.shared.cloneNext = false
+                if previewMode || CloneSupport.isSupported {
+                    if !previewMode { camera.stopSession() }
+                    showingClone = true
+                }
+            }
             if prompter.openSheetNext { prompter.openSheetNext = false; editingScript = true }
         }
         .fullScreenCover(isPresented: $showingClone, onDismiss: {
