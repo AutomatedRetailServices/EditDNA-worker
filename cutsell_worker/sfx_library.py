@@ -38,6 +38,15 @@ SFX_LIBRARY: tuple[SoundEffect, ...] = (
     SoundEffect("glass", "Glass", "glass.m4a"),
     SoundEffect("typing", "Typing", "typing_3s.m4a"),
     SoundEffect("typing_long", "Typing (long)", "typing.m4a"),
+    # 3 Dec 2026 (PO): three more typing sounds from the same Keyboard Soundpack (CC0):
+    # Typing 2 = Human Typing/human_vel-002, Typing 3 = Human Typing/human_vel-004,
+    # Typing 4 = Generated Typing/generated-007_irregular. Each: 3 s, and the whole file when stretched.
+    SoundEffect("typing2", "Typing 2", "typing2_3s.m4a"),
+    SoundEffect("typing2_long", "Typing 2 (long)", "typing2.m4a"),
+    SoundEffect("typing3", "Typing 3", "typing3_3s.m4a"),
+    SoundEffect("typing3_long", "Typing 3 (long)", "typing3.m4a"),
+    SoundEffect("typing4", "Typing 4", "typing4_3s.m4a"),
+    SoundEffect("typing4_long", "Typing 4 (long)", "typing4.m4a"),
 )
 
 SFX_IDS: frozenset[str] = frozenset(item.sfx_id for item in SFX_LIBRARY)

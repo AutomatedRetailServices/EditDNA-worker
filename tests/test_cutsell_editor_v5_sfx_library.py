@@ -40,6 +40,12 @@ def test_official_v1_list():
         ("glass", "Glass", "glass.m4a"),
         ("typing", "Typing", "typing_3s.m4a"),
         ("typing_long", "Typing (long)", "typing.m4a"),
+        ("typing2", "Typing 2", "typing2_3s.m4a"),
+        ("typing2_long", "Typing 2 (long)", "typing2.m4a"),
+        ("typing3", "Typing 3", "typing3_3s.m4a"),
+        ("typing3_long", "Typing 3 (long)", "typing3.m4a"),
+        ("typing4", "Typing 4", "typing4_3s.m4a"),
+        ("typing4_long", "Typing 4 (long)", "typing4.m4a"),
     ]
     assert all(s.duration_sec is None for s in sfx_library.SFX_LIBRARY)
     assert all(s.license == "CC0 1.0 (Kenney Interface Sounds; Keyboard Soundpack by unicaegames)"
@@ -52,7 +58,7 @@ def test_official_v1_list():
 def test_signed_manifest_without_stored_manifest(bucket):
     s3 = FakeS3()
     out = sfx_library.signed_manifest(client=s3)
-    assert out["version"] == "v1" and len(out["sounds"]) == 6
+    assert out["version"] == "v1" and len(out["sounds"]) == 12   # 6 + Typing 2/3/4 and their long files (PO 3 Dec)
     first = out["sounds"][0]
     assert set(first) == {"id", "name", "file", "duration_sec", "license", "url", "expires_in"}
     assert first["id"] == "tap" and first["duration_sec"] is None and first["expires_in"] == 3600
