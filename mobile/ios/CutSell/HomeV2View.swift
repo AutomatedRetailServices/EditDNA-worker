@@ -117,6 +117,31 @@ enum SellyKey {
     }
 }
 
+/// A speech bubble near Selly's head (white, tail at the bottom left), like the bubbles in the Create video.
+struct SellyBubble: View {
+    let text: String
+    var body: some View {
+        Text(text).font(CS.inter(15, .heavy)).foregroundStyle(Color(fixed: 0x0B1020))
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(alignment: .bottomLeading) {
+                Triangle().fill(Color.white).frame(width: 14, height: 10).offset(x: 18, y: 8)
+            }
+            .shadow(color: Color(fixed: 0x261A73, opacity: 0.25), radius: 8, y: 3)
+    }
+
+    private struct Triangle: Shape {
+        func path(in rect: CGRect) -> Path {
+            var p = Path()
+            p.move(to: CGPoint(x: rect.minX, y: rect.minY))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+            p.addLine(to: CGPoint(x: rect.minX + rect.width * 0.2, y: rect.maxY))
+            p.closeSubpath()
+            return p
+        }
+    }
+}
+
 /// A Selly still (card or poster frame) with its background keyed out, keyed once off the main thread.
 struct SellyStill: View {
     let url: URL
@@ -138,16 +163,18 @@ struct SellyVideo: UIViewRepresentable {
     var loopSeconds: Double? = nil
     /// Shown (keyed) until the first video frame is drawn.
     var poster: URL? = nil
+    /// Start straight in the loop (the intro was already seen).
+    var skipIntro = false
 
     func makeUIView(context: Context) -> KeyedPlayerView {
         let view = KeyedPlayerView()
         view.showPoster(poster)
-        view.play(url: url, loopSeconds: loopSeconds)
+        view.play(url: url, loopSeconds: loopSeconds, skipIntro: skipIntro)
         return view
     }
 
     func updateUIView(_ view: KeyedPlayerView, context: Context) {
-        if view.current != url { view.play(url: url, loopSeconds: loopSeconds) }
+        if view.current != url { view.play(url: url, loopSeconds: loopSeconds, skipIntro: skipIntro) }
     }
 
     static func dismantleUIView(_ view: KeyedPlayerView, coordinator: ()) { view.stop() }
@@ -179,7 +206,7 @@ struct SellyVideo: UIViewRepresentable {
             }
         }
 
-        func play(url: URL, loopSeconds: Double?) {
+        func play(url: URL, loopSeconds: Double?, skipIntro: Bool = false) {
             stop()
             current = url
             drewFrame = false
@@ -197,7 +224,11 @@ struct SellyVideo: UIViewRepresentable {
                 Task { [weak self] in
                     guard let duration = try? await item.asset.load(.duration) else { return }
                     let start = max(0, CMTimeGetSeconds(duration) - loopSeconds)
-                    await MainActor.run { self?.loopStart = CMTime(seconds: start, preferredTimescale: 600) }
+                    await MainActor.run {
+                        guard let self else { return }
+                        self.loopStart = CMTime(seconds: start, preferredTimescale: 600)
+                        if skipIntro { self.player?.seek(to: self.loopStart, toleranceBefore: .zero, toleranceAfter: .zero) }
+                    }
                 }
             }
             // At the end: back to the loop start and on again (the intro plays once).
@@ -346,6 +377,13 @@ struct HomeV2View: View {
     @State private var voiceOverSoon = false
     /// The mode was picked in the menu (the chip shows only then, PO 30 Nov).
     @State private var modeChosen = false
+    /// 2 Dec (PO): while no mode is picked, Home plays a little show (see `runIdleShow`).
+    @State private var idle: IdleStep = .sellyIntro
+    @State private var bubble: String?
+
+    enum IdleStep: Equatable { case sellyIntro, sellyLoop, run, mode(CreateWithMode) }
+    /// Selly runs off with the cart to the right and back in from the left (new video, added when it exists).
+    static let runFile = "selly_home_run.mp4"
 
     var body: some View {
         ZStack {
@@ -382,6 +420,7 @@ struct HomeV2View: View {
         }
         .task { await assets.ensure() }
         .task { await account.refresh(session: appState.session) }
+        .task(id: modeChosen) { if !modeChosen { await runIdleShow() } }
         .safeAreaInset(edge: .bottom) { CSTabBar(current: .create, select: selectTab) }
         .sheet(isPresented: $menu.showMenu) {
             CreateWithMenu(selected: modeChosen ? menu.mode : nil) { mode in
@@ -435,15 +474,27 @@ struct HomeV2View: View {
 
     // MARK: Stage: Selly
 
+    /// The video the stage plays now: the picked mode's, or the step of the idle show.
+    private var stageFile: (file: String, still: String, loop: Double?, skipIntro: Bool) {
+        if modeChosen { return (menu.mode.videoFile, menu.mode.cardFile, nil, false) }
+        switch idle {
+        case .sellyIntro: return ("selly_home_v2.mp4", "selly_home_final.png", 4.0, false)
+        case .sellyLoop: return ("selly_home_v2.mp4", "selly_home_final.png", 4.0, true)
+        case .run: return (Self.runFile, "selly_home_final.png", nil, false)
+        case .mode(let mode): return (mode.videoFile, mode.cardFile, nil, false)
+        }
+    }
+
     @ViewBuilder private var stage: some View {
-        let file = modeChosen ? menu.mode.videoFile : "selly_home_v2.mp4"
-        let still = modeChosen ? menu.mode.cardFile : "selly_home_final.png"
+        let pick = stageFile
+        let file = pick.file
+        let still = pick.still
         ZStack {
             // The video once it is on the iPhone (its still shows until the first frame is drawn); until then the
             // still alone (small, it arrives first), so the stage is never empty.
             if let url = assets.url(file) {
-                SellyVideo(url: url, loopSeconds: modeChosen ? nil : 4.0, poster: assets.url(still))
-                    .id(file)
+                SellyVideo(url: url, loopSeconds: pick.loop, poster: assets.url(still), skipIntro: pick.skipIntro)
+                    .id("\(file)-\(pick.skipIntro)")
                     .transition(.opacity)
             } else if let url = assets.url(still) {
                 SellyStill(url: url).id(still)
@@ -458,7 +509,70 @@ struct HomeV2View: View {
                              startPoint: .leading, endPoint: .trailing))
         .frame(maxWidth: .infinity)
         .aspectRatio(4.0 / 3.0, contentMode: .fit)
+        .overlay(alignment: .topTrailing) {
+            if let bubble, !modeChosen {
+                SellyBubble(text: bubble)
+                    .padding(.top, 4).padding(.trailing, 18)
+                    .transition(.scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity))
+                    .id(bubble)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if !modeChosen, case .mode(let mode) = idle {
+                Text(L10n.tr(mode.title)).font(CS.inter(13, .heavy)).foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 6)
+                    .background(Color.white.opacity(0.2), in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.45), lineWidth: 1))
+                    .offset(y: 8)
+                    .transition(.opacity)
+                    .id(mode)
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.7), value: bubble)
+        .animation(.easeOut(duration: 0.3), value: idle)
         .accessibilityHidden(true)
+    }
+
+    /// 2 Dec (PO): Selly's selfie loop for 7 s, then "Hi, I'm Selly 👋" / "What are we selling today?" in
+    /// bubbles, then (when the video exists) Selly runs off with the cart to the right and back in from the
+    /// left, the selfie again, and the video of each mode, one by one; then it starts over. Stops as soon as a
+    /// mode is picked (the task is cancelled).
+    private func runIdleShow() async {
+        func wait(_ seconds: Double) async -> Bool {
+            try? await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000))
+            return !Task.isCancelled
+        }
+        func length(_ name: String) async -> Double? {
+            guard let url = assets.url(name),
+                  let duration = try? await AVURLAsset(url: url).load(.duration) else { return nil }
+            let seconds = CMTimeGetSeconds(duration)
+            return seconds.isFinite && seconds > 0 ? seconds : nil
+        }
+        idle = .sellyIntro
+        bubble = nil
+        // The arrival plays once, then 7 s of the selfie loop.
+        let intro = max(0, (await length("selly_home_v2.mp4") ?? 4) - 4)
+        guard await wait(intro + 7) else { return }
+        while !Task.isCancelled {
+            bubble = L10n.tr("Hi, I'm Selly 👋")
+            guard await wait(2.4) else { return }
+            bubble = L10n.tr("What are we selling today?")
+            guard await wait(3.0) else { return }
+            bubble = nil
+            if let run = await length(Self.runFile) {
+                idle = .run
+                guard await wait(run) else { return }
+                idle = .sellyLoop
+                guard await wait(7) else { return }
+            }
+            for mode in CreateWithMode.allCases {
+                guard let seconds = await length(mode.videoFile) else { continue }
+                idle = .mode(mode)
+                guard await wait(seconds) else { return }
+            }
+            idle = .sellyLoop
+            guard await wait(7) else { return }
+        }
     }
 
     // MARK: Actions per mode
