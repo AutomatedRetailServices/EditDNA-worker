@@ -35,7 +35,9 @@ final class CloneRenderEndToEndTests: XCTestCase {
         let asset = AVURLAsset(url: url)
         let seconds = CMTimeGetSeconds(try await asset.load(.duration))
         XCTAssertEqual(seconds, 4, accuracy: 0.3)
-        XCTAssertEqual(try await asset.loadTracks(withMediaType: .video).count, 1)
-        XCTAssertEqual(try await asset.loadTracks(withMediaType: .audio).count, 1)
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+        XCTAssertEqual(videoTracks.count, 1)
+        XCTAssertEqual(audioTracks.count, 1)
     }
 }
