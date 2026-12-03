@@ -10,7 +10,7 @@ import simd
 ///   earlier takes projected with the last take's camera frame by frame, soft edges, light/colour matched; the sound
 ///   of every take mixed at the same loudness. Same size and format as Record (1080 x 1920 portrait .mov).
 enum CloneRender {
-    enum RenderError: Error { case noTakes, reader, writer }
+    enum RenderError: Error { case noTakes, reader, writer, stalled }
 
     static let context = CIContext(options: [.cacheIntermediates: false])
 
@@ -32,6 +32,10 @@ enum CloneRender {
             guard reader.canAdd(output) else { throw RenderError.reader }
             reader.add(output)
             guard reader.startReading() else { throw RenderError.reader }
+        }
+
+        var failure: String? {
+            reader.status == .failed ? (reader.error as NSError?).map { "\($0.domain) \($0.code)" } ?? "failed" : nil
         }
 
         /// Frame `target` (frames come in order; a take shorter than the last one keeps its last frame).
@@ -84,15 +88,24 @@ enum CloneRender {
         writer.startSession(atSourceTime: .zero)
         let half = CGAffineTransform(scaleX: 0.5, y: 0.5)
         for i in take.frames.indices {
-            guard let image = reader.frame(i), let mask = CloneRender.mask(take, frame: i) else { continue }
-            while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
-            guard let pool = adaptor.pixelBufferPool else { throw RenderError.writer }
-            var buffer: CVPixelBuffer?
-            CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
-            guard let buffer else { continue }
-            let cut = cutOut(image, mask: mask).transformed(by: half)
-            context.render(cut, to: buffer, bounds: CGRect(x: 0, y: 0, width: w, height: h), colorSpace: nil)
-            adaptor.append(buffer, withPresentationTime: CMTime(seconds: take.frames[i].t, preferredTimescale: 90_000))
+            let still = Date()
+            while !input.isReadyForMoreMediaData {
+                if writer.status == .failed { throw writer.error ?? RenderError.writer }
+                if Date().timeIntervalSince(still) > 20 { throw RenderError.stalled }
+                try await Task.sleep(nanoseconds: 2_000_000)
+            }
+            // 3 Dec: one autorelease pool per frame (images and buffers piled up over a long take).
+            let ok: Bool = autoreleasepool {
+                guard let image = reader.frame(i), let mask = CloneRender.mask(take, frame: i),
+                      let pool = adaptor.pixelBufferPool else { return true }
+                var buffer: CVPixelBuffer?
+                CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+                guard let buffer else { return true }
+                let cut = cutOut(image, mask: mask).transformed(by: half)
+                context.render(cut, to: buffer, bounds: CGRect(x: 0, y: 0, width: w, height: h), colorSpace: nil)
+                return adaptor.append(buffer, withPresentationTime: CMTime(seconds: take.frames[i].t, preferredTimescale: 90_000))
+            }
+            if !ok { throw writer.error ?? RenderError.writer }
         }
         input.markAsFinished()
         await writer.finishWriting()
@@ -212,56 +225,35 @@ enum CloneRender {
         let sound = try await mixedSound(takes)
 
         // Pictures.
+        // 3 Dec (PO on device: stuck at 14-17 %, then "We couldn't create your clones"):
+        //  - every frame is made inside its own autorelease pool: before, hundreds of images, pixel buffers and
+        //    sample buffers piled up in one long loop until iOS stopped the writer;
+        //  - the writer interleaves sound and pictures: while it does not take a picture we keep feeding sound
+        //    (and the other way round), and if neither moves for 20 s we stop with an error instead of waiting forever.
         let frameCount = last.frames.count
         for i in 0..<frameCount {
-            guard let original = background.frame(i) else { break }
-            var picture = original
-            let target = last.camera(i)
             let t = last.frames[i].t
-            // Farthest clone first; the real you of the last take stays in front of clones behind you.
-            let order = CloneMath.drawOrder(anchors: earlier.map(\.anchorPoint), target: target)
-            let youDepth = CloneMath.depth(of: last.anchorPoint, from: target)
-            var youOnTop = false
-            for k in order {
-                let take = earlier[k]
-                let j = CloneMath.frameIndex(at: t, frameTimes: take.frameTimes)
-                if !youOnTop, CloneMath.depth(of: take.anchorPoint, from: target) < youDepth,
-                   let mask = CloneRender.mask(last, frame: i) {
-                    // From here on clones are in front of you: put you back over the farther ones first.
-                    picture = cutOut(original, mask: mask).composited(over: picture)
-                    youOnTop = true
+            try await waitForPicture(videoIn, audio: audioIn, sound: sound, writer: writer, ahead: t + 1)
+            let status: FrameStatus = autoreleasepool {
+                frameInto(i, t: t, last: last, earlier: earlier, background: background, readers: readers,
+                          gains: gains, adaptor: adaptor)
+            }
+            if status == .noPicture {
+                if i < frameCount - 1 {
+                    CutSellDiagnostics.log("clone_render_short", ["frame": "\(i)", "of": "\(frameCount)",
+                                                                  "reader": background.failure ?? "end"])
                 }
-                guard let image = readers[k].frame(j), let cut = CloneRender.mask(take, frame: j),
-                      let placedClone = placed(image, mask: cut, take: take, frame: j, target: target,
-                                               gain: k < gains.count ? gains[k] : SIMD3<Float>(repeating: 1))
-                else { continue }
-                picture = placedClone.composited(over: picture)
+                break
             }
-            if !youOnTop, let mask = CloneRender.mask(last, frame: i),
-               order.contains(where: { CloneMath.depth(of: earlier[$0].anchorPoint, from: target) > youDepth }) {
-                picture = cutOut(original, mask: mask).composited(over: picture)
-            }
-            let out = portrait(picture, width: CGFloat(last.width), height: CGFloat(last.height))
-            if writer.status == .failed { throw writer.error ?? RenderError.writer }
-            while !videoIn.isReadyForMoreMediaData {
-                if writer.status == .failed { throw writer.error ?? RenderError.writer }
-                try await Task.sleep(nanoseconds: 2_000_000)
-            }
-            guard let pool = adaptor.pixelBufferPool else { throw RenderError.writer }
-            var buffer: CVPixelBuffer?
-            CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
-            guard let buffer else { continue }
-            context.render(out, to: buffer, bounds: CGRect(origin: .zero, size: outputSize), colorSpace: nil)
-            adaptor.append(buffer, withPresentationTime: CMTime(seconds: t, preferredTimescale: 90_000))
             // Sound for this stretch of time (interleaved with the pictures).
-            try await appendSound(sound, upTo: t + 0.5, input: audioIn)
+            try await appendSound(sound, upTo: t + 0.5, input: audioIn, writer: writer, maxWait: 2)
             if i % 15 == 0 {
                 let p = Double(i) / Double(max(1, frameCount))
                 DispatchQueue.main.async { progress(p) }
             }
         }
         videoIn.markAsFinished()
-        try await appendSound(sound, upTo: .infinity, input: audioIn)
+        try await appendSound(sound, upTo: .infinity, input: audioIn, writer: writer, maxWait: 20, mustFinish: true)
         audioIn.markAsFinished()
         await writer.finishWriting()
         guard writer.status == .completed else { throw writer.error ?? RenderError.writer }
@@ -269,6 +261,80 @@ enum CloneRender {
             "takes": "\(takes.count)", "seconds": String(format: "%.1f", last.duration),
             "render_s": String(format: "%.1f", Date().timeIntervalSince(started))])
         return url
+    }
+
+    enum FrameStatus { case written, skipped, noPicture }
+
+    /// One output frame: the last take's picture with the earlier takes' clones placed in it, appended to the writer.
+    /// Runs inside an autorelease pool (see `render`).
+    private static func frameInto(_ i: Int, t: Double, last: CloneTake, earlier: [CloneTake], background: FrameReader,
+                                  readers: [FrameReader], gains: [SIMD3<Float>],
+                                  adaptor: AVAssetWriterInputPixelBufferAdaptor) -> FrameStatus {
+        guard let original = background.frame(i) else { return .noPicture }
+        var picture = original
+        let target = last.camera(i)
+        // Farthest clone first; the real you of the last take stays in front of clones behind you.
+        let order = CloneMath.drawOrder(anchors: earlier.map(\.anchorPoint), target: target)
+        let youDepth = CloneMath.depth(of: last.anchorPoint, from: target)
+        var youOnTop = false
+        for k in order {
+            let take = earlier[k]
+            let j = CloneMath.frameIndex(at: t, frameTimes: take.frameTimes)
+            if !youOnTop, CloneMath.depth(of: take.anchorPoint, from: target) < youDepth,
+               let mask = CloneRender.mask(last, frame: i) {
+                // From here on clones are in front of you: put you back over the farther ones first.
+                picture = cutOut(original, mask: mask).composited(over: picture)
+                youOnTop = true
+            }
+            guard let image = readers[k].frame(j), let cut = CloneRender.mask(take, frame: j),
+                  let placedClone = placed(image, mask: cut, take: take, frame: j, target: target,
+                                           gain: k < gains.count ? gains[k] : SIMD3<Float>(repeating: 1))
+            else { continue }
+            picture = placedClone.composited(over: picture)
+        }
+        if !youOnTop, let mask = CloneRender.mask(last, frame: i),
+           order.contains(where: { CloneMath.depth(of: earlier[$0].anchorPoint, from: target) > youDepth }) {
+            picture = cutOut(original, mask: mask).composited(over: picture)
+        }
+        let out = portrait(picture, width: CGFloat(last.width), height: CGFloat(last.height))
+        guard let pool = adaptor.pixelBufferPool else { return .skipped }
+        var buffer: CVPixelBuffer?
+        CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+        guard let buffer else { return .skipped }
+        context.render(out, to: buffer, bounds: CGRect(origin: .zero, size: outputSize), colorSpace: nil)
+        return adaptor.append(buffer, withPresentationTime: CMTime(seconds: t, preferredTimescale: 90_000)) ? .written : .skipped
+    }
+
+    /// Waits until the writer takes another picture. Meanwhile sound up to `ahead` seconds is fed (the writer may be
+    /// waiting for sound to interleave). Throws the writer's error, or `.stalled` after 20 s without any progress.
+    static func waitForPicture(_ video: AVAssetWriterInput, audio: AVAssetWriterInput, sound: SoundCursor,
+                               writer: AVAssetWriter, ahead: Double) async throws {
+        var still = Date()
+        while !video.isReadyForMoreMediaData {
+            if writer.status == .failed { throw writer.error ?? RenderError.writer }
+            let limit = min(sound.samples.count, Int(ahead * sampleRate))
+            if audio.isReadyForMoreMediaData, sound.written < limit {
+                if !appendChunk(sound, limit: limit, input: audio) { throw writer.error ?? RenderError.writer }
+                still = Date()
+                continue
+            }
+            if Date().timeIntervalSince(still) > 20 {
+                CutSellDiagnostics.log("clone_render_stalled", ["wait": "picture", "sound_s": String(format: "%.2f", Double(sound.written) / sampleRate)])
+                throw RenderError.stalled
+            }
+            try await Task.sleep(nanoseconds: 2_000_000)
+        }
+    }
+
+    /// One piece of sound (0.1 s at most) up to sample `limit`. false = the writer refused it.
+    private static func appendChunk(_ sound: SoundCursor, limit: Int, input: AVAssetWriterInput) -> Bool {
+        let count = min(4_800, limit - sound.written)
+        guard count > 0 else { return true }
+        guard let buffer = sampleBuffer(Array(sound.samples[sound.written..<(sound.written + count)]),
+                                        at: sound.written) else { sound.written += count; return true }
+        guard input.append(buffer) else { return false }
+        sound.written += count
+        return true
     }
 
     // MARK: Sound
@@ -314,15 +380,25 @@ enum CloneRender {
         return out
     }
 
-    static func appendSound(_ sound: SoundCursor, upTo seconds: Double, input: AVAssetWriterInput) async throws {
+    /// Sound up to `seconds`. While the writer does not take sound (it may want the next picture first) this returns
+    /// after `maxWait` seconds without progress, and the rest goes later; at the end (`mustFinish`) that is an error.
+    static func appendSound(_ sound: SoundCursor, upTo seconds: Double, input: AVAssetWriterInput, writer: AVAssetWriter,
+                            maxWait: Double, mustFinish: Bool = false) async throws {
         let limit = seconds.isFinite ? min(sound.samples.count, Int(seconds * sampleRate)) : sound.samples.count
+        var still = Date()
         while sound.written < limit {
-            while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
-            let count = min(4_800, limit - sound.written)
-            guard let buffer = sampleBuffer(Array(sound.samples[sound.written..<(sound.written + count)]),
-                                            at: sound.written) else { return }
-            input.append(buffer)
-            sound.written += count
+            if writer.status == .failed { throw writer.error ?? RenderError.writer }
+            if input.isReadyForMoreMediaData {
+                if !appendChunk(sound, limit: limit, input: input) { throw writer.error ?? RenderError.writer }
+                still = Date()
+                continue
+            }
+            if Date().timeIntervalSince(still) > maxWait {
+                guard mustFinish else { return }
+                CutSellDiagnostics.log("clone_render_stalled", ["wait": "sound", "sound_s": String(format: "%.2f", Double(sound.written) / sampleRate)])
+                throw RenderError.stalled
+            }
+            try await Task.sleep(nanoseconds: 2_000_000)
         }
     }
 

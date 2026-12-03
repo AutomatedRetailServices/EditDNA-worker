@@ -452,7 +452,10 @@ struct CloneFlowView: View {
             step = .result
         } catch {
             let ns = error as NSError
+            let under = ns.userInfo[NSUnderlyingErrorKey] as? NSError
             CutSellDiagnostics.log("clone_render_failed", ["domain": ns.domain, "code": "\(ns.code)",
+                                                           "under": under.map { "\($0.domain) \($0.code)" } ?? "-",
+                                                           "error": "\(error)".prefix(120).description,
                                                            "takes": "\(takes.count)", "at": String(format: "%.2f", progress)])
             step = .failed("We couldn't create your clones. Try again.")
         }
