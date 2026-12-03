@@ -14,7 +14,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 45
     env:
-      SHOTS: "splash home_v2 edits you match"
+      SHOTS: "splash edits you"
     steps:
       - uses: actions/checkout@v4
       - name: Select the newest Xcode

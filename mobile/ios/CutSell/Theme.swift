@@ -310,7 +310,7 @@ struct BrandLogo: View {
             .resizable()
             .interpolation(.high)
             .scaledToFit()
-            .frame(width: width, height: width * 366 / 1600)
+            .frame(width: width, height: width * 327 / 1600)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(L10n.tr("CutSell.ai"))
     }
@@ -321,7 +321,7 @@ struct BrandIcon: View {
     var size: CGFloat = 64
     var body: some View {
         Image("SplashCart").resizable().interpolation(.high).scaledToFit()   // 2 Dec: the cart, not the old bag
-            .frame(width: size, height: size * 411 / 480)
+            .frame(width: size, height: size * 447 / 480)
             .accessibilityHidden(true)
     }
 }
