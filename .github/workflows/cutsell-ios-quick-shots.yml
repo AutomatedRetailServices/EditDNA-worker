@@ -14,7 +14,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 45
     env:
-      SHOTS: "camera_mix mix_setup"
+      SHOTS: "splash home_v2 create_menu mix_setup camera_mix mix_progress mix_results edits you"
     steps:
       - uses: actions/checkout@v4
       - name: Select the newest Xcode
