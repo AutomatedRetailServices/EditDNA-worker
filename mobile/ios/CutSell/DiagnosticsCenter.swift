@@ -272,7 +272,7 @@ enum DiagnosticsFacts {
         }
         lines.append("")
         lines.append("Keyframes: \(EditorDiagnostics.shared.keyframeCount) (\(EditorDiagnostics.shared.aiKeyframeCount) from Auto Zoom AI)")
-        let sounds = (SfxLibrary.buttons.map(\.id) + ["typing_long"]).map { id in "\(id)=\(SfxLibrary.localURL(id) != nil ? "on iPhone" : "missing")" }
+        let sounds = SfxLibrary.allIDs.map { id in "\(id)=\(SfxLibrary.localURL(id) != nil ? "on iPhone" : "missing")" }
         lines.append("Sound files: \(sounds.joined(separator: ", "))")
         lines.append("")
         lines.append("Last \(DiagnosticsEventLog.limit) events")
