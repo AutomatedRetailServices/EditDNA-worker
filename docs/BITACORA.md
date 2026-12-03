@@ -415,6 +415,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
   - Logo del carrito en lugar de la bolsa (BrandLogo, BrandIcon, aviso "Your cut is ready").
   - Sales Mix nuevo (Figma 5 · Sales Mix): página clara, encabezado con Selly, colores por parte (Hook rosado, Body azul, Benefit morado, CTA verde), hoja Record/Upload, cámara de la parte (pasos arriba, tarjeta de idea, "1 Hook · clip 3", 10m/60s/3m del color de la parte), "Selly is mixing your videos" y "Your mixes" (tocar uno lo abre).
   - Textos en español para todo lo nuevo.
+- TestFlight: build 117 subido y VALID (run 47006585684, rama testflight/request desde feature/shop-board). Assessment en docs/design-audit/build-117/.
 - Pendiente: diseñar Match; el editor de un video de la Mix con su cadena Hook → Body → Benefit → CTA (Figma 3163:1229) todavía abre el editor normal; en el simulador sin sesión no salen los videos de Selly (el manifest pide sesión).
 
 ## Pendiente · Xcode 27 antes de abril 2027

@@ -1,4 +1,4 @@
-# Assessment de diseño · Diseño nuevo 2 dic (Selly, colores de marca, menú nuevo)
+# Assessment de diseño · Build 117 · Diseño nuevo 2 dic (Selly, colores de marca, menú nuevo)
 
 - **Rama:** `feature/shop-board`
 - **Figma:** página "📱 Diseño nuevo · 2 dic (orden del flujo)".
