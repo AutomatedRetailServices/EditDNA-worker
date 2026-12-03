@@ -628,6 +628,7 @@ struct CreateCameraView: View {
                         }
                         .padding(.horizontal, 11).padding(.vertical, 9)
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(width: 270, alignment: .leading)
                     .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
