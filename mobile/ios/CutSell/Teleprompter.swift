@@ -14,6 +14,10 @@ struct TeleprompterContext: Equatable {
     var productID: String?
     var productLabel: String?
     var mixSection: String?
+    /// 2 Dec (Figma "Sales Mix v6 · grabar clip de una parte"): every part of the Mix, which one this is, and the clip number.
+    var mixParts: [String] = []
+    var mixPartIndex: Int = 0
+    var mixClipNumber: Int = 1
 }
 
 @MainActor

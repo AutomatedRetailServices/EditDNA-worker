@@ -209,6 +209,10 @@ struct DesignScreenshotRoot: View {
             SampleEditor(state: EditorPreviewState(selection: .video("c2")))
         case "camera":
             CreateCameraView(onBack: {}, onUpload: {}, onRecorded: { _ in }, previewMode: true)
+        case "camera_mix":
+            CreateCameraView(onBack: {}, onUpload: {}, onRecorded: { _ in }, previewMode: true,
+                             scriptContext: TeleprompterContext(productLabel: "Electrolytes · Raspberry", mixSection: "Hook",
+                                                                mixParts: ["Hook", "Body", "Benefit", "CTA"], mixPartIndex: 0, mixClipNumber: 3))
         case "gallery_single":
             gallery(GalleryPreview(durations: Self.durations, mode: .single, selected: [2]))
         case "gallery_bulk":
@@ -233,6 +237,9 @@ struct DesignScreenshotRoot: View {
             CreateWithMenu(selected: .create) { _ in }
         case "match":
             MatchComingSoonView(selectTab: { _ in })
+        case "mix_progress", "mix_results":
+            MixProgressView(mixID: "preview_mix", onLeave: {})
+                .onAppear { MixCenter.shared.previewSeed(ready: screen == "mix_results" ? 8 : 3) }
         case "splash":
             SplashCartView()
         case "plan":

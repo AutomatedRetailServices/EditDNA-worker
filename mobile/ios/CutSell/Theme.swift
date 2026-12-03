@@ -305,11 +305,12 @@ struct BrandLogo: View {
     var width: CGFloat = 172
 
     var body: some View {
-        Image("LogoHorizontal")
+        // 2 Dec (PO): the new logo -- the film-strip cart + "CutSell.ai" (same art as the launch screen).
+        Image("LogoCart")
             .resizable()
             .interpolation(.high)
             .scaledToFit()
-            .frame(width: width, height: width * 425.5 / 1089)
+            .frame(width: width, height: width * 240 / 781)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(L10n.tr("CutSell.ai"))
     }
@@ -319,8 +320,8 @@ struct BrandLogo: View {
 struct BrandIcon: View {
     var size: CGFloat = 64
     var body: some View {
-        Image("LogoIcon").resizable().interpolation(.high).scaledToFit()
-            .frame(width: size, height: size * 421 / 410)
+        Image("SplashCart").resizable().interpolation(.high).scaledToFit()   // 2 Dec: the cart, not the old bag
+            .frame(width: size, height: size * 412 / 480)
             .accessibilityHidden(true)
     }
 }

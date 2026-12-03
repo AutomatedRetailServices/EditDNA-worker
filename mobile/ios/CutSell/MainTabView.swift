@@ -195,7 +195,7 @@ struct ReadyBanner: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image("ProcessingLogo").resizable().frame(width: 34, height: 34).blendMode(.screen)
+            Image("SplashCart").resizable().scaledToFit().frame(width: 34, height: 34)
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.tr(title)).font(CS.inter(15, .semibold)).foregroundStyle(Color.ink)
                 Text(L10n.tr(subtitle)).font(CS.inter(12)).foregroundStyle(CS.textSecondaryF)
@@ -209,8 +209,8 @@ struct ReadyBanner: View {
         }
         .padding(12)
         .background(CS.surfaceCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(CS.cyan.opacity(0.5), lineWidth: 1))
-        .shadow(color: CS.cyan.opacity(0.25), radius: 12)
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(CS.accent.opacity(0.5), lineWidth: 1))
+        .shadow(color: CS.accent.opacity(0.25), radius: 12)
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
         .accessibilityAddTraits(.isButton)

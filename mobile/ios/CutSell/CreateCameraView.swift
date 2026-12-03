@@ -309,6 +309,7 @@ struct CreateCameraView: View {
                             .opacity(camera.isRecording ? 0 : 1)
                             .padding(.bottom, 12)
                     }
+                    if !camera.isRecording { mixClipPill }
                     durationChips
                         .padding(.bottom, 12)
                 }
@@ -334,6 +335,7 @@ struct CreateCameraView: View {
                 }
                 .padding(.bottom, 26)
             }
+            mixGuide
             // Teleprompter (Figma 1151:2824): free text near the lens over a fading shadow; moves while recording.
             if prompter.isOn && prompter.hasScript {
                 TeleprompterOverlay(running: camera.isRecording, onEdit: {
@@ -585,6 +587,74 @@ struct CreateCameraView: View {
         .buttonStyle(.plain)
     }
 
+    /// Sales Mix part being recorded (Figma "grabar clip de una parte"): its color tints the chips, the length and the ring.
+    private var mixPart: (name: String, index: Int, color: Color)? {
+        guard let context = scriptContext, let name = context.mixSection, !inBrollCamera else { return nil }
+        return (name, context.mixPartIndex, MixSetupView.partColor(context.mixPartIndex).main)
+    }
+
+    static func mixIdea(_ part: String) -> String {
+        switch part.lowercased() {
+        case "hook": return "Stop the scroll. Show the problem in the first 3 seconds."
+        case "body": return "Show the product in use. One clear reason it works."
+        case "benefit": return "Say what changes for them. Keep it to one result."
+        case "cta": return "Tell them what to do now: tap the link or shop."
+        default: return "Keep it short and say one thing."
+        }
+    }
+
+    /// Part steps (Hook · Body · Benefit · CTA) and the idea card, top left.
+    @ViewBuilder private var mixGuide: some View {
+        if let part = mixPart, let context = scriptContext {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 6) {
+                    ForEach(Array(context.mixParts.enumerated()), id: \.offset) { index, name in
+                        let on = index == part.index
+                        Text(name).font(CS.inter(12, on ? .bold : .semibold)).foregroundStyle(.white).lineLimit(1)
+                            .padding(.horizontal, 12).frame(height: 26)
+                            .background(on ? AnyShapeStyle(part.color) : AnyShapeStyle(Color.black.opacity(0.35)), in: Capsule())
+                            .overlay(Capsule().stroke(Color.white.opacity(on ? 0 : 0.55), lineWidth: 1))
+                    }
+                }
+                .padding(.leading, 56)
+                .padding(.top, 13)
+                if !camera.isRecording && !(prompter.isOn && prompter.hasScript) {
+                    HStack(spacing: 0) {
+                        Rectangle().fill(part.color).frame(width: 3)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(L10n.tr("\(part.name.uppercased()) IDEA")).font(CS.inter(10, .heavy)).foregroundStyle(part.color)
+                            Text(L10n.tr(Self.mixIdea(part.name))).font(CS.inter(14, .semibold)).foregroundStyle(.white)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.horizontal, 11).padding(.vertical, 9)
+                    }
+                    .frame(width: 270, alignment: .leading)
+                    .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .padding(.leading, 20)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .allowsHitTesting(false)
+            .accessibilityIdentifier("mixCameraGuide")
+        }
+    }
+
+    /// "1 Hook · clip 3" above the lengths.
+    @ViewBuilder private var mixClipPill: some View {
+        if let part = mixPart, let context = scriptContext {
+            HStack(spacing: 8) {
+                Text("\(part.index + 1)").font(CS.inter(11, .heavy)).foregroundStyle(part.color)
+                    .frame(width: 18, height: 18).background(Color.white, in: Circle())
+                Text(L10n.tr("\(part.name) · clip \(context.mixClipNumber)")).font(CS.inter(13, .bold)).foregroundStyle(.white)
+            }
+            .padding(.leading, 6).padding(.trailing, 14).frame(height: 30)
+            .background(Color.black.opacity(0.45), in: Capsule())
+            .overlay(Capsule().stroke(part.color, lineWidth: 2))
+            .padding(.bottom, 10)
+        }
+    }
+
     private var durationChips: some View {
         HStack(spacing: 0) {
             ForEach(RecordingPreset.allCases) { item in
@@ -597,7 +667,9 @@ struct CreateCameraView: View {
                         .foregroundStyle(.white)
                         .frame(width: isSelected ? 84 : 54, height: 42)
                         .background {
-                            if isSelected {
+                            if isSelected, let part = mixPart {
+                                Capsule().fill(part.color).shadow(color: part.color.opacity(0.35), radius: 6)
+                            } else if isSelected {
                                 Capsule().fill(CS.accentGradient)
                                     .shadow(color: Color(hex: 0x7A5CFF, opacity: 0.28), radius: 6)
                             }
@@ -617,8 +689,12 @@ struct CreateCameraView: View {
         } label: {
             ZStack {
                 Circle().fill(Color(hex: 0x45474F)).frame(width: 104, height: 104)
-                Circle().fill(CS.accentGradient).frame(width: 90, height: 90)
-                    .shadow(color: Color(hex: 0x7A5CFF, opacity: 0.45), radius: 9)
+                if let part = mixPart {
+                    Circle().fill(part.color).frame(width: 90, height: 90).shadow(color: part.color.opacity(0.45), radius: 9)
+                } else {
+                    Circle().fill(CS.accentGradient).frame(width: 90, height: 90)
+                        .shadow(color: Color(hex: 0x7A5CFF, opacity: 0.45), radius: 9)
+                }
                 Circle().fill(CS.background).frame(width: 78, height: 78)
                 if camera.isRecording && inBrollCamera {
                     // E3: a shot is recording (red #E5484D).

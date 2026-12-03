@@ -204,6 +204,18 @@ final class MixCenter: ObservableObject {
         }
     }
 
+    /// Screenshots only: a Mix of 8 videos (2 hooks × 2 bodies × 1 benefit × 2 CTAs) with `ready` of them made.
+    func previewSeed(ready: Int) {
+        let plan = Self.localPlan(names: ["Hook", "Body", "Benefit", "CTA"], counts: [2, 2, 1, 2], howMany: nil)
+        let videos = plan.videos.map { v in
+            MixVideo(n: v.n, code: v.code, projectID: "preview_mix_\(v.n)", state: v.n <= ready ? "draft_ready" : "processing",
+                     durationSec: 15 + Double(v.n * 3))
+        }
+        mixes = [MixSummary(mixID: "preview_mix", state: ready >= videos.count ? "ready" : "processing", productID: nil,
+                            brand: "Electrolytes", product: "Raspberry", videos: videos, ready: min(ready, videos.count),
+                            total: videos.count, clipCount: 7, failedClips: [])]
+    }
+
     /// Probe: the mock Mix makes one video every 3 seconds.
     private func advanceMock() {
         for (index, mix) in mixes.enumerated() where mix.isActive {
@@ -343,6 +355,8 @@ struct MixSetupView: View {
     @State private var sending = false
     @State private var adding = false
     @State private var errorMessage: String?
+    /// 2 Dec (Figma "Selly mezclando"): the Mix just started, shown while Selly mixes it.
+    @State private var startedMix: MixSummary?
 
     private var product: (brand: CatalogBrand, product: CatalogProduct)? {
         catalog.allProducts.first { $0.product.productID == productID }
@@ -371,47 +385,36 @@ struct MixSetupView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            LinearGradient(stops: [.init(color: Color(hex: 0x03050D), location: 0), .init(color: Color(hex: 0x050B1C), location: 0.55),
-                                   .init(color: Color(hex: 0x030409), location: 1)], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
+            // 2 Dec (PO, Figma "Sales Mix v6"): light page, brand gradient header with Selly, one color per part.
+            Color(fixed: 0xF6F5FC).ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ZStack {
-                        Text(L10n.tr("Sales Mix")).font(CS.inter(18, .bold)).foregroundStyle(Color.ink)
-                        HStack {
-                            Button(action: onClose) { Text(L10n.tr("✕")).font(CS.inter(20, .medium)).foregroundStyle(Color.ink) }
-                                .accessibilityIdentifier("mixClose")
-                            Spacer()
-                        }
-                        .padding(.leading, 2)
-                    }
-                    .padding(.top, 10)
-                    Text(L10n.tr("Record a few versions of each part. CutSell cleans every clip once and builds every combination for you."))
-                        .font(CS.inter(13)).foregroundStyle(Color(hex: 0x99A3BD))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 22)
-                    productCard.padding(.top, 14)
-                    VStack(spacing: 8) {
+                    header
+                    productCard.padding(.top, 16).padding(.horizontal, 20)
+                    VStack(spacing: 10) {
                         ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
                             sectionCard(index, section)
                         }
                     }
                     .padding(.top, 12)
+                    .padding(.horizontal, 20)
                     if sections.count < MixCenter.maxSections {
                         Button { addSection() } label: {
-                            Text(L10n.tr("+  Add section")).font(CS.inter(14, .semibold)).foregroundStyle(Color(hex: 0x99A3BD))
+                            Text(L10n.tr("+ Add part")).font(CS.inter(13, .bold)).foregroundStyle(Color(fixed: 0x6B7385))
                                 .frame(maxWidth: .infinity).frame(height: 40)
+                                .background(Color(fixed: 0xF6F5FC), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .stroke(Color(hex: 0x596685), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                                    .stroke(Color(fixed: 0xC9CBD8), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
                         }
                         .buttonStyle(.plain)
                         .padding(.top, 10)
+                        .padding(.horizontal, 20)
                         .accessibilityIdentifier("mixAddSection")
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 180)
+                .padding(.bottom, 130)
             }
+            .ignoresSafeArea(edges: .top)
             bottom
             if showingHowMany {
                 Color.black.opacity(0.6).ignoresSafeArea().onTapGesture { showingHowMany = false }
@@ -434,12 +437,17 @@ struct MixSetupView: View {
                 .padding(28)
                 .accessibilityIdentifier("mixSending")
             }
+            if let id = addingTo, let index = sections.firstIndex(where: { $0.id == id }) {
+                Color.black.opacity(0.45).ignoresSafeArea().onTapGesture { addingTo = nil }
+                addSheet(index).transition(.move(edge: .bottom))
+            }
             if adding {
                 Color.black.opacity(0.5).ignoresSafeArea()
                 ProgressView(L10n.tr("Getting your clips…")).tint(CS.cyan).foregroundStyle(.white)
             }
         }
         .animation(.easeOut(duration: 0.25), value: showingHowMany)
+        .animation(.easeOut(duration: 0.25), value: addingTo)
         .appColorScheme()
         .task {
             await catalog.refresh(session: appState.session, projects: appState.projects)
@@ -452,11 +460,6 @@ struct MixSetupView: View {
             MixProductPicker(selected: $productID).environmentObject(appState)
                 .presentationDetents([.height(520), .large])
                 .presentationBackground(CS.wiPage)
-        }
-        .confirmationDialog(L10n.tr("Add clips"), isPresented: Binding(get: { addingTo != nil }, set: { if !$0 { addingTo = nil } })) {
-            Button(L10n.tr("Choose from Photos")) { picking = addingTo; addingTo = nil }
-            Button(L10n.tr("Record")) { recordingFor = addingTo; addingTo = nil }
-            Button(L10n.tr("Cancel"), role: .cancel) { addingTo = nil }
         }
         .fullScreenCover(item: Binding(get: { picking.map { SectionRef(id: $0) } }, set: { picking = $0?.id })) { ref in
             let left = MixCenter.maxClips - (sections.first { $0.id == ref.id }?.clips.count ?? 0)
@@ -478,7 +481,14 @@ struct MixSetupView: View {
             }, scriptContext: TeleprompterContext(
                 productID: productID,
                 productLabel: product.map { "\($0.brand.name) · \($0.product.name)" },
-                mixSection: sections.first { $0.id == ref.id }?.name))
+                mixSection: sections.first { $0.id == ref.id }?.name,
+                mixParts: sections.map(\.name),
+                mixPartIndex: sections.firstIndex { $0.id == ref.id } ?? 0,
+                mixClipNumber: (sections.first { $0.id == ref.id }?.clips.count ?? 0) + 1))
+        }
+        .fullScreenCover(item: $startedMix) { summary in
+            MixProgressView(mixID: summary.mixID, onLeave: { startedMix = nil; onStarted(summary) })
+                .environmentObject(appState)
         }
         .alert(L10n.tr("Rename section"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField(L10n.tr("Name"), text: $newName).accessibilityIdentifier("mixRenameField")
@@ -498,87 +508,140 @@ struct MixSetupView: View {
 
     struct SectionRef: Identifiable { let id: UUID }
 
+    /// The four part colors (Figma "números con color por parte"): Hook pink, Body blue, Benefit purple, CTA green;
+    /// a fifth part and later ones reuse them in order.
+    static let partColors: [(main: UInt32, soft: UInt32)] = [(0xF23496, 0xFEF0F7), (0x2E7AFF, 0xEFF5FF), (0x8C4DFF, 0xF4EFFF), (0x1EBE6E, 0xEDFAF3)]
+    static func partColor(_ index: Int) -> (main: Color, soft: Color) {
+        let c = partColors[index % partColors.count]
+        return (Color(fixed: c.main), Color(fixed: c.soft))
+    }
+
+    @ObservedObject private var designAssets = DesignAssetStore.shared
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack {
+                Text(L10n.tr("Sales Mix")).font(CS.inter(18, .heavy)).foregroundStyle(.white)
+                HStack {
+                    Button(action: onClose) { Text("✕").font(CS.inter(20, .bold)).foregroundStyle(.white).frame(width: 36, height: 36) }
+                        .accessibilityIdentifier("mixClose")
+                        .accessibilityLabel(L10n.tr("Close"))
+                    Spacer()
+                }
+                .padding(.leading, 13)
+            }
+            .padding(.top, 54)
+            HStack(alignment: .top, spacing: 12) {
+                ZStack {
+                    Color.white
+                    if let url = designAssets.url("card_salesmix.png"), let image = UIImage(contentsOfFile: url.path) {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    }
+                }
+                .frame(width: 78, height: 78)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.tr("Record once. Mix every version.")).font(CS.inter(19, .heavy)).foregroundStyle(.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(L10n.tr("Record a few takes of each part. Selly cleans every clip and builds every combination."))
+                        .font(CS.inter(12, .medium)).foregroundStyle(Color(fixed: 0xEDE7FF))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, 4)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 19)
+            .padding(.bottom, 32)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(LinearGradient(colors: [Color(fixed: 0x8C4DFF), Color(fixed: 0x2E7AFF)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 36, bottomTrailingRadius: 36)))
+        .task { await designAssets.ensure() }
+    }
+
     private var productCard: some View {
         Button { choosingProduct = true } label: {
             HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.tr("PRODUCT")).font(CS.inter(10, .bold)).foregroundStyle(CS.cyan)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L10n.tr("PRODUCT")).font(CS.inter(10, .bold)).foregroundStyle(Color(fixed: 0x7A5CFF))
                     Text(product.map { "\($0.brand.name) · \($0.product.name)" } ?? "Choose the product")
-                        .font(CS.inter(15, .semibold)).foregroundStyle(Color.ink).lineLimit(1)
+                        .font(CS.inter(15, .heavy)).foregroundStyle(Color(fixed: 0x0B1020)).lineLimit(1)
                         .accessibilityIdentifier("mixProductName")
                 }
                 Spacer()
-                Text(L10n.tr(product == nil ? "Choose" : "Change")).font(CS.inter(13, .semibold)).foregroundStyle(CS.cyan)
+                Text(L10n.tr(product == nil ? "Choose" : "Change")).font(CS.inter(13, .bold)).foregroundStyle(Color(fixed: 0x7A5CFF))
+                    .padding(.top, 14)
             }
-            .padding(.horizontal, 15)
-            .frame(height: 54)
-            .background(Color(hex: 0x0F1726), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color(hex: 0x33405C), lineWidth: 1))
+            .padding(.horizontal, 16)
+            .frame(height: 58)
+            .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("mixProduct")
     }
 
     private func sectionCard(_ index: Int, _ section: MixSectionDraft) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let color = Self.partColor(index)
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Text(L10n.tr("\(index + 1)")).font(CS.inter(12, .bold)).foregroundStyle(.white)
-                    .frame(width: 24, height: 24).background(CS.brandFull, in: Circle())
-                Text(section.name).font(CS.inter(15, .semibold)).foregroundStyle(Color.ink)
+                Text("\(index + 1)").font(CS.inter(12, .heavy)).foregroundStyle(.white)
+                    .frame(width: 24, height: 24).background(color.main, in: Circle())
+                Text(section.name).font(CS.inter(15, .heavy)).foregroundStyle(Color(fixed: 0x0B1020))
                     .accessibilityIdentifier("mixSectionName_\(index)")
                 Text(L10n.tr("\(section.clips.count) clip\(section.clips.count == 1 ? "" : "s")"))
-                    .font(CS.inter(12)).foregroundStyle(Color(hex: 0x99A3BD))
+                    .font(CS.inter(12, .medium)).foregroundStyle(Color(fixed: 0x6B7385))
+                    .padding(.leading, 2)
                 Spacer()
                 Menu {
                     Button(L10n.tr("Move up")) { move(index, by: -1) }.disabled(index == 0)
                     Button(L10n.tr("Move down")) { move(index, by: 1) }.disabled(index == sections.count - 1)
-                } label: {
-                    Text(L10n.tr("≡")).font(CS.inter(18, .medium)).foregroundStyle(Color(hex: 0x99A3BD)).frame(width: 22, height: 24)
-                }
-                .accessibilityIdentifier("mixSectionMove_\(index)")
-                Menu {
                     Button(L10n.tr("Rename")) { newName = section.name; renaming = section.id }
                     Button(L10n.tr("Delete section"), role: .destructive) { sections.removeAll { $0.id == section.id } }
                         .disabled(sections.count <= 1)
                 } label: {
-                    Text(L10n.tr("•••")).font(CS.inter(12, .bold)).foregroundStyle(Color(hex: 0x99A3BD)).frame(width: 30, height: 24)
+                    Text("•••").font(CS.inter(14, .bold)).foregroundStyle(Color(fixed: 0x9AA0AE)).frame(width: 34, height: 24)
                 }
                 .accessibilityIdentifier("mixSectionMore_\(index)")
+                .accessibilityLabel(L10n.tr("More"))
             }
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+                HStack(spacing: 8) {
                     ForEach(section.clips) { clip in clipThumb(clip, in: section) }
                     if section.clips.count < MixCenter.maxClips {
                         Button { addingTo = section.id } label: {
-                            Text(L10n.tr("+")).font(CS.inter(20, .medium)).foregroundStyle(CS.cyan)
-                                .frame(width: 42, height: 46)
-                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .stroke(Color(hex: 0x596685), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                            Text("+").font(CS.inter(20, .bold)).foregroundStyle(color.main)
+                                .frame(width: 42, height: 52)
+                                .background(color.soft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .stroke(color.main, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("mixAddClip_\(index)")
+                        .accessibilityLabel(L10n.tr("Add a \(section.name) clip"))
                     }
                 }
             }
         }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 11)
-        .frame(maxWidth: .infinity, minHeight: 98, alignment: .topLeading)
-        .background(Color(hex: 0x0F1726), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color(hex: 0x33405C), lineWidth: 1))
+        .padding(.horizontal, 14)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
+        .background(Color.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color(fixed: 0xE8E8F0), lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("mixSection_\(index)")
     }
 
     private func clipThumb(_ clip: MixClipDraft, in section: MixSectionDraft) -> some View {
-        Color(hex: 0x1A2236)
-            .frame(width: 42, height: 46)
+        LinearGradient(colors: [Color(fixed: 0x9B6BFF), Color(fixed: 0x5B8DFF)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            .frame(width: 42, height: 52)
             .overlay { if let image = clip.thumbnail { Image(uiImage: image).resizable().scaledToFill() } }
             .overlay(alignment: .bottom) {
                 Text(ProductDetailView.length(clip.video.duration)).font(CS.inter(9, .semibold)).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity).frame(height: 16).background(Color.black.opacity(0.55))
+                    .frame(maxWidth: .infinity).frame(height: 15).background(Color.black.opacity(0.45))
             }
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .contextMenu {
                 Button(L10n.tr("Remove clip"), role: .destructive) {
                     if let i = sections.firstIndex(where: { $0.id == section.id }) { sections[i].clips.removeAll { $0.id == clip.id } }
@@ -587,41 +650,95 @@ struct MixSetupView: View {
             .accessibilityIdentifier("mixClip")
     }
 
+    /// "Add a Hook clip" (Figma "toca + en Hook → Record o Upload"): Record or Upload, like the camera buttons on Home.
+    private func addSheet(_ index: Int) -> some View {
+        let section = sections[index]
+        let color = Self.partColor(index)
+        return VStack(alignment: .leading, spacing: 0) {
+            Capsule().fill(Color(fixed: 0xD1D4DE)).frame(width: 40, height: 5).frame(maxWidth: .infinity).padding(.top, 10)
+            HStack(spacing: 8) {
+                Text("\(index + 1)").font(CS.inter(13, .bold)).foregroundStyle(.white)
+                    .frame(width: 24, height: 24).background(color.main, in: Circle())
+                Text(L10n.tr("Add a \(section.name) clip")).font(CS.inter(22, .heavy)).foregroundStyle(Color(fixed: 0x0A0F21))
+            }
+            .padding(.top, 15)
+            Text(L10n.tr("Clip \(section.clips.count + 1) · Record it now or pick one from your phone."))
+                .font(CS.inter(13, .medium)).foregroundStyle(Color(fixed: 0x6B7385)).padding(.top, 8)
+            HStack(spacing: 56) {
+                sheetButton("Record", id: "mixAddRecord") {
+                    Circle().fill(Color(fixed: 0xF23468)).frame(width: 50, height: 50)
+                } action: { recordingFor = section.id; addingTo = nil }
+                sheetButton("Upload", id: "mixAddUpload") {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(LinearGradient(colors: [Color(fixed: 0x8C4DFF), Color(fixed: 0x2E7AFF)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .frame(width: 34, height: 34)
+                        Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
+                    }
+                } action: { picking = section.id; addingTo = nil }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 28)
+            Button(L10n.tr("Cancel")) { addingTo = nil }
+                .font(CS.inter(15, .semibold)).foregroundStyle(Color(fixed: 0x6B7385))
+                .frame(maxWidth: .infinity).frame(height: 44)
+                .padding(.top, 10)
+                .accessibilityIdentifier("mixAddCancel")
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 20)
+        .background(UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28).fill(Color.white).ignoresSafeArea(edges: .bottom))
+    }
+
+    private func sheetButton<Inner: View>(_ title: String, id: String, @ViewBuilder inner: () -> Inner,
+                                          action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                ZStack {
+                    Circle().fill(.white).frame(width: 66, height: 66)
+                        .overlay(Circle().stroke(Color.white.opacity(0.55), lineWidth: 1))
+                        .shadow(color: Color(fixed: 0x332680, opacity: 0.12), radius: 12, y: 4)
+                    inner()
+                }
+                Text(L10n.tr(title)).font(CS.inter(12, .semibold)).foregroundStyle(Color(fixed: 0x0A0F21))
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
+    }
+
+    private var videoCount: Int { min(total, MixCenter.maxVideos) }
+
     private var bottom: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Rectangle().fill(Color(hex: 0x262E42)).frame(height: 1)
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.tr(filled ? "\(total) video\(total == 1 ? "" : "s") · about \(averageSeconds) s each" : "Add clips to every part"))
-                        .font(CS.inter(15, .semibold)).foregroundStyle(Color.ink)
-                        .accessibilityIdentifier("mixSummary")
-                    Text(formula).font(CS.inter(11)).foregroundStyle(Color(hex: 0x99A3BD)).lineLimit(1).minimumScaleFactor(0.8)
-                }
+            HStack {
+                Text(filled ? formula : L10n.tr("Add at least 1 clip to each part"))
+                    .font(CS.inter(12, .medium)).foregroundStyle(Color(fixed: 0x6B7385)).lineLimit(1).minimumScaleFactor(0.8)
+                    .accessibilityIdentifier("mixSummary")
                 Spacer()
-                Button(L10n.tr("Pick how many ›")) { showingHowMany = true }
-                    .font(CS.inter(13, .semibold)).foregroundStyle(CS.cyan)
-                    .disabled(!filled || total > MixCenter.maxVideos * 10)
-                    .opacity(filled ? 1 : 0.4)
-                    .padding(.top, 4)
-                    .accessibilityIdentifier("mixPickHowMany")
+                if filled {
+                    Text(L10n.tr("= \(videoCount) video\(videoCount == 1 ? "" : "s")"))
+                        .font(CS.inter(12, .heavy)).foregroundStyle(Color(fixed: 0x8C4DFF))
+                }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.top, 12)
             Button { Task { await make(howMany: total > MixCenter.maxVideos ? MixCenter.maxVideos : nil) } } label: {
-                Text(L10n.tr("Make \(min(total, MixCenter.maxVideos)) video\(total == 1 ? "" : "s")"))
-                    .font(CS.inter(15, .semibold)).foregroundStyle(.white)
+                Text(L10n.tr(filled ? "Mix \(videoCount) video\(videoCount == 1 ? "" : "s")" : "Mix videos"))
+                    .font(CS.inter(16, .heavy)).foregroundStyle(filled ? .white : Color(fixed: 0xA79BD0))
                     .frame(maxWidth: .infinity).frame(height: 50)
-                    .background(Capsule().fill(MixStyle.cta))
-                    
+                    .background {
+                        if filled { Capsule().fill(LinearGradient(colors: [Color(fixed: 0x8C4DFF), Color(fixed: 0x2E7AFF)], startPoint: .leading, endPoint: .trailing)) }
+                        else { Capsule().fill(Color(fixed: 0xE6E1F7)) }
+                    }
             }
             .disabled(!filled || sending)
-            .opacity(filled ? 1 : 0.5)
             .padding(.horizontal, 20)
-            .padding(.top, 14)
+            .padding(.top, 12)
             .padding(.bottom, 8)
             .accessibilityIdentifier("mixMake")
         }
-        .background(Color(hex: 0x090D17).ignoresSafeArea(edges: .bottom))
+        .background(Color.white.ignoresSafeArea(edges: .bottom))
     }
 
     private func addSection() {
@@ -671,7 +788,7 @@ struct MixSetupView: View {
                                                      productName: product.product.name, howMany: howMany, appState: appState)
             MixCenter.shared.started(summary, session: appState.session)
             try? await appState.refreshProjects()
-            onStarted(summary)
+            startedMix = summary
         } catch {
             CutSellDiagnostics.log("mix_start_failed", Retry.fields(error))
             errorMessage = "Your Sales Mix couldn’t start. Check your connection and try again."

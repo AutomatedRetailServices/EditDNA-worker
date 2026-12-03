@@ -38,7 +38,7 @@ struct WIHeader<Trailing: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            BrandLogo(width: 172).padding(.leading, -11.5)
+            BrandLogo(width: 150)
             Spacer()
             trailing()
         }
