@@ -408,7 +408,7 @@ struct HomeV2View: View {
 
     enum IdleStep: Equatable { case sellyIntro, sellyLoop, run, mode(CreateWithMode) }
     /// Selly runs off with the cart to the right and back in from the left (new video, added when it exists).
-    static let runFile = "selly_home_run.mp4"
+    static let runFile = "selly_home_run_v2.mp4"   // 3 Dec: clean edges (no motion bands)
 
     var body: some View {
         ZStack {
