@@ -461,6 +461,10 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - TestFlight: build 128 (run 47384635509, commit f3a58d11, PO: "si"): build 127 + videos que no se pierden (Fotos), Clon con un solo factor de brillo y borde sin halo. Pruebas: todas pasan (run 47377591214).
 - TestFlight: build 128 VALID (la primera vez GitHub no consiguió Mac; segundo intento OK).
 - 4 dic, Figma: Clon en Edit con una línea por clon (3173:721) y Clone 1 seleccionado (3173:807: Muted, Hide, Front, Position fija, Edge, Delete). Espera OK del PO; necesita servidor (capas transparentes) + app.
+- 4 dic, PO: "ok" (opción 1: Clon no pasa por el corte automático). Hecho en ramas, SIN publicar:
+  - Servidor (rama `feat/clone-layers`, commit f60ffa88; NO desplegado): `POST /v1/clones/jobs` y `clone_job`. El fondo (la última toma, con su voz) es un clip entero. Cada clon es su propia línea de video encima, a pantalla completa, con su voz y con `matte = side_by_side` (el archivo trae la imagen a la izquierda y la silueta blanca a la derecha; el render solo dibuja a la persona). Los subtítulos salen de todas las voces mezcladas. `/v1/capabilities` dice `clone_layers`. 8 pruebas nuevas pasan; las 207 de capas del editor siguen pasando.
+  - App (feature/shop-board, commit 6c6b7c6e): al tocar "Use this video" con 2 o más tomas y si el servidor lo acepta, arma el fondo y un archivo por clon (`CloneLayers`), sube todo y pide `/v1/clones/jobs`. Si algo falla, manda el video plano de siempre. En Edit cada clon se llama "Clone 1", "Clone 2"; se ve solo la persona (`MatteSyncedVideo`). En su panel, "Position: se queda donde lo grabaste" (no se puede mover ni cambiar Fill).
+  - Falta: el OK del PO para desplegar el servidor (Render + worker) y para TestFlight. Sin el servidor nuevo, la app sigue mandando el video plano como hoy.
 - Pendiente: diseñar Match; el editor de un video de la Mix con su cadena Hook → Body → Benefit → CTA (Figma 3163:1229) todavía abre el editor normal; en el simulador sin sesión no salen los videos de Selly (el manifest pide sesión).
 
 ## Pendiente · Xcode 27 antes de abril 2027
