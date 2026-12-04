@@ -619,6 +619,14 @@ struct TimelineV4: View {
             model.moveAudioClip(id: move.id, to: move.start)
         case .overlay:
             let total = max(move.length, model.timelineDuration)
+            if model.overlayStyle(move.id).matte {
+                // 4 Dec (PO: "the clone is tied to second 0, I can't move when it starts"): a clone lasts as long
+                // as the video, so "keep it whole inside the video" pinned it at 0. A clone may start later; its
+                // end is cut where the video ends.
+                let begin = min(move.start, max(0, model.timelineDuration - 0.3))
+                model.setOverlayTime(id: move.id, start: begin, end: min(begin + move.length, max(begin + 0.3, model.timelineDuration)))
+                return
+            }
             let begin = min(move.start, max(0, total - move.length))
             if model.pendingOverlays.contains(where: { $0.id == move.id }) {
                 model.updatePendingOverlay(id: move.id, start: begin, end: begin + move.length)
