@@ -47,6 +47,10 @@ final class TeleprompterStore: ObservableObject {
     @Published var size: Int { didSet { d.set(size, forKey: Key.size) } }
     @Published var colorID: String { didSet { d.set(colorID, forKey: Key.color) } }
     @Published var countdown: Bool { didSet { d.set(countdown, forKey: Key.countdown) } }
+    /// 4 Dec (PO: with the script dragged down the record button could not be tapped -- the text sat on it):
+    /// the script never goes below this (screen points on a 390 x 844 layout); a saved frame lower than this
+    /// goes back to the default.
+    static let lowestBottom: Double = 560
     @Published var frame: CGRect { didSet { d.set([frame.minX, frame.minY, frame.width, frame.height], forKey: Key.frame) } }
     /// The product of the camera outside a Mix (last one picked in the sheet).
     @Published var productID: String? { didSet { d.set(productID, forKey: Key.product) } }
@@ -68,7 +72,8 @@ final class TeleprompterStore: ObservableObject {
         size = min(max(d.object(forKey: Key.size) as? Int ?? 28, 18), 40)
         colorID = d.string(forKey: Key.color) ?? "white"
         countdown = d.object(forKey: Key.countdown) as? Bool ?? true
-        if let f = d.array(forKey: Key.frame) as? [Double], f.count == 4 {
+        if let f = d.array(forKey: Key.frame) as? [Double], f.count == 4,
+           f[1] >= 40, f[1] + f[3] <= Self.lowestBottom {
             frame = CGRect(x: f[0], y: f[1], width: f[2], height: f[3])
         } else {
             frame = Self.defaultFrame
@@ -329,7 +334,7 @@ struct TeleprompterOverlay: View {
                 guard let start = dragStart else { return }
                 var next = start
                 next.origin.x = min(max(0, start.minX + value.translation.width / scale), 390 - start.width)
-                next.origin.y = min(max(40, start.minY + value.translation.height), 700 - start.height)
+                next.origin.y = min(max(40, start.minY + value.translation.height), TeleprompterStore.lowestBottom - start.height)
                 store.frame = next
                 lastTouch = Date()
             }
@@ -344,7 +349,7 @@ struct TeleprompterOverlay: View {
                 let dx = value.translation.width / scale, dy = value.translation.height
                 var minX = s.minX, minY = s.minY, maxX = s.maxX, maxY = s.maxY
                 if corner % 2 == 0 { minX = min(s.maxX - 180, max(0, s.minX + dx)) } else { maxX = max(s.minX + 180, min(390, s.maxX + dx)) }
-                if corner < 2 { minY = min(s.maxY - 110, max(40, s.minY + dy)) } else { maxY = max(s.minY + 110, min(700, s.maxY + dy)) }
+                if corner < 2 { minY = min(s.maxY - 110, max(40, s.minY + dy)) } else { maxY = max(s.minY + 110, min(TeleprompterStore.lowestBottom, s.maxY + dy)) }
                 store.frame = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
                 lastTouch = Date()
             }
