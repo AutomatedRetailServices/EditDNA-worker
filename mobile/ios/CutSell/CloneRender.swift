@@ -55,8 +55,14 @@ enum CloneRender {
                           size: CGSize(width: take.maskWidth, height: take.maskHeight), format: .L8, colorSpace: nil)
         let scaled = raw.transformed(by: CGAffineTransform(scaleX: CGFloat(take.width) / CGFloat(take.maskWidth),
                                                            y: CGFloat(take.height) / CGFloat(take.maskHeight)))
+        // 4 Dec (PO's clone video: a white glow around the clone's hand, the can and the hoodie): the soft edge used
+        // to reach OUT of the person and bring a ring of the wall with it. The mask is first pulled in a little, so
+        // the soft edge falls on the person.
+        let shrink = CIFilter.morphologyMinimum()
+        shrink.inputImage = scaled.clampedToExtent()
+        shrink.radius = Float(feather * 1.25)
         let blur = CIFilter.gaussianBlur()
-        blur.inputImage = scaled.clampedToExtent()
+        blur.inputImage = shrink.outputImage ?? scaled.clampedToExtent()
         blur.radius = Float(feather)
         return blur.outputImage?.cropped(to: CGRect(x: 0, y: 0, width: CGFloat(take.width), height: CGFloat(take.height)))
     }
