@@ -278,9 +278,12 @@ struct CreateCameraView: View {
                     }
                 }
                 .background(GeometryReader { g in
+                    // 3 Dec (PO, Script on: black camera, buttons pushed off the screen): the rail's offset under the
+                    // script was measured from the rail's own position, which moves when the offset makes the
+                    // screen taller -- it grew without end. Measured only while no offset is applied, so it is stable.
                     Color.clear
-                        .onAppear { railTop = g.frame(in: .global).minY }
-                        .onChange(of: g.frame(in: .global).minY) { _, y in railTop = y }
+                        .onAppear { if railOffsetApplies == false { railTop = g.frame(in: .global).minY } }
+                        .onChange(of: g.frame(in: .global).minY) { _, y in if railOffsetApplies == false { railTop = y } }
                 })
                 .padding(.top, inBrollCamera ? -14 : (camera.isRecording || elapsed > 0 ? 6 : 20))
                 Spacer(minLength: 0)
@@ -413,7 +416,13 @@ struct CreateCameraView: View {
     }
 
     /// Screen y of the rail's row → how far down the column goes to clear the script frame (+ its hint, 34 pt).
-    private var railOffset: CGFloat { max(0, prompter.frame.maxY + 34 - railTop) }
+    private var railOffsetApplies: Bool { prompter.isOn && prompter.hasScript && !inBrollCamera }
+    /// How far the rail starts under the script frame. railTop is the rail's natural top (measured without the
+    /// offset; before it is known, under the top bar), and the offset never goes past 200 pt.
+    private var railOffset: CGFloat {
+        let top = railTop > 0 ? railTop : 120
+        return min(200, max(0, prompter.frame.maxY + 34 - top))
+    }
 
     /// The rail shrinks its spacing when all its buttons (Flip … Clon, Script, Speed) do not fit the screen, so the
     /// camera never grows taller than the screen (that pushed the "Choose your style" sheet off the bottom).
@@ -423,6 +432,8 @@ struct CreateCameraView: View {
             controlsColumn(spacing: roomy)
             controlsColumn(spacing: min(roomy, 12))
             controlsColumn(spacing: 4)
+            // Never taller than the room left: scroll instead of pushing the record button off the screen.
+            ScrollView(.vertical, showsIndicators: false) { controlsColumn(spacing: 4) }
         }
     }
 

@@ -209,6 +209,14 @@ struct DesignScreenshotRoot: View {
             SampleEditor(state: EditorPreviewState(selection: .video("c2")))
         case "camera":
             CreateCameraView(onBack: {}, onUpload: {}, onRecorded: { _ in }, previewMode: true)
+        case "camera_script":
+            // 3 Dec (PO): Script on -- the rail stays under the script frame and the record button stays on screen.
+            CreateCameraView(onBack: {}, onUpload: {}, onRecorded: { _ in }, previewMode: true)
+                .onAppear {
+                    let store = TeleprompterStore.shared
+                    store.setScript("This serum changed my skin in one week.\nTwo drops every morning.\nTap the orange cart below.", for: store.key)
+                    store.isOn = true
+                }
         case "camera_mix":
             CreateCameraView(onBack: {}, onUpload: {}, onRecorded: { _ in }, previewMode: true,
                              scriptContext: TeleprompterContext(productLabel: "Electrolytes · Raspberry", mixSection: "Hook",
