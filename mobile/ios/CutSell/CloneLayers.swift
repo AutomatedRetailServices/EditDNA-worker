@@ -114,6 +114,7 @@ enum CloneLayers {
         let w = Int(size.width), h = Int(size.height)
         let videoIn = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: w, AVVideoHeightKey: h,
+            AVVideoColorPropertiesKey: CloneRender.colorProperties,
             AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: w > 1080 ? 16_000_000 : 10_000_000,
                                               AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
                                               AVVideoAllowFrameReorderingKey: false]])
@@ -139,7 +140,8 @@ enum CloneLayers {
                 var buffer: CVPixelBuffer?
                 CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
                 guard let buffer else { return false }
-                CloneRender.context.render(image.cropped(to: bounds), to: buffer, bounds: bounds, colorSpace: nil)
+                CloneRender.context.render(image.cropped(to: bounds), to: buffer, bounds: bounds,
+                                          colorSpace: CloneRender.videoColorSpace)
                 return adaptor.append(buffer, withPresentationTime: CMTime(seconds: frameTimes[i], preferredTimescale: 90_000))
             }
             guard let ok else { return .done }   // the take ended early

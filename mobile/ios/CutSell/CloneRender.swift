@@ -13,6 +13,14 @@ enum CloneRender {
     enum RenderError: Error { case noTakes, reader, writer, stalled }
 
     static let context = CIContext(options: [.cacheIntermediates: false])
+    /// 4 Dec (PO: "la piel se pone roja y oscura"): pictures were written with no colour matching (colorSpace nil),
+    /// so Core Image's linear light went into the video as if it were normal video light: skin (200,150,120) came out
+    /// (158,90,58). Every Clon picture is now written in the camera's own colour (BT.709) and the file says so.
+    static let videoColorSpace = CGColorSpace(name: CGColorSpace.itur_709) ?? CGColorSpaceCreateDeviceRGB()
+    static let colorProperties: [String: String] = [
+        AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+        AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+        AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2]
 
     // MARK: Reading the takes
 
@@ -84,7 +92,8 @@ enum CloneRender {
         try? FileManager.default.removeItem(at: take.alphaURL)
         let writer = try AVAssetWriter(outputURL: take.alphaURL, fileType: .mov)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.hevcWithAlpha, AVVideoWidthKey: w, AVVideoHeightKey: h])
+            AVVideoCodecKey: AVVideoCodecType.hevcWithAlpha, AVVideoWidthKey: w, AVVideoHeightKey: h,
+            AVVideoColorPropertiesKey: colorProperties])
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             kCVPixelBufferWidthKey as String: w, kCVPixelBufferHeightKey as String: h])
@@ -108,7 +117,7 @@ enum CloneRender {
                 CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
                 guard let buffer else { return true }
                 let cut = cutOut(image, mask: mask).transformed(by: half)
-                context.render(cut, to: buffer, bounds: CGRect(x: 0, y: 0, width: w, height: h), colorSpace: nil)
+                context.render(cut, to: buffer, bounds: CGRect(x: 0, y: 0, width: w, height: h), colorSpace: videoColorSpace)
                 return adaptor.append(buffer, withPresentationTime: CMTime(seconds: take.frames[i].t, preferredTimescale: 90_000))
             }
             if !ok { throw writer.error ?? RenderError.writer }
@@ -221,6 +230,7 @@ enum CloneRender {
             // 3 Dec: H.264 (was HEVC). In the end-to-end test the HEVC encoder took the first 8 pictures and then
             // nothing for 30 s; H.264 is the codec every phone and TikTok take, and is lighter to make.
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: w, AVVideoHeightKey: h,
+            AVVideoColorPropertiesKey: colorProperties,
             AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 10_000_000,
                                               AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
                                               AVVideoAllowFrameReorderingKey: false]])
@@ -349,7 +359,7 @@ enum CloneRender {
         var buffer: CVPixelBuffer?
         CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
         guard let buffer else { return .skipped }
-        context.render(out, to: buffer, bounds: CGRect(origin: .zero, size: outputSize), colorSpace: nil)
+        context.render(out, to: buffer, bounds: CGRect(origin: .zero, size: outputSize), colorSpace: videoColorSpace)
         return adaptor.append(buffer, withPresentationTime: CMTime(seconds: t, preferredTimescale: 90_000)) ? .written : .skipped
     }
 
