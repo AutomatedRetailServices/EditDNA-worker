@@ -131,6 +131,24 @@ def enqueue_mix(payload: dict, *, queue=None, kind: str | None = "mix", timeout:
     return QueueSubmission(job_id=str(job.id), queue_name=str(getattr(target, "name", "cutsell")))
 
 
+def enqueue_clone(payload: dict, *, queue=None, kind: str | None = "mix", timeout: int = 1800) -> QueueSubmission:
+    """Clon in layers (PO 4 Dec 2026): a Clon video becomes a project without the automatic cut
+    (cutsell_worker.clone_job). Counted like a Mix (one paid ASR pass, same hourly gate)."""
+    guard(str(payload.get("user_id") or ""), kind)
+    target = queue or get_queue()
+    job = target.enqueue(
+        "cutsell_worker.clone_job.run_clone_job",
+        payload,
+        job_timeout=timeout,
+        result_ttl=86400,
+        failure_ttl=86400,
+        meta={"user_id": str(payload.get("user_id") or ""), "project_id": str(payload.get("project_id") or ""),
+              "clone": True},
+    )
+    threading.Thread(target=wake_worker, name="wake-worker", daemon=True).start()
+    return QueueSubmission(job_id=str(job.id), queue_name=str(getattr(target, "name", "cutsell")))
+
+
 def enqueue_captions(payload: dict, *, queue=None, timeout: int = 900) -> QueueSubmission:
     """Plan my week: posting captions for planned videos that do not have one yet (written once)."""
     target = queue or get_queue()

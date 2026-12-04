@@ -103,3 +103,71 @@ def test_normal_overlay_command_is_unchanged(media):
                                                    end=2.0), path=clone)
     command = " ".join(build_final_overlay_command(base, "out.mp4", media_overlays=[plain], width=W, height=H))
     assert "alphamerge" not in command and "crop=iw/2" not in command
+
+
+# --- the Clon project (no automatic cut) -----------------------------------------------------------------------
+
+def test_clone_draft_keeps_everything_and_puts_each_clone_on_its_own_line():
+    from cutsell_worker.clone_job import build_clone_draft
+    from cutsell_worker.serde import draft_from_dict
+    draft = build_clone_draft(project_id="p1", source_id="s1", duration=9.0,
+                              words=[{"w": "hola", "s": 0.5, "e": 0.9}, {"w": "tú", "s": 4.0, "e": 4.3}],
+                              clones=[{"uri": "s3://b/c1.mp4", "duration_sec": 9.0},
+                                      {"uri": "s3://b/c2.mp4", "duration_sec": 8.0}])
+    timeline = draft_from_dict(draft)
+    assert len(timeline.selected) == 1 and timeline.selected[0].start == 0.0 and timeline.selected[0].end == 9.0
+    overlays = timeline.media_overlays
+    assert [o.overlay_id for o in overlays] == ["clone-1", "clone-2"]
+    assert [o.layer for o in overlays] == [1, 2], "each clone on its own line"
+    assert all(o.matte == "side_by_side" and o.layout == "full" and not o.mute_audio for o in overlays)
+    assert overlays[1].end == 8.0
+    assert draft["diagnostics"]["engine"] == "clone" and draft["diagnostics"]["clone"]["cut"] is False
+    assert [c["w"] for c in draft["diagnostics"]["simple_engine"]["captions"]] == ["hola", "tú"]
+
+
+def test_clone_job_hears_all_voices_and_saves_the_draft(media, monkeypatch):
+    root, base, clone = media
+    from cutsell_worker import clone_job, draft_store
+    saved = {}
+    monkeypatch.setattr(draft_store, "create_initial_draft",
+                        lambda **kw: saved.update(kw) or ({}, True))
+    heard = {}
+
+    def transcribe(audio, language_hint=None):
+        heard["probe"] = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=channels,sample_rate",
+                                         "-of", "csv=p=0", audio], capture_output=True, text=True).stdout.strip()
+        return {"language": "es", "words": [{"w": "hola", "s": 0.2, "e": 0.6}]}
+
+    def fetch(uri, destination):
+        import shutil
+        shutil.copy(base if uri.endswith("bg.mp4") else clone, destination)
+        return destination
+
+    result = clone_job.run_clone_job({"user_id": "u", "project_id": "p", "background": {"uri": "s3://b/bg.mp4"},
+                                      "clones": [{"uri": "s3://b/c1.mp4"}]}, fetch=fetch, transcribe=transcribe)
+    assert result["state"] == "draft_ready" and result["clones"] == 1
+    assert heard["probe"] == "16000,1", "captions are heard on the voices mixed, mono 16 kHz"
+    draft = saved["draft"]
+    assert draft["media_overlays"][0]["matte"] == "side_by_side"
+    assert saved["sources"][0]["uri"] == "s3://b/bg.mp4"
+
+
+def test_clone_api_checks_every_file_is_in_the_project_and_enqueues(monkeypatch):
+    from types import SimpleNamespace
+    from fastapi.testclient import TestClient
+    import cutsell_app.main as api
+    import cutsell_worker.queueing as queueing
+    seen, captured = [], {}
+    monkeypatch.setattr(api, "validate_product_source_uri", lambda uri, **kw: seen.append(uri) or ("b", uri))
+    monkeypatch.setattr(queueing, "enqueue_clone",
+                        lambda payload: captured.update(payload) or SimpleNamespace(job_id="j1", queue_name="cutsell"))
+    body = {"project_id": "p", "user_id": "u", "background": {"uri": "s3://b/bg.mp4", "duration_sec": 9},
+            "clones": [{"uri": "s3://b/c1.mp4"}, {"uri": "s3://b/c2.mp4"}]}
+    response = TestClient(api.app).post("/v1/clones/jobs", json=body)
+    assert response.status_code == 202 and response.json()["job_id"] == "j1"
+    assert seen == ["s3://b/bg.mp4", "s3://b/c1.mp4", "s3://b/c2.mp4"]
+    assert len(captured["clones"]) == 2
+    monkeypatch.setattr(api, "validate_product_source_uri",
+                        lambda uri, **kw: (_ for _ in ()).throw(ValueError("outside scope")))
+    assert TestClient(api.app).post("/v1/clones/jobs", json=body).status_code == 422
+    assert TestClient(api.app).get("/v1/capabilities").json()["clone_layers"] is True

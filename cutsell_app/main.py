@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 
 from copy import deepcopy
-from typing import Any
+from typing import Any, Optional
 
 from fastapi import FastAPI, HTTPException, Request, status
 from pydantic import BaseModel, Field
@@ -422,7 +422,42 @@ def submit_flow_b(payload: FlowBSubmitRequest):
 def capabilities():
     """What this server can do (the app checks before using a newer flow; an older server answers 404)."""
     return {"audio_first": True, "video_ready": True, "idempotent_multipart_complete": True, "mix": True,
-            "plan_week": True}
+            "plan_week": True, "clone_layers": True}
+
+
+class CloneFile(BaseModel):
+    uri: str
+    original_name: str = "Clon video"
+    duration_sec: float = Field(default=0.0, ge=0.0)
+
+
+class CloneSubmitRequest(BaseModel):
+    project_id: str
+    user_id: str
+    background: CloneFile
+    clones: list[CloneFile] = Field(default_factory=list, max_length=3)
+    language_hint: Optional[str] = None
+
+
+@app.post("/v1/clones/jobs", status_code=status.HTTP_202_ACCEPTED)
+def submit_clone(payload: CloneSubmitRequest):
+    """Clon in layers (PO 4 Dec 2026): the background and one file per clone, already uploaded to this project.
+    No automatic cut; each clone is its own line in Edit (cutsell_worker.clone_job)."""
+    try:
+        for item in (payload.background, *payload.clones):
+            validate_product_source_uri(item.uri, project_id=payload.project_id, user_id=payload.user_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    from cutsell_worker.queueing import enqueue_clone
+    try:
+        submission = enqueue_clone({
+            "project_id": payload.project_id, "user_id": payload.user_id,
+            "background": payload.background.model_dump(), "clones": [c.model_dump() for c in payload.clones],
+            "language_hint": payload.language_hint,
+        })
+    except ProcessingLimitError:
+        raise HTTPException(status_code=429, detail="processing_concurrency_limit", headers={"Retry-After": "60"})
+    return {"job_id": submission.job_id, "queue": submission.queue_name}
 
 
 class VideoReadyRequest(BaseModel):
