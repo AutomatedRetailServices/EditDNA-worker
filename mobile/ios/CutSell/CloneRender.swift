@@ -198,8 +198,12 @@ enum CloneRender {
                       let mean = backgroundAverage(image, mask: CloneRender.mask(earlier[k], frame: 0)) else {
                     gains.append(SIMD3<Float>(repeating: 1)); continue
                 }
-                gains.append(simd_clamp(target / simd_max(mean, SIMD3<Float>(repeating: 0.02)),
-                                        SIMD3<Float>(repeating: 0.9), SIMD3<Float>(repeating: 1.12)))
+                // 4 Dec (PO: the clones' colour still "nothing like" what was recorded): one brightness factor for
+                // the three colours together, never a different one per colour (that tints skin), at most ±5 %.
+                // Exposure and white balance are already locked between takes.
+                let luma = SIMD3<Float>(0.2126, 0.7152, 0.0722)
+                let ratio = simd_dot(target, luma) / max(simd_dot(mean, luma), 0.02)
+                gains.append(SIMD3<Float>(repeating: min(max(ratio, 0.95), 1.05)))
             }
         }
 
