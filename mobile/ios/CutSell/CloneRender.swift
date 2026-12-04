@@ -208,8 +208,12 @@ enum CloneRender {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let w = Int(outputSize.width), h = Int(outputSize.height)
         let videoIn = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: w, AVVideoHeightKey: h,
-            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 10_000_000]])
+            // 3 Dec: H.264 (was HEVC). In the end-to-end test the HEVC encoder took the first 8 pictures and then
+            // nothing for 30 s; H.264 is the codec every phone and TikTok take, and is lighter to make.
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: w, AVVideoHeightKey: h,
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 10_000_000,
+                                              AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+                                              AVVideoAllowFrameReorderingKey: false]])
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: videoIn, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             kCVPixelBufferWidthKey as String: w, kCVPixelBufferHeightKey as String: h])
@@ -251,6 +255,10 @@ enum CloneRender {
                 return .failed
             default:
                 made += 1
+                if i < 3 || i % 15 == 0 {
+                    CutSellDiagnostics.log("clone_render_frame", ["frame": "\(i)", "of": "\(frameCount)",
+                                                                  "s": String(format: "%.1f", Date().timeIntervalSince(started))])
+                }
                 if i % 15 == 0 {
                     let p = Double(i) / Double(max(1, frameCount))
                     DispatchQueue.main.async { progress(p) }
