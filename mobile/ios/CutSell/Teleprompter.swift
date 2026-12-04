@@ -177,14 +177,27 @@ struct TeleprompterOverlay: View {
             let f = CGRect(x: store.frame.minX * scale, y: store.frame.minY, width: store.frame.width * scale,
                            height: store.frame.height)
             ZStack(alignment: .topLeading) {
-                // Script/Fade: black 82 % → 55 % (70 %) → clear, 300 high, behind the text
-                LinearGradient(stops: [.init(color: .black.opacity(0.82), location: 0),
-                                       .init(color: .black.opacity(0.55), location: 0.7),
-                                       .init(color: .clear, location: 1)],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: max(300, f.maxY + 20))
-                    .ignoresSafeArea(edges: .top)
-                    .allowsHitTesting(false)
+                // Script/Fade: black 82 % → 55 % (70 %) → clear, 300 high, behind the text.
+                // 4 Dec (PO, script moved down in Clon: the whole top of the camera went dark): when the text is
+                // moved down, the shade is only a band around the text (clear above and below), not from the top.
+                if f.minY < 160 {
+                    LinearGradient(stops: [.init(color: .black.opacity(0.82), location: 0),
+                                           .init(color: .black.opacity(0.55), location: 0.7),
+                                           .init(color: .clear, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: max(300, f.maxY + 20))
+                        .ignoresSafeArea(edges: .top)
+                        .allowsHitTesting(false)
+                } else {
+                    LinearGradient(stops: [.init(color: .clear, location: 0),
+                                           .init(color: .black.opacity(0.6), location: 0.3),
+                                           .init(color: .black.opacity(0.6), location: 0.7),
+                                           .init(color: .clear, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(width: geo.size.width, height: f.height + 120)
+                        .offset(y: f.minY - 60)
+                        .allowsHitTesting(false)
+                }
 
                 TimelineView(.animation(minimumInterval: 1 / 30, paused: !running || paused)) { context in
                     linesView(width: f.width)

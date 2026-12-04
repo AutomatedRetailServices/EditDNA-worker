@@ -451,6 +451,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - TestFlight: build 125 (run 47243649752, commit 3026d4f1, PO: "si"): build 124 + videos de Selly v3.
 - 3 dic, PO (captura): con Script prendido la cámara se veía negra, Flip/Flash abajo y el botón de grabar fuera de la pantalla. Causa: la columna de botones se baja bajo el recuadro del script con un desplazamiento calculado desde la posición de la misma columna; al bajarla la pantalla crecía y el cálculo daba más (crecía sin fin). Arreglo: la posición se mide solo sin desplazamiento, el desplazamiento tiene tope de 200 pt y la columna se desliza si no cabe. Captura nueva camera_script.
 - TestFlight: build 126 (run 47247794631, commit d686a924, PO: "si"): build 125 + arreglo de la cámara con Script.
+- 4 dic, PO (captura de Clon con script movido abajo): la sombra del script iba desde arriba hasta debajo del texto, así que con el texto abajo se oscurecía casi toda la cámara. Ahora, si el texto está abajo (y > 160), la sombra es solo una franja alrededor del texto.
 - Pendiente: diseñar Match; el editor de un video de la Mix con su cadena Hook → Body → Benefit → CTA (Figma 3163:1229) todavía abre el editor normal; en el simulador sin sesión no salen los videos de Selly (el manifest pide sesión).
 
 ## Pendiente · Xcode 27 antes de abril 2027
