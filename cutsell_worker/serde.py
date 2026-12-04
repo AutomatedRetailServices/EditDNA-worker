@@ -316,19 +316,26 @@ def _media_overlay_from_dict(item: dict) -> MediaOverlay:
             raise ValueError("media overlay motion zoom must be between 1.0 and 1.5")
     else:
         zoom_from = zoom_to = 1.0
+    matte = str(item.get("matte") or "")
+    if matte not in OVERLAY_MATTES:
+        raise ValueError("media overlay matte must be one of: " + ", ".join(m for m in OVERLAY_MATTES if m))
+    if matte and kind != "video":
+        raise ValueError("media overlay matte is for video overlays only")
     return MediaOverlay(
         overlay_id=str(item["overlay_id"]), kind=kind, uri=uri, start=start, end=end,
         x=x, y=y, width=width, source_start=source_start, source_end=source_end,
         mute_audio=bool(item.get("mute_audio", True)),
         layer=layer, layout=layout, edge=edge, fill=bool(item.get("fill", False)), rotation=rotation,
         volume=_gain(item.get("volume"), "media overlay volume"),
-        motion=motion, motion_zoom_from=zoom_from, motion_zoom_to=zoom_to,
+        motion=motion, motion_zoom_from=zoom_from, motion_zoom_to=zoom_to, matte=matte,
     )
 
 
 MAX_OVERLAY_LAYER = 50
 #: B-roll v2: "" = still; "ken_burns" = slow centred zoom (photo overlays only).
 OVERLAY_MOTIONS = ("", "ken_burns")
+#: Clon in layers: "" = normal; "side_by_side" = picture left half, matte right half (drawn full frame).
+OVERLAY_MATTES = ("", "side_by_side")
 MOTION_ZOOM_RANGE = (1.0, 1.5)
 OVERLAY_LAYOUTS = ("float", "side_by_side", "stacked", "left", "right", "top", "bottom", "full")
 OVERLAY_EDGES = ("sharp", "soft", "extra_soft")
@@ -545,6 +552,8 @@ def _json_safe(value: Any) -> Any:
             if not data.get("motion"):
                 for key in ("motion", "motion_zoom_from", "motion_zoom_to"):
                     data.pop(key, None)
+            if not data.get("matte"):
+                data.pop("matte", None)
         elif isinstance(value, AudioClip):
             for key in ("asset_id", "sfx_id"):
                 if data.get(key) is None:

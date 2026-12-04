@@ -393,6 +393,10 @@ class MediaOverlay:
     motion: str = ""
     motion_zoom_from: float = 1.0
     motion_zoom_to: float = 1.0
+    # Clon in layers (PO 4 Dec 2026): "side_by_side" = the video file holds the picture in its LEFT half and
+    # the matte (white = the person, black = see-through) in its RIGHT half; the overlay is drawn full frame,
+    # only the person shows, exactly where it was recorded. "" = a normal overlay (every overlay before this).
+    matte: str = ""
 
 
 @dataclass(frozen=True)

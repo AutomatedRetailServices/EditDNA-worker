@@ -111,7 +111,10 @@ def build_final_overlay_command(
         local = media[position]
         overlay = local.overlay
         display_duration = max(0.001, overlay.end - overlay.start)
-        if _is_default_overlay(overlay) and not local.keyframes:
+        if str(getattr(overlay, "matte", "") or ""):
+            current_video = _append_matte_overlay(filters, local, index=index, current_video=current_video,
+                                                  width=width, height=height, display_duration=display_duration)
+        elif _is_default_overlay(overlay) and not local.keyframes:
             pixel_width = max(2, round(float(overlay.width) * width))
             x_expr = f"W*{float(overlay.x):.6f}-w/2"
             y_expr = f"H*{float(overlay.y):.6f}-h/2"
@@ -345,6 +348,34 @@ def _append_styled_overlay(filters: list[str], local: LocalMediaOverlay, *, inde
         filters.append(f"[ovunder{index}][ovhalf{index}]overlay=x={bx}:y={by}:{enable}[ovwith{index}]")
         base = f"ovwith{index}"
     filters.append(f"[{base}][ov{index}]overlay=x={rx}:y={ry}:{enable}:eof_action=pass[v{index}]")
+    return f"v{index}"
+
+
+# --- Clon in layers (PO 4 Dec 2026) --------------------------------------------------------------
+
+#: Softening of the matte's edge (gaussian sigma in px at 1080x1920) and how far it is first pulled in,
+#: so the soft edge falls on the person and never brings a ring of the background with it.
+MATTE_EDGE_SIGMA_1080 = {"sharp": 0.0, "soft": 2.0, "extra_soft": 5.0}
+
+
+def _append_matte_overlay(filters: list[str], local: LocalMediaOverlay, *, index: int, current_video: str,
+                          width: int, height: int, display_duration: float) -> str:
+    """A clone layer: the file's left half is the picture, its right half the matte. Both halves are
+    stretched to the full output frame (the clone was recorded with the same camera as the video
+    below, so it lines up exactly), the matte becomes the alpha, and the result is laid at 0,0."""
+    overlay = local.overlay
+    start, end = float(overlay.start), float(overlay.end)
+    enable = f"enable='between(t,{start:.3f},{end:.3f})'"
+    scale = min(float(width) / 1080.0, float(height) / 1920.0)
+    sigma = MATTE_EDGE_SIGMA_1080.get(str(getattr(overlay, "edge", "soft") or "soft"), 2.0) * scale
+    soften = f",erosion,gblur=sigma={sigma:.3f}" if sigma > 0 else ""
+    filters.append(f"[{index}:v]trim=duration={display_duration:.3f},setpts=PTS-STARTPTS,"
+                   f"split[mpic{index}][mkey{index}]")
+    filters.append(f"[mpic{index}]crop=iw/2:ih:0:0,scale={width}:{height},setsar=1,format=rgba[mrgb{index}]")
+    filters.append(f"[mkey{index}]crop=iw/2:ih:iw/2:0,scale={width}:{height},setsar=1,format=gray,"
+                   f"lut=y='clip((val-16)*255/219,0,255)'{soften}[malpha{index}]")
+    filters.append(f"[mrgb{index}][malpha{index}]alphamerge,setpts=PTS-STARTPTS+{start:.3f}/TB[ov{index}]")
+    filters.append(f"[{current_video}][ov{index}]overlay=x=0:y=0:{enable}:eof_action=pass[v{index}]")
     return f"v{index}"
 
 
