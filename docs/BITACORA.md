@@ -459,6 +459,8 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - 4 dic, PO: en Edit, Clon llega como una sola línea; quiere una línea por clon para editar cada parte. Requiere videos de cada clon con fondo transparente y que el motor de render del servidor los acepte como capas. Pendiente diseño en Figma y OK del PO.
 - 4 dic, PO mandó un Clon terminado (9 s, 2 personas, con subtítulos): Clon YA FUNCIONA de principio a fin en el iPhone. Se ve un brillo blanco alrededor del clon (mano, lata, sudadera): el borde suave de la máscara salía hacia afuera y traía pared. Ahora la máscara se encoge un poco antes de suavizar. Diferencia de tono entre las dos: la de la derecha más clara (pendiente ver con el factor de brillo único).
 - TestFlight: build 128 (run 47384635509, commit f3a58d11, PO: "si"): build 127 + videos que no se pierden (Fotos), Clon con un solo factor de brillo y borde sin halo. Pruebas: todas pasan (run 47377591214).
+- TestFlight: build 128 VALID (la primera vez GitHub no consiguió Mac; segundo intento OK).
+- 4 dic, Figma: Clon en Edit con una línea por clon (3173:721) y Clone 1 seleccionado (3173:807: Muted, Hide, Front, Position fija, Edge, Delete). Espera OK del PO; necesita servidor (capas transparentes) + app.
 - Pendiente: diseñar Match; el editor de un video de la Mix con su cadena Hook → Body → Benefit → CTA (Figma 3163:1229) todavía abre el editor normal; en el simulador sin sesión no salen los videos de Selly (el manifest pide sesión).
 
 ## Pendiente · Xcode 27 antes de abril 2027
