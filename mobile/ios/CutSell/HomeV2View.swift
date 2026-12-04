@@ -443,7 +443,7 @@ struct HomeV2View: View {
 
     enum IdleStep: Equatable { case sellyIntro, sellyLoop, run, mode(CreateWithMode) }
     /// Selly runs off with the cart to the right and back in from the left (new video, added when it exists).
-    static let runFile = "selly_home_run_v2.mp4"   // 3 Dec: clean edges (no motion bands)
+    static let runFile = "selly_home_run_v3.mp4"   // 3 Dec: clean edges (no motion bands); v3: no see-through body (PO)
 
     var body: some View {
         ZStack {
@@ -539,8 +539,8 @@ struct HomeV2View: View {
     private var stageFile: (file: String, still: String, loop: Double?, skipIntro: Bool) {
         if modeChosen { return (menu.mode.videoFile, menu.mode.cardFile, nil, false) }
         switch idle {
-        case .sellyIntro: return ("selly_home_v2.mp4", "selly_home_final.png", 4.0, false)
-        case .sellyLoop: return ("selly_home_v2.mp4", "selly_home_final.png", 4.0, true)
+        case .sellyIntro: return ("selly_home_v3.mp4", "selly_home_final.png", 4.0, false)
+        case .sellyLoop: return ("selly_home_v3.mp4", "selly_home_final.png", 4.0, true)
         case .run: return (Self.runFile, "selly_home_final.png", nil, false)
         case .mode(let mode): return (mode.videoFile, mode.cardFile, nil, false)
         }
@@ -612,7 +612,7 @@ struct HomeV2View: View {
         idle = .sellyIntro
         bubble = nil
         // The arrival plays once, then 7 s of the selfie loop.
-        let intro = max(0, (await length("selly_home_v2.mp4") ?? 4) - 4)
+        let intro = max(0, (await length("selly_home_v3.mp4") ?? 4) - 4)
         guard await wait(intro + 7) else { return }
         while !Task.isCancelled {
             bubble = L10n.tr("Hi, I'm Selly 👋")
