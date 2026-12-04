@@ -36,6 +36,7 @@ enum CloneLayers {
 
         // Background: the last take turned upright.
         let background = try await CloneRender.FrameReader(url: last.videoURL)
+        CloneRender.matchColour(to: background)
         let backgroundURL = try await write(size: CloneRender.outputSize, frameTimes: frameTimes,
                                             sound: cursor(takes.count - 1), label: "background",
                                             progress: { p in progress(p / layers) }) { i in

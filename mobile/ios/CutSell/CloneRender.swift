@@ -16,7 +16,15 @@ enum CloneRender {
     /// 4 Dec (PO: "la piel se pone roja y oscura"): pictures were written with no colour matching (colorSpace nil),
     /// so Core Image's linear light went into the video as if it were normal video light: skin (200,150,120) came out
     /// (158,90,58). Every Clon picture is now written in the camera's own colour (BT.709) and the file says so.
-    static let videoColorSpace = CGColorSpace(name: CGColorSpace.itur_709) ?? CGColorSpaceCreateDeviceRGB()
+    /// Written back in exactly the colour the takes were read in (a 709 curve on output after an sRGB read made skin
+    /// lighter: 200,150,120 -> 208,165,139). Set from the first picture of the last take before each Clon is made.
+    nonisolated(unsafe) static var videoColorSpace: CGColorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+
+    /// Uses the colour the reader hands out (what Core Image read the take as) for everything written next.
+    static func matchColour(to reader: FrameReader) {
+        if let space = reader.frame(0)?.colorSpace { videoColorSpace = space }
+        CutSellDiagnostics.log("clone_colour", ["space": (videoColorSpace.name as String?) ?? "unnamed"])
+    }
     static let colorProperties: [String: String] = [
         AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
         AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
@@ -198,6 +206,7 @@ enum CloneRender {
         let started = Date()
         let earlier = Array(takes.dropLast())
         let background = try await FrameReader(url: last.videoURL)
+        matchColour(to: background)
         var readers: [FrameReader] = []
         for take in earlier { readers.append(try await FrameReader(url: take.videoURL)) }
 

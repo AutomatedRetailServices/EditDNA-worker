@@ -71,6 +71,7 @@ final class CloneColorTests: XCTestCase {
         let before = try await Self.middlePixel(take)
         // The same path as the Clon background and every clone: read the take, turn it upright, write it.
         let reader = try await CloneRender.FrameReader(url: take)
+        CloneRender.matchColour(to: reader)
         let out = try await CloneLayers.write(size: CloneRender.outputSize, frameTimes: (0..<6).map { Double($0) / 30 },
                                               sound: CloneRender.SoundCursor([Float](repeating: 0, count: 4_800)),
                                               label: "color-test", progress: { _ in }) { i in
@@ -78,7 +79,7 @@ final class CloneColorTests: XCTestCase {
         }
         defer { try? FileManager.default.removeItem(at: out) }
         let after = try await Self.middlePixel(out)
-        print("clone-color before \(before) after \(after)")
+        print("clone-color before \(before) after \(after) space \(String(describing: CloneRender.videoColorSpace.name))")
         XCTAssertEqual(after.r, before.r, accuracy: 6, "red changed: \(before) -> \(after)")
         XCTAssertEqual(after.g, before.g, accuracy: 6, "green changed: \(before) -> \(after)")
         XCTAssertEqual(after.b, before.b, accuracy: 6, "blue changed: \(before) -> \(after)")
