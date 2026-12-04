@@ -472,6 +472,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - 4 dic, PO pidió Split (pantalla dividida, 2/3/4 partes). Diseño en Figma: Split v1 inicio (3176:75) y grabar parte 2 de 2 (3176:122). PO: "dejémoslo para después". Sin código.
 - 4 dic, PO mandó video de una app ("Advanced edit": chat + video + referencia, "Matching the reference"). Es nuestro Match. Propuesta explicada (receta de estilo de la referencia con Claude + nuestras herramientas); referencia desde Fotos (el link de TikTok/IG va contra sus reglas). Sin diseño ni código; costo por uso a confirmar con el PO.
 - TestFlight: build 130 (run 47441949287, commit 855d7c0e, PO: "ok"): build 129 + color de Clon igual a lo grabado + mover el clon en Edit. Pruebas (run 47437293260): la de color pasa exacta; falló solo SellyKeyTests por tiempo (29 s antes, más de 60 s en esta máquina; no se tocó ese código).
+- TestFlight: build 130 VALID (23:02 UTC). Pendiente: el PO prueba color y mover el clon en el iPhone.
 - Pendiente: diseñar Match; el editor de un video de la Mix con su cadena Hook → Body → Benefit → CTA (Figma 3163:1229) todavía abre el editor normal; en el simulador sin sesión no salen los videos de Selly (el manifest pide sesión).
 
 ## Pendiente · Xcode 27 antes de abril 2027
