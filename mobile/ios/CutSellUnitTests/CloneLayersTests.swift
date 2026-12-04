@@ -33,15 +33,19 @@ final class CloneLayersTests: XCTestCase {
         let packed = white.composited(over: black).composited(over: red)
         let keyed = MatteSyncedVideo.keyed(packed, edge: .sharp, size: CGSize(width: w, height: h))
         XCTAssertEqual(keyed.extent.width, w, accuracy: 0.5)
-        let context = CIContext()
-        func alpha(_ x: CGFloat, _ y: CGFloat) -> UInt8 {
-            var pixel = [UInt8](repeating: 0, count: 4)
-            context.render(keyed, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: x, y: y, width: 1, height: 1),
-                           format: .RGBA8, colorSpace: nil)
-            return pixel[3]
+        // One small render on the CPU (the simulator's first GPU render can take minutes on CI).
+        let context = CIContext(options: [.useSoftwareRenderer: true, .workingColorSpace: NSNull()])
+        var pixels = [UInt8](repeating: 0, count: Int(w * h) * 4)
+        context.render(keyed, toBitmap: &pixels, rowBytes: Int(w) * 4, bounds: CGRect(x: 0, y: 0, width: w, height: h),
+                       format: .RGBA8, colorSpace: nil)
+        // Half the frame is the person (opaque, red), the other half is clear.
+        var opaque = 0, clear = 0
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            if pixels[i + 3] > 200 { opaque += 1; XCTAssertGreaterThan(pixels[i], 200) }
+            if pixels[i + 3] < 20 { clear += 1 }
         }
-        XCTAssertGreaterThan(alpha(20, 30), 200)   // person
-        XCTAssertLessThan(alpha(20, 8), 20)        // background: clear
+        XCTAssertEqual(opaque, 800, accuracy: 40)
+        XCTAssertEqual(clear, 800, accuracy: 40)
     }
 
     @MainActor
