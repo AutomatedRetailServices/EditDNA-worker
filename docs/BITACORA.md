@@ -453,6 +453,7 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - TestFlight: build 126 (run 47247794631, commit d686a924, PO: "si"): build 125 + arreglo de la cámara con Script.
 - 4 dic, PO (captura de Clon con script movido abajo): la sombra del script iba desde arriba hasta debajo del texto, así que con el texto abajo se oscurecía casi toda la cámara. Ahora, si el texto está abajo (y > 160), la sombra es solo una franja alrededor del texto.
 - 4 dic, PO: "la cámara ni me deja grabar ni editar las letras". (1) El texto del script se podía arrastrar hasta y 700 y quedaba encima del botón de grabar; ahora el fondo máximo es 560 y un marco guardado más abajo vuelve al de siempre. (2) En el texto del script, la zona que recibe toques (contentShape/tap/arrastre) estaba puesta después del offset: no seguía al texto (se quedaba arriba a la izquierda, sobre el botón de cerrar) y el texto no respondía. Ahora se pone antes del offset; igual en las esquinas para cambiar tamaño.
+- TestFlight: build 127 (run 47364564293, commit 05d15e43, PO: "si"): build 126 + tres arreglos del Script en la cámara (límite abajo, zona de toque con el texto, sombra en franja). Pruebas: todo pasa menos ShopWearItVideo (tiempo de la máquina, ya conocido).
 - Pendiente: diseñar Match; el editor de un video de la Mix con su cadena Hook → Body → Benefit → CTA (Figma 3163:1229) todavía abre el editor normal; en el simulador sin sesión no salen los videos de Selly (el manifest pide sesión).
 
 ## Pendiente · Xcode 27 antes de abril 2027
