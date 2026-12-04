@@ -6,7 +6,9 @@ import Photos
 /// as the original (OriginalLinks), so "Restoring video…" works later like for a gallery video.
 /// No permission (or a refusal) never blocks the recording: the clip just is not copied.
 enum CameraOriginals {
-    static func keep(_ url: URL) async {
+    /// true = the clip is in Photos.
+    @discardableResult
+    static func keep(_ url: URL, why: String = "recorded") async -> Bool {
         let status = PHPhotoLibrary.authorizationStatus(for: .addOnly)
         let allowed: Bool
         switch status {
@@ -15,8 +17,8 @@ enum CameraOriginals {
         default: allowed = false
         }
         guard allowed, FileManager.default.fileExists(atPath: url.path) else {
-            CutSellDiagnostics.log("camera_saved_to_photos", ["ok": "no", "why": allowed ? "no_file" : "no_permission"])
-            return
+            CutSellDiagnostics.log("camera_saved_to_photos", ["ok": "no", "why": allowed ? "no_file" : "no_permission", "what": why])
+            return false
         }
         var localID: String?
         do {
@@ -28,9 +30,11 @@ enum CameraOriginals {
                 localID = request.placeholderForCreatedAsset?.localIdentifier
             }
             OriginalLinks.note(file: url, photosID: localID)
-            CutSellDiagnostics.log("camera_saved_to_photos", ["ok": "yes"])
+            CutSellDiagnostics.log("camera_saved_to_photos", ["ok": "yes", "what": why])
+            return true
         } catch {
-            CutSellDiagnostics.log("camera_saved_to_photos", ["ok": "no", "why": "save_failed"])
+            CutSellDiagnostics.log("camera_saved_to_photos", ["ok": "no", "why": "save_failed", "what": why])
+            return false
         }
     }
 }

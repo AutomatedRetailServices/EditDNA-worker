@@ -89,6 +89,9 @@ final class AutoPauseRecorder: NSObject, @unchecked Sendable {
         }
     }
 
+    /// The file being written (for saving what was recorded if stopping fails).
+    var lastFileURL: URL? { queue.sync { fileURL } }
+
     /// Stops, keeps only the chosen parts and returns the final file (or the whole one if nothing is cut).
     func stop() async throws -> Outcome {
         let (writer, url) = queue.sync { () -> (AVAssetWriter?, URL?) in
@@ -110,7 +113,15 @@ final class AutoPauseRecorder: NSObject, @unchecked Sendable {
             return Outcome(url: url, recordedSeconds: total, keptSeconds: total, heardVoice: !voice.isEmpty,
                            autoStopped: stopped, originalBytes: originalBytes, finalBytes: originalBytes)
         }
-        let out = try await Self.join(asset: asset, ranges: keep)
+        // 4 Dec (PO: a recording must never be lost): if cutting out the pauses fails, the whole recording is used.
+        let out: URL
+        do {
+            out = try await Self.join(asset: asset, ranges: keep)
+        } catch {
+            CutSellDiagnostics.log("autopause_join_failed", ["error": "\((error as NSError).domain) \((error as NSError).code)"])
+            return Outcome(url: url, recordedSeconds: total, keptSeconds: total, heardVoice: !voice.isEmpty,
+                           autoStopped: stopped, originalBytes: originalBytes, finalBytes: originalBytes)
+        }
         try? FileManager.default.removeItem(at: url)
         return Outcome(url: out, recordedSeconds: total, keptSeconds: kept, heardVoice: !voice.isEmpty,
                        autoStopped: stopped, originalBytes: originalBytes, finalBytes: Self.size(out))

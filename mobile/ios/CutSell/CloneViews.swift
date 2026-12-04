@@ -450,6 +450,7 @@ struct CloneFlowView: View {
             let url = try await CloneRender.render(takes) { p in Task { @MainActor in progress = p } }
             finalURL = url
             step = .result
+            await CameraOriginals.keep(url, why: "clone")   // 4 Dec (PO): the finished video goes to Photos too
         } catch {
             let ns = error as NSError
             let under = ns.userInfo[NSUnderlyingErrorKey] as? NSError
@@ -457,7 +458,13 @@ struct CloneFlowView: View {
                                                            "under": under.map { "\($0.domain) \($0.code)" } ?? "-",
                                                            "error": "\(error)".prefix(120).description,
                                                            "takes": "\(takes.count)", "at": String(format: "%.2f", progress)])
-            step = .failed("We couldn't create your clones. Try again.")
+            // 4 Dec (PO: "if something fails the video is lost"): every take recorded is copied to Photos.
+            var saved = 0
+            for take in takes {
+                if await CameraOriginals.keep(take.videoURL, why: "clone_take") { saved += 1 }
+            }
+            step = .failed(saved > 0 ? "We couldn't create your clones. Your takes are saved in Photos."
+                                     : "We couldn't create your clones. Try again.")
         }
     }
 

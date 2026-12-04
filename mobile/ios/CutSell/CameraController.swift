@@ -245,6 +245,9 @@ final class CameraController: NSObject, ObservableObject {
             callback?(.success(outcome.url))
         } catch {
             isRecording = false
+            if let partial = pauseRecorder.lastFileURL, AutoPauseRecorder.size(partial) > 0 {
+                await CameraOriginals.keep(partial, why: "failed_recording")
+            }
             callback?(.failure(error))
         }
     }
@@ -309,9 +312,24 @@ extension CameraController: AVCaptureFileOutputRecordingDelegate {
             self.isRecording = false
             let callback = self.completion
             self.completion = nil
+            let exists = FileManager.default.fileExists(atPath: outputFileURL.path)
+            // 4 Dec (PO: "if something fails the video is lost; it should go to the phone's gallery"):
+            // iOS often ends a recording "with an error" that still finished the file well (time or space limit,
+            // a call, the app going to the background). Then it is a normal recording. If the file is there but
+            // not finished well, it is still copied to Photos so nothing recorded is lost.
             if let error {
-                callback?(.failure(error))
-            } else if FileManager.default.fileExists(atPath: outputFileURL.path) {
+                let finished = ((error as NSError).userInfo[AVErrorRecordingSuccessfullyFinishedKey] as? Bool) == true
+                if finished, exists {
+                    CutSellDiagnostics.log("camera_finished_with_error", ["code": "\((error as NSError).code)", "kept": "yes"])
+                    await CameraOriginals.keep(outputFileURL)
+                    callback?(.success(outputFileURL))
+                } else {
+                    if exists, AutoPauseRecorder.size(outputFileURL) > 0 {
+                        await CameraOriginals.keep(outputFileURL, why: "failed_recording")
+                    }
+                    callback?(.failure(error))
+                }
+            } else if exists {
                 await CameraOriginals.keep(outputFileURL)  // PO 20 Nov: saved to Photos too
                 callback?(.success(outputFileURL))
             } else {

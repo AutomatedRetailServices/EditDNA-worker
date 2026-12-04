@@ -44,6 +44,7 @@ enum L10nES {
         "B-roll": "B-roll",
         "Auto-pause": "Auto-pausa",
         "We couldn't create your clones. Try again.": "No pudimos crear tus clones. Inténtalo de nuevo.",
+        "We couldn't create your clones. Your takes are saved in Photos.": "No pudimos crear tus clones. Tus tomas están guardadas en Fotos.",
         "The camera could not start. Try again.": "La cámara no pudo empezar. Inténtalo de nuevo.",
         "The take could not be saved. Try again.": "No se pudo guardar la toma. Inténtalo de nuevo.",
         "Use this video": "Usar este video",
