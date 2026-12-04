@@ -35,6 +35,11 @@ final class CutSubmitter: ObservableObject {
         touch()
     }
 
+    /// Clon in layers (CloneSubmission.swift) sets these through here (they stay read-only outside this file).
+    func isSubmittingClone(_ on: Bool) { isSubmitting = on; if on { progress = 0 } }
+    func setCloneProgress(_ value: Double) { progress = min(1, max(0, value)) }
+    func markCloneProject(_ id: String) { currentProjectID = id }
+
     func touch() {
         lastActivity = Date()
         if stalled != nil {

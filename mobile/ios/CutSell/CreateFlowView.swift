@@ -564,6 +564,14 @@ struct CreateFlowView: View {
             switch current.source {
             case .recorded(let video):
                 let thumbnail = await prepareScreen(for: [video])
+                // Clon in layers (4 Dec): the background and one line per clone, no automatic cut.
+                if current.brollShots.isEmpty, current.brollMoreTalks.isEmpty,
+                   let layers = CloneLayersStore.shared.take(for: video.url) {
+                    let projectID = try await submitter.submitClone(layers, duration: video.duration,
+                                                                    title: Self.cutTitle([video]), appState: appState)
+                    startTracking(projectID: projectID, videos: [video], thumbnail: thumbnail)
+                    return
+                }
                 // B-roll after STOP: one project = the voice (clip_type "primary") + the shots (clip_type "broll").
                 let videos = current.brollShots.isEmpty && current.brollMoreTalks.isEmpty
                     ? [video]

@@ -513,6 +513,19 @@ struct CloneFlowView: View {
 
     private func use(_ url: URL) async {
         let seconds = (try? await AVURLAsset(url: url).load(.duration).seconds) ?? (takes.last?.duration ?? 0)
+        // 4 Dec (PO): in Edit each clone is its own line. Made only when the server can take them;
+        // if anything fails the finished one-file video is sent as before.
+        if takes.count >= 2, await ServerCapabilities.cloneLayers() {
+            step = .processing
+            progress = 0
+            do {
+                let layers = try await CloneLayers.render(takes) { p in Task { @MainActor in progress = p } }
+                CloneLayersStore.shared.put(layers, for: url)
+                CutSellDiagnostics.log("clone_layers_ready", ["clones": "\(layers.clones.count)"])
+            } catch {
+                CutSellDiagnostics.log("clone_layers_failed", ["error": "\(error)".prefix(120).description])
+            }
+        }
         for take in takes { CloneFolder.remove(take) }
         takes = []
         model.stop()

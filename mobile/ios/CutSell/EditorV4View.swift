@@ -2350,13 +2350,20 @@ private struct MediaOverlayOnVideo: View {
         }
     }
 
+    @ViewBuilder
     private var picture: some View {
+        if style.matte, let url = overlay.url {
+            // Clon in layers: only the person, from the file's own matte (CloneLayers).
+            MatteSyncedVideo(url: url, seconds: overlay.sourceStart + max(0, time - overlay.start), playing: playing,
+                             edge: style.edge)
+        } else {
         ZStack {
             OverlayMediaPicture(url: overlay.url, kind: overlay.kind, seconds: overlay.sourceStart + max(0, time - overlay.start))
             // PO 20 Nov: a video overlay plays as real video (it was a slow series of still frames).
             if overlay.kind == .video, let url = overlay.url {
                 OverlaySyncedVideo(url: url, seconds: overlay.sourceStart + max(0, time - overlay.start), playing: playing)
             }
+        }
         }
     }
 
@@ -2398,8 +2405,8 @@ private struct MediaOverlayOnVideo: View {
     private func regionBody(_ region: CGRect) -> some View {
         let size = CGSize(width: frame.width * region.width, height: frame.height * region.height)
         return ZStack {
-            if !style.fill && !style.layout.transparentPad { Color.black }
-            if style.fill {
+            if !style.fill && !style.layout.transparentPad && !style.matte { Color.black }
+            if style.fill || style.matte {
                 picture.frame(width: size.width, height: size.height)
                     .scaleEffect(overlay.zoom(at: time))
                     .frame(width: size.width, height: size.height)
@@ -2409,7 +2416,7 @@ private struct MediaOverlayOnVideo: View {
             }
         }
         .frame(width: size.width, height: size.height)
-        .modifier(FeatherModifier(feather: feather))
+        .modifier(FeatherModifier(feather: style.matte ? 0 : feather))   // a clone's edge is in its matte
         .overlay { if isSelected { Rectangle().strokeBorder(Tornasol.angular, lineWidth: 2) } }
         .overlay { uploadBadge }
         .position(x: frame.width * (region.midX), y: frame.height * (region.midY))

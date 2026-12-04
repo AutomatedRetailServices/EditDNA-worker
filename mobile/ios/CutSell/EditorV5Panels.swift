@@ -208,6 +208,15 @@ struct OverlayPanelV5: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Rectangle().fill(Color(hex: 0x19345F)).frame(height: 1).padding(.horizontal, 15).padding(.top, 4)
+            if style.matte {
+                // Clon in layers (Figma 3173:807): a clone stays where it was recorded.
+                Text(L10n.tr("Position")).font(.system(size: 13, weight: .medium)).foregroundStyle(CS.textSecondaryF)
+                    .padding(.leading, 15).padding(.top, 9)
+                Text(L10n.tr("Stays where you recorded it (same spot, same size)."))
+                    .font(.system(size: 12, weight: .medium)).foregroundStyle(CS.textSecondaryF)
+                    .padding(.horizontal, 15).padding(.top, 6)
+                    .frame(height: 68, alignment: .top)
+            } else {
             Text(L10n.tr("Layout")).font(.system(size: 13, weight: .medium)).foregroundStyle(CS.textSecondaryF)
                 .padding(.leading, 15).padding(.top, 9)
             ScrollView(.horizontal, showsIndicators: false) {
@@ -218,6 +227,7 @@ struct OverlayPanelV5: View {
             }
             .frame(height: 74)
             .padding(.top, 2)
+            }
             HStack {
                 Text(L10n.tr("Edge")).font(.system(size: 13, weight: .medium)).foregroundStyle(CS.textSecondaryF)
                 Spacer()
@@ -243,7 +253,9 @@ struct OverlayPanelV5: View {
                 .padding(.top, 4)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.overlayTitle(overlayID)).font(.system(size: 16, weight: .semibold)).foregroundStyle(CS.textPrimaryF)
-                Text(L10n.tr("Overlay · \(EditorTime.minutes(item?.start ?? 0))–\(EditorTime.minutes(item?.end ?? 0))"))
+                Text(style.matte
+                     ? L10n.tr("Clon · \(EditorTime.minutes(item?.start ?? 0))–\(EditorTime.minutes(item?.end ?? 0))")
+                     : L10n.tr("Overlay · \(EditorTime.minutes(item?.start ?? 0))–\(EditorTime.minutes(item?.end ?? 0))"))
                     .font(.system(size: 11.5)).foregroundStyle(CS.textSecondaryF).monospacedDigit()
             }
             .padding(.leading, 8).padding(.top, 5)
@@ -255,10 +267,12 @@ struct OverlayPanelV5: View {
                 }
                 .accessibilityIdentifier("overlaySound")
             }
-            roundButton("Fill", image: "Ed5Fill", isOn: style.fill) {
-                model.setOverlayStyle(id: overlayID) { $0.fill.toggle() }
+            if !style.matte {
+                roundButton("Fill", image: "Ed5Fill", isOn: style.fill) {
+                    model.setOverlayStyle(id: overlayID) { $0.fill.toggle() }
+                }
+                .accessibilityIdentifier("overlayFill")
             }
-            .accessibilityIdentifier("overlayFill")
             roundButton("Front", image: "Ed5Front", isOn: false) {
                 model.bringOverlayToFront(id: overlayID)
             }

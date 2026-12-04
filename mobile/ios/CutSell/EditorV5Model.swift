@@ -148,6 +148,9 @@ struct OverlayStyle: Equatable {
     var rotation: Double = 0
     var muted = true
     var volume: Double = 1
+    /// Clon in layers (PO 4 Dec 2026): the file holds the picture (left half) and its matte (right half);
+    /// only the person shows, full frame, where it was recorded. Set by the server, never changed here.
+    var matte = false
 
     init() {}
 
@@ -159,6 +162,7 @@ struct OverlayStyle: Equatable {
         rotation = object["rotation"]?.doubleValue ?? 0
         muted = object["mute_audio"]?.boolValue ?? true
         volume = object["volume"]?.doubleValue ?? 1
+        matte = object["matte"]?.stringValue == "side_by_side"
     }
 
     /// Writes only what differs from the defaults (the server leaves defaults out too).
@@ -521,7 +525,12 @@ extension DraftEditorViewModel {
     func overlayTitle(_ id: String) -> String {
         let all = overlaysOnScreen
         guard let item = all.first(where: { $0.id == id }) else { return "Overlay" }
-        let sameKind = all.filter { $0.kind == item.kind }
+        // Clon in layers: "Clone 1", "Clone 2" (PO 4 Dec 2026).
+        if item.style.matte {
+            let clones = all.filter { $0.style.matte }
+            return "\(L10n.tr("Clone")) \((clones.firstIndex { $0.id == id } ?? 0) + 1)"
+        }
+        let sameKind = all.filter { $0.kind == item.kind && !$0.style.matte }
         let index = (sameKind.firstIndex { $0.id == id } ?? 0) + 1
         return "\(item.kind == .video ? "Video" : "Photo") \(index)"
     }
