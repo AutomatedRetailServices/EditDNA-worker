@@ -210,10 +210,13 @@ struct TeleprompterOverlay: View {
                 }
                 .frame(width: f.width, height: f.height - 14, alignment: .center)
                 .clipped()
-                .offset(x: f.minX, y: f.minY)
+                // 4 Dec (PO: "the letters are stuck", camera buttons not answering): the touch area is set before
+                // the offset so it moves with the text (after the offset it stayed at the top-left of the screen,
+                // over the close button, while the text itself did not take taps).
                 .contentShape(Rectangle())
                 .onTapGesture { touch() }
                 .gesture(showControls ? moveGesture(scale: scale) : nil)
+                .offset(x: f.minX, y: f.minY)
                 .accessibilityIdentifier("prompterText")
 
                 // Progress (Figma: 2 high, white 20 %, gradient fill)
@@ -287,8 +290,8 @@ struct TeleprompterOverlay: View {
                 .frame(width: 8, height: 8)
                 .frame(width: 34, height: 34)
                 .contentShape(Rectangle())
-                .offset(x: x - 17, y: y - 17)
                 .gesture(resizeGesture(corner: corner, scale: scale))
+                .offset(x: x - 17, y: y - 17)
                 .accessibilityIdentifier("prompterCorner\(corner)")
         }
         pill(width: 34) { Text(verbatim: "✎").font(CS.inter(12, .semibold)).foregroundStyle(.white) }
