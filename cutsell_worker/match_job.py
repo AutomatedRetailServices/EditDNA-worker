@@ -98,8 +98,65 @@ def copy_reference(draft: dict, reference_path: str, *, call_vision: Callable[[s
             "not_done": not_done, "recipe": recipe, "measures": measures.public()}
 
 
+def draw_pending_graphics(draft: dict, *, user_id: str, project_id: str,
+                          make: Optional[Callable] = None, upload: Optional[Callable] = None) -> tuple[dict, list, list]:
+    """The graphics the actions asked for: drawn (motion_graphics.make_graphic), uploaded to her project and put
+    in the edit as their own lines. -> (draft, done lines, not done lines). Nothing pending = unchanged."""
+    from . import motion_graphics as mg
+    pending = list(draft.pop(advanced_edit.PENDING, None) or [])
+    if not pending:
+        return draft, [], []
+    if make is None:
+        make = mg.make_graphic
+    if upload is None:
+        def upload(local: str, name: str) -> str:
+            from .mix_job import _prefix, _put
+            return _put(local, f"{_prefix(user_id, project_id)}graphics/{name}", "video/mp4")
+    done, failed = [], []
+    overlays = [o for o in draft.get("media_overlays") or [] if isinstance(o, dict)]
+    layer = max([int(o.get("layer") or 0) for o in overlays] + [0]) + 1
+    browser = owner = None
+    try:
+        if make is mg.make_graphic:
+            from playwright.sync_api import sync_playwright
+            owner = sync_playwright().start()
+            browser = owner.chromium.launch(args=["--disable-gpu", "--no-sandbox"])
+        with tempfile.TemporaryDirectory(prefix="match-gfx-") as directory:
+            for item in pending:
+                try:
+                    spec = mg.spec_from_dict(item["spec"])
+                    import hashlib
+                    digest = hashlib.sha256(json.dumps(spec.as_dict(), sort_keys=True).encode()).hexdigest()[:12]
+                    local = str(Path(directory) / f"{item['overlay_id']}.mp4")
+                    if browser is not None:
+                        local, spec = make(spec, local, browser=browser)
+                    else:
+                        local, spec = make(spec, local)
+                    uri = upload(local, f"{item['overlay_id']}-{digest}.mp4")
+                except Exception as exc:     # mg.GraphicError says why; anything else is reported plainly
+                    failed.append(str(exc)[:160] if isinstance(exc, mg.GraphicError)
+                                  else f"the {item['spec'].get('template', 'graphic')} graphic could not be drawn")
+                    continue
+                previous = next((o for o in overlays if str(o.get("overlay_id")) == item["overlay_id"]), None)
+                new = mg.overlay_for(spec, overlay_id=item["overlay_id"], uri=uri, start=float(item["start"]),
+                                     layer=int(previous.get("layer") or layer) if previous else layer)
+                if previous is not None:
+                    overlays[overlays.index(previous)] = new
+                else:
+                    overlays.append(new)
+                    layer += 1
+                done.append(item["overlay_id"])
+    finally:
+        if owner is not None:
+            browser.close()
+            owner.stop()
+    draft["media_overlays"] = overlays
+    return draft, done, failed
+
+
 def run_match_request(payload: dict, *, call_model: Optional[Callable[[str, str], str]] = None,
-                      store=None, fetch: Optional[Callable] = None, call_vision=None, transcribe=None) -> dict:
+                      store=None, fetch: Optional[Callable] = None, call_vision=None, transcribe=None,
+                      make_graphic=None, upload_graphic=None) -> dict:
     """payload: user_id, project_id, request (text), and optionally reference_uri (+ reference_consent) to copy a
     reference's style. Returns the chat answer."""
     from .serde import draft_from_dict
@@ -157,6 +214,22 @@ def run_match_request(payload: dict, *, call_model: Optional[Callable[[str, str]
         cannot.append(REFERENCE_NOT_YET)
     out["done"] = [f"Copied {c}" for c in copied] + list(out["done"])
     out["not_done"] = list(reference_not_done) + list(out["not_done"])
+    if out["draft"].get(advanced_edit.PENDING):
+        pending = {p["overlay_id"]: p for p in out["draft"][advanced_edit.PENDING]}
+        without = {k: v for k, v in out["draft"].items() if k != advanced_edit.PENDING}
+        drawn_draft, drawn, failed = draw_pending_graphics(dict(out["draft"]), user_id=user_id, project_id=project_id,
+                                                           make=make_graphic, upload=upload_graphic)
+        try:
+            draft_from_dict(drawn_draft)
+            out["draft"] = drawn_draft
+        except ValueError as exc:
+            failed.append(f"the graphics would not fit the edit ({str(exc)[:80]})")
+            out["draft"], drawn = without, []
+        lines = [("Changed the " if pending[i].get("replace") else "Added a ")
+                 + pending[i]["spec"]["template"].replace("_", " ") + " graphic" for i in drawn]
+        out["done"] = [d for d in out["done"] if "graphic" not in d] + lines
+        out["not_done"] += [{"action": "graphic", "reason": f} for f in failed]
+    out["draft"].pop(advanced_edit.PENDING, None)
     if out["done"]:
         saved = store.save_draft_snapshot(user_id=user_id, project_id=project_id, draft=out["draft"],
                                           expected_revision=revision)

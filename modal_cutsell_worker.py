@@ -53,6 +53,10 @@ image = (
         "echo 'ce74ef3b6a6024ce44211a07be9cf8bc6d87728cc852a68ab34eb8e58cde9c8b  /root/models/Kim_Vocal_2.onnx'"
         " | sha256sum -c -",
     )
+    # Match motion graphics (PO 5 Dec): a headless Chromium draws the animated graphics frame by frame
+    # (cutsell_worker.motion_graphics; no network inside the page). CPU only, no licence.
+    .pip_install("playwright==1.63.0")
+    .run_commands("playwright install --with-deps chromium")
     .env({
         "CUTSELL_ENGINE": "simple",
         "CUTSELL_EXPORT_DELIVERY_GATE": "technical_qc",

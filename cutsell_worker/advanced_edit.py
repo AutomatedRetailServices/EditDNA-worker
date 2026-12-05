@@ -28,6 +28,7 @@ from .draft_edits import (DraftEditError, patch_audio, patch_captions, remove_cl
 from .keyframes import CURVES, keyframe_to_dict, keyframes_from_dict, zoom_to_keyframes
 from .sfx_library import SFX_IDS
 from .transitions import STYLE_NAMES, transition_from_dict, transition_to_dict, transitions_from_dict
+from . import motion_graphics as mg
 
 CATALOG_VERSION = 2
 MAX_ACTIONS = 24
@@ -71,6 +72,13 @@ ACTIONS: dict[str, str] = {
                        "[{at: -0.5..0.5 of the duration, knob values like camera, curve?}] starting and ending with "
                        "no knob values}"),
     "remove_transition": "Remove a transition. {transition_id | all: true}",
+    "add_graphic": ("Animated graphic (motion graphics) as its own line. {template: GRAPHICS, fields: {...}, start: "
+                    "timeline s, seconds?: 0.8..10, y?: 0.08..0.92 (vertical centre), scale?: 0.5..1.8, color?: #RRGGBB, "
+                    "font?: FONTS} Fields per template: GRAPHIC_FIELDS. Use template generated only when none fits: "
+                    "{template: generated, svg: one <svg viewBox='0 0 720 1280'> with shapes/text and SMIL or CSS "
+                    "animation (no script, no images, no links), seconds}"),
+    "update_graphic": "Change an animated graphic (it is drawn again). {overlay_id, fields?, y?, scale?, color?, font?, seconds?}",
+    "remove_graphic": "Remove an animated graphic. {overlay_id}",
     "tighten_pauses": ("Faster pace: cut the silences between words down to a maximum. {max_pause: 0.1..1.0 s, "
                        "clip_id?: only this part} (0.15 = very fast TikTok pace, 0.35 = natural, 0.6 = calm)"),
     "speed_ramp": ("Speed that changes gradually inside one part (a ramp). {clip_id, from: 0.5|1|1.5|2|3, "
@@ -166,6 +174,9 @@ def summary(draft: Mapping[str, Any]) -> dict:
                  "clean_voice": draft.get("video_clean_voice", False)},
         "transitions": [{k: t.get(k) for k in ("transition_id", "after_clip_id", "style", "duration")}
                         for t in draft.get("transitions") or [] if isinstance(t, dict)],
+        "graphics": [{"overlay_id": o.get("overlay_id"), "template": o["motion_graphic"].get("template"),
+                      "fields": o["motion_graphic"].get("fields"), "start": o.get("start"), "end": o.get("end")}
+                     for o in _graphics(draft)],
         "camera_moves": sorted({str(k.get("group")) for k in draft.get("keyframes") or []
                                 if isinstance(k, dict) and str(k.get("group") or "").startswith("match-cam")}),
     }
@@ -397,6 +408,8 @@ def _apply_one(draft: dict, action: Mapping[str, Any]) -> tuple[dict, str]:
         return _speed_ramp(draft, action)
     if kind == "tighten_pauses":
         return _tighten_pauses(draft, action)
+    if kind in ("add_graphic", "update_graphic", "remove_graphic"):
+        return _graphic(draft, action, kind)
     if kind == "video_volume":
         out = deepcopy(draft)
         out["video_volume"] = _num(action, "volume", 0.0, 2.0)
@@ -482,6 +495,58 @@ def _add_transition(draft: dict, action: Mapping[str, Any]) -> tuple[dict, str]:
         raise ActionError(str(exc)) from None
     out["transitions"] = items
     return out, f"Transition \"{style}\" on a cut"
+
+
+MAX_GRAPHICS = 12
+PENDING = "_pending_graphics"      # drawn by the worker after the actions (match_job.draw_pending_graphics)
+
+
+def _graphics(draft: Mapping[str, Any]) -> list[dict]:
+    return [o for o in draft.get("media_overlays") or [] if isinstance(o, dict) and o.get("motion_graphic")]
+
+
+def _graphic(draft: dict, action: Mapping[str, Any], kind: str) -> tuple[dict, str]:
+    """Graphics are checked here (template, fields, limits) and queued; the worker draws them (a browser) and
+    puts each in the edit as its own line. A graphic that does not draw well is reported then."""
+    out = deepcopy(draft)
+    pending = list(out.get(PENDING) or [])
+    existing = _graphics(out)
+    if kind == "remove_graphic":
+        overlay_id = str(action.get("overlay_id") or "")
+        if not any(str(o.get("overlay_id")) == overlay_id for o in existing):
+            raise ActionError(f"graphic {overlay_id or '?'} is not in the edit")
+        out["media_overlays"] = [o for o in out.get("media_overlays") or [] if str(o.get("overlay_id")) != overlay_id]
+        return out, "Removed a graphic"
+    if kind == "update_graphic":
+        overlay_id = str(action.get("overlay_id") or "")
+        current = next((o for o in existing if str(o.get("overlay_id")) == overlay_id), None)
+        if current is None:
+            raise ActionError(f"graphic {overlay_id or '?'} is not in the edit")
+        raw = dict(current["motion_graphic"])
+        if isinstance(action.get("fields"), Mapping):
+            raw["fields"] = {**dict(raw.get("fields") or {}), **dict(action["fields"])}
+        for key in ("y", "scale", "color", "font", "seconds"):
+            if action.get(key) is not None:
+                raw[key] = action[key]
+        start = float(current.get("start") or 0.0)
+    else:
+        if len(existing) + sum(1 for p in pending if not p.get("replace")) >= MAX_GRAPHICS:
+            raise ActionError(f"at most {MAX_GRAPHICS} graphics per video")
+        raw = {k: action.get(k) for k in ("template", "fields", "y", "scale", "color", "font", "seconds", "svg")}
+        start = _num(action, "start", 0.0, max(0.0, duration(draft) - 0.3))
+        ids = [str(o.get("overlay_id")) for o in out.get("media_overlays") or [] if isinstance(o, dict)]
+        ids += [str(p.get("overlay_id")) for p in pending]
+        overlay_id = _new_id("graphic", ids)
+    try:
+        spec = mg.spec_from_dict(raw)
+    except mg.GraphicError as exc:
+        raise ActionError(str(exc)) from None
+    seconds = min(spec.seconds, max(0.5, duration(draft) - start))
+    pending.append({"overlay_id": overlay_id, "start": round(start, 3), "spec": {**spec.as_dict(), "seconds": seconds},
+                    "replace": kind == "update_graphic"})
+    out[PENDING] = pending
+    label = spec.template.replace("_", " ")
+    return out, (f"Changed the {label} graphic" if kind == "update_graphic" else f"Added a {label} graphic at {start:.1f} s")
 
 
 MAX_PAUSE_CUTS = 60
@@ -640,7 +705,11 @@ def system_prompt() -> str:
             .replace("FONTS", ", ".join(sorted(CAPTION_FONTS)))
             .replace("SOUNDS", ", ".join(sorted(SFX_IDS)))
             .replace("TRANSITIONS", ", ".join(STYLE_NAMES))
-            .replace("CURVES", "|".join(CURVES)))
+            .replace("CURVES", "|".join(CURVES))
+            .replace("GRAPHICS", "|".join(mg.TEMPLATE_NAMES))
+            .replace("GRAPHIC_FIELDS", "; ".join(
+                f"{name}: " + ", ".join(f"{f}{'' if f in meta['required'] else '?'}" for f in meta["fields"])
+                for name, meta in mg.TEMPLATES.items())))
 
 
 def parse_reply(text: str) -> dict:
