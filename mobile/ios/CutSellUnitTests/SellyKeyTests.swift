@@ -36,6 +36,7 @@ final class SellyKeyTests: XCTestCase {
     }
 
     func testBackgroundAndBubblesGoSellyStays() {
+        executionTimeAllowance = 240   // the first GPU render on the CI simulator takes ~70 s
         let source = frame()
         let keyed = SellyKey.keyed(source.transformed(by: CGAffineTransform(scaleX: 1, y: 1)))
         let scale = source.extent.width / 200
