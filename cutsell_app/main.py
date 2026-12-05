@@ -19,6 +19,7 @@ from cutsell_app.plan_routes import router as plan_router
 from cutsell_app.account_me_routes import router as account_me_router
 from cutsell_app.script_routes import router as script_split_router
 from cutsell_app.shop_idea_routes import router as shop_idea_router
+from cutsell_app.kit_routes import router as kit_router
 from cutsell_app.feedback_routes import router as feedback_router
 from cutsell_app.job_retry_routes import router as job_retry_router
 from cutsell_app.multipart_routes import router as multipart_router
@@ -96,6 +97,7 @@ app.include_router(pending_review_router)
 app.include_router(clean_audio_router)
 app.include_router(script_split_router)
 app.include_router(shop_idea_router)
+app.include_router(kit_router)
 
 
 class UploadPresignRequest(BaseModel):
@@ -422,7 +424,8 @@ def submit_flow_b(payload: FlowBSubmitRequest):
 def capabilities():
     """What this server can do (the app checks before using a newer flow; an older server answers 404)."""
     return {"audio_first": True, "video_ready": True, "idempotent_multipart_complete": True, "mix": True,
-            "plan_week": True, "clone_layers": True, "match": True}
+            "plan_week": True, "clone_layers": True, "match": True, "match_reference": True,
+            "motion_graphics": True, "kit": True}
 
 
 class CloneFile(BaseModel):

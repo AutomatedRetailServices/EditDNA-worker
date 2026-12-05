@@ -500,6 +500,8 @@ class DraftTimeline:
     transitions: Tuple[object, ...] = ()
     # Match (5 Dec): words on screen at a time, 1..3 (0 = the default 3). Copied from a reference or asked for.
     caption_words: int = 0
+    # Mi kit (5 Dec): her colour filter (.cube) for the whole video, a file in THIS project's storage. "" = none.
+    color_filter_uri: str = ""
 
 
 @dataclass(frozen=True)

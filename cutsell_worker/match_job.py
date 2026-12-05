@@ -125,6 +125,11 @@ def draw_pending_graphics(draft: dict, *, user_id: str, project_id: str,
             for item in pending:
                 try:
                     spec = mg.spec_from_dict(item["spec"])
+                    kit_font = item["spec"].get("kit_font")
+                    if kit_font:
+                        from dataclasses import replace
+                        font_local = kit_io().download(kit_font["uri"], str(Path(directory) / f"{kit_font['file_id']}{Path(kit_font['uri']).suffix}"))
+                        spec = replace(spec, font_file=Path(font_local).as_uri())
                     import hashlib
                     digest = hashlib.sha256(json.dumps(spec.as_dict(), sort_keys=True).encode()).hexdigest()[:12]
                     local = str(Path(directory) / f"{item['overlay_id']}.mp4")
@@ -140,6 +145,8 @@ def draw_pending_graphics(draft: dict, *, user_id: str, project_id: str,
                 previous = next((o for o in overlays if str(o.get("overlay_id")) == item["overlay_id"]), None)
                 new = mg.overlay_for(spec, overlay_id=item["overlay_id"], uri=uri, start=float(item["start"]),
                                      layer=int(previous.get("layer") or layer) if previous else layer)
+                if item["spec"].get("kit_font"):
+                    new["motion_graphic"]["kit_font"] = dict(item["spec"]["kit_font"])
                 if previous is not None:
                     overlays[overlays.index(previous)] = new
                 else:
@@ -154,9 +161,137 @@ def draw_pending_graphics(draft: dict, *, user_id: str, project_id: str,
     return draft, done, failed
 
 
+class KitIO:
+    """Storage steps for her kit files (tests pass a fake)."""
+
+    def __init__(self, user_id: str = "", project_id: str = ""):
+        self.user_id, self.project_id = user_id, project_id
+
+    def download(self, uri: str, destination: str) -> str:
+        from .storage import download_source
+        return download_source(uri, destination)
+
+    def copy_into_project(self, uri: str, name: str) -> str:
+        """Her kit file copied into THIS project's storage (the export only reads the project's own files)."""
+        from .config import load_runtime_config
+        from .mix_job import _prefix
+        from .storage import parse_s3_uri
+        from .timeline_asset_s3 import _client
+        bucket, key = parse_s3_uri(uri)
+        target = load_runtime_config().s3_bucket
+        new_key = f"{_prefix(self.user_id, self.project_id)}kit/{name}"
+        _client().copy_object(Bucket=target, Key=new_key, CopySource={"Bucket": bucket, "Key": key})
+        return f"s3://{target}/{new_key}"
+
+    def register_audio(self, local: str) -> tuple[str, float]:
+        from . import timeline_asset_registry_store as store
+        from .timeline_asset_s3 import s3_persister
+        asset = store.create_voice_over_asset(user_id=self.user_id, project_id=self.project_id,
+                                              local_source_path=local,
+                                              persist_media=s3_persister(user_id=self.user_id, project_id=self.project_id))
+        if str(getattr(asset.qualification_status, "value", asset.qualification_status)).lower() != "ready":
+            raise ValueError("that sound could not be read")
+        return asset.asset_id, float(asset.duration_sec)
+
+    def upload(self, local: str, name: str) -> str:
+        from .mix_job import _prefix, _put
+        return _put(local, f"{_prefix(self.user_id, self.project_id)}kit/{name}", "video/mp4")
+
+
+_KIT_IO: Optional[KitIO] = None
+
+
+def kit_io() -> KitIO:
+    return _KIT_IO or KitIO()
+
+
+def transition_to_matte(source: str, destination: str, *, max_seconds: float = 2.0) -> tuple[str, float]:
+    """Her transition video with transparency -> the side-by-side matte layer (picture | alpha). A video with no
+    transparency would cover her whole video, so it is refused (said, never faked)."""
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream=pix_fmt,codec_name:format=duration", "-of", "json", source],
+                           capture_output=True, text=True, timeout=60)
+    info = json.loads(probe.stdout or "{}")
+    stream = (info.get("streams") or [{}])[0]
+    pix = str(stream.get("pix_fmt") or "")
+    codec = str(stream.get("codec_name") or "")
+    has_alpha = any(t in pix for t in ("yuva", "rgba", "argb", "bgra", "abgr", "gbrap", "ya")) or codec in ("vp8", "vp9") and "a" in pix
+    if not has_alpha:
+        raise ValueError("your transition needs a transparent background (a .mov with alpha)")
+    seconds = min(max_seconds, float((info.get("format") or {}).get("duration") or max_seconds))
+    decoder = ["-c:v", "libvpx-vp9"] if codec == "vp9" else (["-c:v", "libvpx"] if codec == "vp8" else [])
+    graph = ("[0:v]scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=black@0,"
+             "format=rgba,split[c][a];[a]alphaextract,format=rgb24[m];[c]format=rgb24[p];[p][m]hstack,format=yuv420p")
+    subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", *decoder, "-i", source, "-t", f"{seconds:.3f}",
+                    "-filter_complex", graph, "-an", "-c:v", "libx264", "-crf", "18", "-movflags", "+faststart",
+                    destination], check=True, capture_output=True, timeout=300)
+    return destination, seconds
+
+
+def use_pending_kit(draft: dict, *, user_id: str, project_id: str, io: Optional[KitIO] = None) -> tuple[dict, list, list]:
+    """Her kit files the actions asked for, copied / registered into this project and placed in the edit."""
+    pending = list(draft.pop(advanced_edit.PENDING_KIT, None) or [])
+    if not pending:
+        return draft, [], []
+    io = io or KitIO(user_id, project_id)
+    done, failed = [], []
+    overlays = [o for o in draft.get("media_overlays") or [] if isinstance(o, dict)]
+    audio = [a for a in draft.get("audio_clips") or [] if isinstance(a, dict)]
+    layer = max([int(o.get("layer") or 0) for o in overlays] + [0]) + 1
+    with tempfile.TemporaryDirectory(prefix="match-kit-") as directory:
+        for n, item in enumerate(pending, start=1):
+            kind = item["kind"]
+            suffix = Path(item["uri"]).suffix.lower()
+            try:
+                if kind in ("logo", "sticker"):
+                    uri = io.copy_into_project(item["uri"], f"{item['file_id']}{suffix}")
+                    ids = {str(o.get("overlay_id")) for o in overlays}
+                    overlay_id = advanced_edit._new_id(f"kit-{kind}", list(ids))
+                    total = advanced_edit.duration(draft)          # the edit may have got shorter after the action
+                    start = min(float(item["start"]), max(0.0, total - 0.2))
+                    overlays.append({"overlay_id": overlay_id, "kind": "photo", "uri": uri, "start": round(start, 3),
+                                     "end": round(max(start + 0.2, min(float(item["end"]), total)), 3),
+                                     "x": item["x"], "y": item["y"], "width": item["width"],
+                                     "layer": layer, "layout": "float", "edge": "sharp"})
+                    layer += 1
+                elif kind in ("sound", "music"):
+                    local = io.download(item["uri"], str(Path(directory) / f"{item['file_id']}{suffix}"))
+                    asset_id, seconds = io.register_audio(local)
+                    total = advanced_edit.duration(draft)
+                    length = min(seconds, max(0.2, total - float(item["start"]) + 0.5))
+                    ids = [str(a.get("audio_id")) for a in audio]
+                    audio.append({"audio_id": advanced_edit._new_id(f"kit-{kind}", ids), "kind": "music",
+                                  "start": item["start"], "source_in": 0.0, "source_out": round(length, 3),
+                                  "asset_id": asset_id, "volume": item["volume"], "duck_video": False})
+                elif kind == "filter":
+                    from .kit_store import parse_cube
+                    local = io.download(item["uri"], str(Path(directory) / f"{item['file_id']}.cube"))
+                    parse_cube(Path(local).read_text(encoding="utf-8"))
+                    uri = io.copy_into_project(item["uri"], f"{item['file_id']}.cube")
+                    draft["color_filter"] = {"uri": uri, "file_id": item["file_id"], "name": item.get("name")}
+                elif kind == "transition":
+                    local = io.download(item["uri"], str(Path(directory) / f"{item['file_id']}{suffix}"))
+                    matte, seconds = transition_to_matte(local, str(Path(directory) / f"{item['file_id']}-matte.mp4"))
+                    uri = io.upload(matte, f"{item['file_id']}-matte.mp4")
+                    start = max(0.0, float(item["cut"]) - seconds / 2)
+                    ids = {str(o.get("overlay_id")) for o in overlays}
+                    overlays.append({"overlay_id": advanced_edit._new_id("kit-transition", list(ids)), "kind": "video",
+                                     "uri": uri, "start": round(start, 3), "end": round(start + seconds, 3), "x": 0.5,
+                                     "y": 0.5, "width": 1.0, "source_start": 0.0, "source_end": None, "mute_audio": False,
+                                     "layer": layer, "layout": "full", "edge": "sharp", "matte": "side_by_side"})
+                    layer += 1
+                done.append(item["file_id"])
+            except Exception as exc:
+                failed.append(f"your {kind} \"{item.get('name') or ''}\": " + (str(exc)[:120] if isinstance(exc, ValueError)
+                                                                                  else "could not be used"))
+    draft["media_overlays"] = overlays
+    draft["audio_clips"] = audio
+    return draft, done, failed
+
+
 def run_match_request(payload: dict, *, call_model: Optional[Callable[[str, str], str]] = None,
                       store=None, fetch: Optional[Callable] = None, call_vision=None, transcribe=None,
-                      make_graphic=None, upload_graphic=None) -> dict:
+                      make_graphic=None, upload_graphic=None, kit=None, io: Optional[KitIO] = None) -> dict:
     """payload: user_id, project_id, request (text), and optionally reference_uri (+ reference_consent) to copy a
     reference's style. Returns the chat answer."""
     from .serde import draft_from_dict
@@ -169,6 +304,12 @@ def run_match_request(payload: dict, *, call_model: Optional[Callable[[str, str]
     usage: dict = {}
     if call_model is None:
         call_model, usage = claude_call()
+    if kit is None:
+        try:
+            from . import kit_store
+            kit = kit_store.load(user_id)
+        except Exception:            # no kit (or Redis hiccup): Match works without it
+            kit = {}
     copied: list = []
     not_copied: list = []
     reference_not_done: list = []
@@ -202,7 +343,7 @@ def run_match_request(payload: dict, *, call_model: Optional[Callable[[str, str]
     generic = request.strip().lower() in ("", "match", "copy this style", "copy", "copy the style")
     if not (reference_uri and generic):
         try:
-            out = advanced_edit.handle_request(request, draft, call_model, validate=draft_from_dict)
+            out = advanced_edit.handle_request(request, draft, call_model, validate=draft_from_dict, kit=kit)
         except Exception as exc:   # the model or the network failed: nothing changed by the request, say so plainly
             _LOG.warning("match_request_failed %s", exc.__class__.__name__)
             out = {"draft": draft, "done": [], "not_done": [], "question": None,
@@ -230,6 +371,20 @@ def run_match_request(payload: dict, *, call_model: Optional[Callable[[str, str]
         out["done"] = [d for d in out["done"] if "graphic" not in d] + lines
         out["not_done"] += [{"action": "graphic", "reason": f} for f in failed]
     out["draft"].pop(advanced_edit.PENDING, None)
+    if out["draft"].get(advanced_edit.PENDING_KIT):
+        before = {k: v for k, v in out["draft"].items() if k != advanced_edit.PENDING_KIT}
+        used_draft, used, failed = use_pending_kit(dict(out["draft"]), user_id=user_id, project_id=project_id, io=io)
+        try:
+            draft_from_dict(used_draft)
+            out["draft"] = used_draft
+        except ValueError as exc:
+            out["draft"], used = before, []
+            failed.append(f"your kit files would not fit the edit ({str(exc)[:80]})")
+        if failed:
+            out["not_done"] += [{"action": "kit", "reason": f} for f in failed]
+            if not used:
+                out["done"] = [d for d in out["done"] if not d.startswith(("Added your", "Colour filter", "Your transition"))]
+    out["draft"].pop(advanced_edit.PENDING_KIT, None)
     if out["done"]:
         saved = store.save_draft_snapshot(user_id=user_id, project_id=project_id, draft=out["draft"],
                                           expected_revision=revision)

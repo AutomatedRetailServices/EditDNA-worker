@@ -79,6 +79,12 @@ ACTIONS: dict[str, str] = {
                     "animation (no script, no images, no links), seconds}"),
     "update_graphic": "Change an animated graphic (it is drawn again). {overlay_id, fields?, y?, scale?, color?, font?, seconds?}",
     "remove_graphic": "Remove an animated graphic. {overlay_id}",
+    "apply_style": "Apply one of HER saved styles (Mi kit). {style_id}",
+    "use_kit_file": ("Use a file from HER kit. logo/sticker: picture on top {file_id, start, end, x?: 0..1, y?: 0..1, "
+                     "width?: 0.1..1}; sound: {file_id, at, volume?}; music: {file_id, start?, volume?: 0..2 (0.3 under a "
+                     "voice)}; filter: colour filter for the whole video {file_id}; transition: her transition video on "
+                     "a cut {file_id, after_clip_id | at}; font: use it in a graphic with font kit:<file_id>"),
+    "remove_filter": "Remove the colour filter. {}",
     "tighten_pauses": ("Faster pace: cut the silences between words down to a maximum. {max_pause: 0.1..1.0 s, "
                        "clip_id?: only this part} (0.15 = very fast TikTok pace, 0.35 = natural, 0.6 = calm)"),
     "speed_ramp": ("Speed that changes gradually inside one part (a ramp). {clip_id, from: 0.5|1|1.5|2|3, "
@@ -237,7 +243,7 @@ def _edit_window(draft: Mapping[str, Any], action: Mapping[str, Any]) -> tuple[f
 
 # ---------------------------------------------------------------- the actions
 
-def _apply_one(draft: dict, action: Mapping[str, Any]) -> tuple[dict, str]:
+def _apply_one(draft: dict, action: Mapping[str, Any], kit: Mapping[str, Any] | None = None) -> tuple[dict, str]:
     kind = str(action.get("type") or "")
     if kind not in ACTIONS:
         raise ActionError(f"'{kind or '?'}' is not something CutSell can do yet")
@@ -409,7 +415,17 @@ def _apply_one(draft: dict, action: Mapping[str, Any]) -> tuple[dict, str]:
     if kind == "tighten_pauses":
         return _tighten_pauses(draft, action)
     if kind in ("add_graphic", "update_graphic", "remove_graphic"):
-        return _graphic(draft, action, kind)
+        return _graphic(draft, action, kind, kit)
+    if kind == "apply_style":
+        return _apply_style(draft, action, kit)
+    if kind == "use_kit_file":
+        return _use_kit_file(draft, action, kit)
+    if kind == "remove_filter":
+        if not draft.get("color_filter"):
+            raise ActionError("there is no colour filter")
+        out = deepcopy(draft)
+        out.pop("color_filter", None)
+        return out, "Removed the colour filter"
     if kind == "video_volume":
         out = deepcopy(draft)
         out["video_volume"] = _num(action, "volume", 0.0, 2.0)
@@ -505,7 +521,7 @@ def _graphics(draft: Mapping[str, Any]) -> list[dict]:
     return [o for o in draft.get("media_overlays") or [] if isinstance(o, dict) and o.get("motion_graphic")]
 
 
-def _graphic(draft: dict, action: Mapping[str, Any], kind: str) -> tuple[dict, str]:
+def _graphic(draft: dict, action: Mapping[str, Any], kind: str, kit=None) -> tuple[dict, str]:
     """Graphics are checked here (template, fields, limits) and queued; the worker draws them (a browser) and
     puts each in the edit as its own line. A graphic that does not draw well is reported then."""
     out = deepcopy(draft)
@@ -537,16 +553,98 @@ def _graphic(draft: dict, action: Mapping[str, Any], kind: str) -> tuple[dict, s
         ids = [str(o.get("overlay_id")) for o in out.get("media_overlays") or [] if isinstance(o, dict)]
         ids += [str(p.get("overlay_id")) for p in pending]
         overlay_id = _new_id("graphic", ids)
+    kit_font = None
+    if str(raw.get("font") or "").startswith("kit:"):
+        file_id = str(raw["font"])[4:]
+        kit_font = next((f for f in (kit or {}).get("files") or [] if f.get("file_id") == file_id
+                         and f.get("kind") == "font"), None)
+        if kit_font is None:
+            raise ActionError(f"font {raw['font']} is not in her kit")
+        raw = {**raw, "font": None}
     try:
         spec = mg.spec_from_dict(raw)
     except mg.GraphicError as exc:
         raise ActionError(str(exc)) from None
     seconds = min(spec.seconds, max(0.5, duration(draft) - start))
-    pending.append({"overlay_id": overlay_id, "start": round(start, 3), "spec": {**spec.as_dict(), "seconds": seconds},
+    spec_dict = {**spec.as_dict(), "seconds": seconds}
+    if kit_font is not None:
+        spec_dict["kit_font"] = {"file_id": kit_font["file_id"], "uri": kit_font["uri"]}
+    pending.append({"overlay_id": overlay_id, "start": round(start, 3), "spec": spec_dict,
                     "replace": kind == "update_graphic"})
     out[PENDING] = pending
     label = spec.template.replace("_", " ")
     return out, (f"Changed the {label} graphic" if kind == "update_graphic" else f"Added a {label} graphic at {start:.1f} s")
+
+
+PENDING_KIT = "_pending_kit"      # her kit files the worker copies into this project (match_job.use_pending_kit)
+
+
+def _kit_file(kit, file_id: str) -> dict:
+    found = next((f for f in (kit or {}).get("files") or [] if f.get("file_id") == file_id), None)
+    if found is None:
+        raise ActionError(f"file {file_id or '?'} is not in her kit")
+    return dict(found)
+
+
+def _apply_style(draft: dict, action: Mapping[str, Any], kit) -> tuple[dict, str]:
+    from . import reference_style
+    style_id = str(action.get("style_id") or "")
+    style = next((s for s in (kit or {}).get("styles") or [] if s.get("style_id") == style_id), None)
+    if style is None:
+        raise ActionError(f"style {style_id or '?'} is not in her kit")
+    recipe = reference_style.validate_recipe(style.get("recipe") or {})
+    current, applied = deepcopy(draft), 0
+    for stage in (reference_style.recipe_actions, reference_style.recipe_actions_after_pace):
+        for _label, actions in stage(recipe, summary(current)):
+            for item in actions:
+                try:
+                    current, _line = _apply_one(current, item, kit)
+                    applied += 1
+                except (ActionError, DraftEditError, ValueError, KeyError, TypeError):
+                    continue
+    if not applied:
+        raise ActionError(f"nothing of the style \"{style.get('name')}\" fits this video")
+    return current, f"Applied your style \"{style.get('name')}\""
+
+
+def _use_kit_file(draft: dict, action: Mapping[str, Any], kit) -> tuple[dict, str]:
+    f = _kit_file(kit, str(action.get("file_id") or ""))
+    kind = f.get("kind")
+    total = duration(draft)
+    item: dict = {"file_id": f["file_id"], "kind": kind, "uri": f["uri"], "name": f.get("name")}
+    if kind in ("logo", "sticker"):
+        start = _num(action, "start", 0.0, max(0.0, total - 0.2), 0.0)
+        end = _num(action, "end", start + 0.2, total, total)
+        item.update(start=round(start, 3), end=round(end, 3), x=_num(action, "x", 0.0, 1.0, 0.85 if kind == "logo" else 0.5),
+                    y=_num(action, "y", 0.0, 1.0, 0.08 if kind == "logo" else 0.4),
+                    width=_num(action, "width", 0.1, 1.0, 0.22 if kind == "logo" else 0.4))
+        line = f"Added your {kind} \"{f.get('name')}\""
+    elif kind in ("sound", "music"):
+        start = _num(action, "at" if kind == "sound" else "start", 0.0, total, 0.0)
+        item.update(start=round(start, 3), volume=_num(action, "volume", 0.0, 2.0, 1.0 if kind == "sound" else 0.35))
+        line = f"Added your {kind} \"{f.get('name')}\""
+    elif kind == "filter":
+        line = f"Colour filter \"{f.get('name')}\""
+    elif kind == "transition":
+        rows = timeline(draft)
+        if len(rows) < 2:
+            raise ActionError("a transition needs two parts")
+        after = str(action.get("after_clip_id") or "")
+        if not after:
+            at = _num(action, "at", 0.0, total)
+            after = str(min(rows[:-1], key=lambda r: abs(r[2] - at))[0].get("clip_id"))
+        cut = next((r[2] for r in rows[:-1] if str(r[0].get("clip_id")) == after), None)
+        if cut is None:
+            raise ActionError(f"there is no cut after part {after}")
+        item.update(cut=round(cut, 3))
+        line = f"Your transition \"{f.get('name')}\" on a cut"
+    elif kind == "font":
+        raise ActionError("her fonts go in graphics for now (font kit:<file_id>); captions keep CutSell's fonts")
+    else:                                                    # pragma: no cover
+        raise ActionError(f"kit file kind {kind} cannot be used here")
+    out = deepcopy(draft)
+    out[PENDING_KIT] = list(out.get(PENDING_KIT) or []) + [item]
+    return out, line
 
 
 MAX_PAUSE_CUTS = 60
@@ -658,7 +756,7 @@ def _video_keyframes(draft: Mapping[str, Any]) -> list[dict]:
 
 
 def apply_actions(draft: Mapping[str, Any], actions: Sequence[Mapping[str, Any]],
-                  validate: Callable[[dict], Any] | None = None) -> Result:
+                  validate: Callable[[dict], Any] | None = None, kit: Mapping[str, Any] | None = None) -> Result:
     """Applies the actions in order on ONE copy. Each one that fails is reported and skipped; the others
     apply. `validate` (serde.draft_from_dict in production) checks the final draft: if it refuses it, nothing
     is applied and every action is reported as not done."""
@@ -668,7 +766,7 @@ def apply_actions(draft: Mapping[str, Any], actions: Sequence[Mapping[str, Any]]
             result.not_done.append({"action": str(action)[:80], "reason": "not an action"})
             continue
         try:
-            result.draft, line = _apply_one(result.draft, action)
+            result.draft, line = _apply_one(result.draft, action, kit)
             result.done.append(line)
         except (ActionError, DraftEditError, ValueError, KeyError, TypeError) as exc:
             result.not_done.append({"action": str(action.get("type") or "?"), "reason": str(exc)[:200]})
@@ -693,6 +791,8 @@ Rules:
 - Times are timeline seconds from the edit summary. Point to words by their times in "words".
 - Never remove a part unless she asked; never invent what she said.
 - If something she asks is not in the list, put a short plain sentence in "cannot" and do the rest.
+- "her_kit" (if present) has her own rules, saved styles and files: follow her rules in every request unless she
+  asks otherwise; use her files and styles by their ids when she mentions them ("my logo", "my style").
 - If the request is unclear (e.g. "remove the bad part" with several candidates), return no actions and put
   ONE short question with options in "question".
 """
@@ -726,22 +826,28 @@ def parse_reply(text: str) -> dict:
             "question": str(question)[:300] if isinstance(question, str) and question.strip() else None}
 
 
-def plan_request(request: str, draft: Mapping[str, Any], call_model: Callable[[str, str], str]) -> dict:
-    """Asks the model (call_model(system, user) -> text) what to do for one written request."""
+def plan_request(request: str, draft: Mapping[str, Any], call_model: Callable[[str, str], str],
+                 kit: Mapping[str, Any] | None = None) -> dict:
+    """Asks the model (call_model(system, user) -> text) what to do for one written request. Her kit (rules, style
+    names, file names) goes with it: her rules apply to every request."""
     request = re.sub(r"\s+", " ", str(request or "")).strip()[:300]
     if not request:
         return {"actions": [], "cannot": [], "question": "What would you like to change?"}
-    user = json.dumps({"request": request, "edit": summary(draft)}, ensure_ascii=False)
+    payload: dict = {"request": request, "edit": summary(draft)}
+    if kit:
+        from .kit_store import for_claude
+        payload["her_kit"] = for_claude(dict(kit))
+    user = json.dumps(payload, ensure_ascii=False)
     return parse_reply(call_model(system_prompt(), user))
 
 
 def handle_request(request: str, draft: Mapping[str, Any], call_model: Callable[[str, str], str],
-                   validate: Callable[[dict], Any] | None = None) -> dict:
+                   validate: Callable[[dict], Any] | None = None, kit: Mapping[str, Any] | None = None) -> dict:
     """One written request end to end: plan with the model, apply, report (for the app's "What I did")."""
-    plan = plan_request(request, draft, call_model)
+    plan = plan_request(request, draft, call_model, kit)
     if plan["question"]:
         return {"draft": deepcopy(dict(draft)), "done": [], "not_done": [], "cannot": plan["cannot"],
                 "question": plan["question"], "catalog_version": CATALOG_VERSION}
-    result = apply_actions(draft, plan["actions"], validate=validate)
+    result = apply_actions(draft, plan["actions"], validate=validate, kit=kit)
     return {"draft": result.draft, "done": result.done, "not_done": result.not_done, "cannot": plan["cannot"],
             "question": None, "catalog_version": CATALOG_VERSION}

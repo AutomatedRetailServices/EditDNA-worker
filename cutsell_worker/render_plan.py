@@ -104,6 +104,8 @@ class RenderSegment:
     # Match motor (5 Dec): the transitions' knob bursts on this clip (transitions.effect_track), same point
     # shape, in SOURCE seconds; layered on transform_keyframes by transitions.compose.
     effect_keyframes: tuple = ()
+    # Mi kit (5 Dec): local path of her colour filter (.cube), drawn on the video picture (not on graphics).
+    color_lut_path: str | None = None
     # Editor v5 (build 17): the cleaned version of this source's sound (same timeline as the
     # source), played instead of the source's own audio. None = the source's own audio.
     clean_audio_path: str | None = None

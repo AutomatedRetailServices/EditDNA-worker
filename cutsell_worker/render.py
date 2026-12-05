@@ -759,6 +759,11 @@ def _insert_zoom(video_chain: list[str], segment: RenderSegment, *, width: int, 
             except ValueError:
                 fps = RENDER_FPS_DEFAULT
             zoom = _transform_filters(segment, width=width, height=height, fps=fps)
+            lut = getattr(segment, "color_lut_path", None)
+            if lut:
+                # Mi kit colour filter: on her picture, after the framing, before the captions.
+                safe = str(lut).replace("\\", "/").replace(":", "\\:").replace("'", "")
+                zoom = list(zoom) + [f"lut3d=file='{safe}':interp=tetrahedral"]
             return video_chain[: index + 1] + zoom + video_chain[index + 1:] if zoom else video_chain
     return video_chain
 

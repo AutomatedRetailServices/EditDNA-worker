@@ -115,6 +115,21 @@ def _resolve_voice_or_music(clip, *, user_id: str, project_id: str, directory: s
     return str(result.resolved.local_path)
 
 
+def _with_color_filter(plan, uri: str, *, user_id: str, project_id: str, directory: str):
+    """Mi kit colour filter: only a .cube in THIS project's storage, checked as a real 3D table before ffmpeg
+    reads it; every segment draws it."""
+    from dataclasses import replace
+    from .kit_store import parse_cube
+    from .storage import parse_s3_uri
+    from .uploads import scoped_upload_prefix
+    _bucket, key = parse_s3_uri(uri)
+    if not key.startswith(scoped_upload_prefix(user_id=user_id, project_id=project_id)) or not key.endswith(".cube"):
+        raise ValueError("color filter is outside this project")
+    local = download_source(uri, str(Path(directory) / "color-filter.cube"))
+    parse_cube(Path(local).read_text(encoding="utf-8", errors="strict"))
+    return tuple(replace(segment, color_lut_path=local) for segment in plan)
+
+
 def _resolve_sound_effect(clip, *, directory: str, index: int) -> str:
     """An official library sound (sfx_library), from the configured media bucket."""
     try:
@@ -901,6 +916,9 @@ def run_export_job(payload: dict) -> dict:
                                                    directory=directory)
             mark("clean_audio")
             plan = build_render_plan(draft, local_paths, clean_paths) if clean_paths else build_render_plan(draft, local_paths)
+            if getattr(draft, "color_filter_uri", ""):
+                plan = _with_color_filter(plan, draft.color_filter_uri, user_id=user_id, project_id=project_id,
+                                          directory=directory)
             output = str(Path(directory) / "cutsell-export.mp4")
             publish("rendering", 35)
             mark("plan")

@@ -63,6 +63,7 @@ class GraphicSpec:
     color: str = BRAND
     font: str = "montserrat"
     svg: str = ""            # generated only (sanitised)
+    font_file: str = ""      # Mi kit font: file:// URL of her own font (drawn with it instead of `font`)
 
     def as_dict(self) -> dict:
         data = {"template": self.template, "fields": dict(self.fields), "seconds": self.seconds, "y": self.y,
@@ -238,8 +239,8 @@ def _e(text) -> str:
 def page_html(spec: GraphicSpec) -> str:
     """The HTML (with its animations) of one graphic, 720 x 1280, transparent."""
     f = dict(spec.fields)
-    font = _font_file(spec.font)
-    bold = _font_file("montserrat") or font
+    font = spec.font_file or _font_file(spec.font)
+    bold = spec.font_file or _font_file("montserrat") or font
     css = (_CSS.replace("FONT", font).replace("BOLD", bold).replace("WPX", f"{WIDTH}px").replace("HPX", f"{HEIGHT}px")
            .replace("YPC", f"{spec.y * 100:.1f}%").replace("SCALE", f"{spec.scale:g}").replace("COLOR", spec.color))
     out_at = max(0.4, spec.seconds - 0.35) * 1000
@@ -440,8 +441,8 @@ def make_graphic(spec: GraphicSpec, destination: str, *, browser=None) -> tuple[
     frames = draw_frames(spec, browser=browser)
     problems = review(frames, spec)
     if problems:
-        smaller = GraphicSpec(spec.template, spec.fields, spec.seconds, spec.y, round(spec.scale * 0.75, 2),
-                              spec.color, spec.font, spec.svg)
+        from dataclasses import replace
+        smaller = replace(spec, scale=round(spec.scale * 0.75, 2))
         frames = draw_frames(smaller, browser=browser)
         problems = review(frames, smaller)
         if problems:

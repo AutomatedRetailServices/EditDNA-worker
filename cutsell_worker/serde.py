@@ -482,7 +482,17 @@ def draft_from_dict(payload: dict) -> DraftTimeline:
         master_muted=bool(payload.get("master_muted", False)),
         transitions=transitions_from_dict(payload.get("transitions")),
         caption_words=_caption_words(payload.get("caption_words")),
+        color_filter_uri=_color_filter(payload.get("color_filter")),
     )
+
+
+def _color_filter(raw) -> str:
+    """{"uri": "...cube", "file_id"?, "name"?} or None."""
+    if raw in (None, "", {}):
+        return ""
+    if not isinstance(raw, dict) or not str(raw.get("uri") or "").endswith(".cube"):
+        raise ValueError("color_filter must be {uri: a .cube file}")
+    return str(raw["uri"])
 
 
 def _caption_words(raw) -> int:
@@ -539,13 +549,15 @@ def _json_safe(value: Any) -> Any:
         if isinstance(value, DraftTimeline):
             for key in ("mirror", "rotation", "audio_overlap_enabled", "auto_zoom_enabled", "zoom_keyframes",
                         "user_media_source_ids", "audio_clips", "video_clean_voice", "zoom_removed",
-                        "master_muted", "caption_words"):
+                        "master_muted", "caption_words", "color_filter_uri"):
                 if not data.get(key):
                     data.pop(key, None)
             if data.get("video_volume") == 1.0:
                 data.pop("video_volume", None)
             if data.get("master_volume") == 1.0:
                 data.pop("master_volume", None)
+            if data.get("color_filter_uri"):
+                data["color_filter"] = {"uri": data.pop("color_filter_uri")}
             if data.get("transitions"):
                 data["transitions"] = [transition_to_dict(t) for t in data["transitions"]]
             else:
