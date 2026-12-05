@@ -299,3 +299,19 @@ def test_flash_transition_renders_white_at_the_cut_only(tmp_path):
     assert centre(frames[10]) > 200, "white at the cut"
     assert 80 < centre(frames[9]) < 200, "on its way up just before"
     assert centre(frames[3]) < 60, "and only near it"
+
+
+def test_tighten_pauses_cuts_silences_never_words():
+    d = _draft()          # part a: words at .2-.6, 1.2-1.6, 2.2-2.5, 3.0-3.5 -> gaps of 0.6, 0.6, 0.5
+    result = ae.apply_actions(d, [{"type": "tighten_pauses", "max_pause": 0.2}], validate=draft_from_dict)
+    assert result.not_done == [], result.not_done
+    parts = result.draft["selected"]
+    assert ae.duration(result.draft) < ae.duration(d) - 1.2
+    spoken = [(w["start"], w["end"]) for p in parts for w in p["words"] if p["start"] <= w["start"] < p["end"]]
+    assert len(spoken) == 6
+    for p in parts:                           # every word still whole inside its part
+        for w in p["words"]:
+            if p["start"] <= w["start"] < p["end"]:
+                assert w["end"] <= p["end"] + 1e-6
+    caption = ae.apply_actions(d, [{"type": "caption_settings", "words": 1}], validate=draft_from_dict)
+    assert caption.draft["caption_words"] == 1 and draft_from_dict(caption.draft).caption_words == 1

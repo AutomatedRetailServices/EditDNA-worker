@@ -16,8 +16,9 @@ def patch_caption_settings(
     x: float | None = None,
     y: float | None = None,
     scale: float | None = None,
+    words: int | None = None,
 ) -> dict[str, Any]:
-    if all(value is None for value in (enabled, preset, font, x, y, scale)):
+    if all(value is None for value in (enabled, preset, font, x, y, scale, words)):
         raise ValueError("caption settings require enabled, preset, font, x, y and/or scale")
     out = deepcopy(dict(draft))
     if not isinstance(out.get("selected"), list):
@@ -34,6 +35,10 @@ def patch_caption_settings(
         if chosen not in CAPTION_FONTS:
             raise ValueError("caption font must be one of: " + ", ".join(sorted(CAPTION_FONTS)))
         out["caption_font"] = chosen
+    if words is not None:
+        if words not in (0, 1, 2, 3) or isinstance(words, bool):
+            raise ValueError("caption words must be 1, 2 or 3 (0 = default)")
+        out["caption_words"] = int(words)
     if x is not None or y is not None or scale is not None:
         new_x, new_y, new_scale = caption_layout(x, y, scale)   # validates what was sent
         if x is not None:

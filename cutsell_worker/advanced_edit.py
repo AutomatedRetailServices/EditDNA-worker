@@ -45,7 +45,7 @@ ACTIONS: dict[str, str] = {
     "clip_audio": "Mute or set the volume of one part's own sound. {clip_id, muted?: bool, volume?: 0..2}",
     "fix_caption": "Replace the caption text of one part (fix a misheard word). {clip_id, text}",
     "caption_settings": ("Captions look. {enabled?: bool, preset?: one of PRESETS, font?: one of FONTS, "
-                         "x?: 0..1, y?: 0..1 (0 top), scale?: 0.5..2}"),
+                         "x?: 0..1, y?: 0..1 (0 top), scale?: 0.5..2, words?: 1|2|3 words on screen at a time}"),
     "add_text": "Text on top of the video. {text, start: timeline s, end: timeline s, x?: 0..1, y?: 0..1, scale?: 0.5..3}",
     "update_text": "Change a text on top. {overlay_id, text?, start?, end?, x?, y?, scale?}",
     "remove_text": "Remove a text on top. {overlay_id}",
@@ -71,6 +71,8 @@ ACTIONS: dict[str, str] = {
                        "[{at: -0.5..0.5 of the duration, knob values like camera, curve?}] starting and ending with "
                        "no knob values}"),
     "remove_transition": "Remove a transition. {transition_id | all: true}",
+    "tighten_pauses": ("Faster pace: cut the silences between words down to a maximum. {max_pause: 0.1..1.0 s, "
+                       "clip_id?: only this part} (0.15 = very fast TikTok pace, 0.35 = natural, 0.6 = calm)"),
     "speed_ramp": ("Speed that changes gradually inside one part (a ramp). {clip_id, from: 0.5|1|1.5|2|3, "
                    "to: 0.5|1|1.5|2|3} The part is split at pauses between words, each piece one step faster."),
 }
@@ -157,6 +159,7 @@ def summary(draft: Mapping[str, Any]) -> dict:
         "look": {"captions_enabled": draft.get("captions_enabled", True),
                  "caption_preset": draft.get("caption_preset", "classic"),
                  "caption_font": draft.get("caption_font", "montserrat"),
+                 "caption_words": draft.get("caption_words") or 3,
                  "auto_zoom_enabled": draft.get("auto_zoom_enabled", False),
                  "rotation": draft.get("rotation", 0), "mirror": draft.get("mirror", False),
                  "video_volume": draft.get("video_volume", 1.0),
@@ -279,7 +282,8 @@ def _apply_one(draft: dict, action: Mapping[str, Any]) -> tuple[dict, str]:
             raise ActionError(f"caption style '{preset}' does not exist")
         if font is not None and str(font) not in CAPTION_FONTS:
             raise ActionError(f"font '{font}' is not available yet")
-        kwargs = {k: action.get(k) for k in ("enabled", "preset", "font", "x", "y", "scale") if action.get(k) is not None}
+        kwargs = {k: action.get(k) for k in ("enabled", "preset", "font", "x", "y", "scale", "words")
+                  if action.get(k) is not None}
         if "enabled" in kwargs and not isinstance(kwargs["enabled"], bool):
             raise ActionError("enabled must be true or false")
         try:
@@ -391,6 +395,8 @@ def _apply_one(draft: dict, action: Mapping[str, Any]) -> tuple[dict, str]:
         return out, "Removed a transition"
     if kind == "speed_ramp":
         return _speed_ramp(draft, action)
+    if kind == "tighten_pauses":
+        return _tighten_pauses(draft, action)
     if kind == "video_volume":
         out = deepcopy(draft)
         out["video_volume"] = _num(action, "volume", 0.0, 2.0)
@@ -476,6 +482,67 @@ def _add_transition(draft: dict, action: Mapping[str, Any]) -> tuple[dict, str]:
         raise ActionError(str(exc)) from None
     out["transitions"] = items
     return out, f"Transition \"{style}\" on a cut"
+
+
+MAX_PAUSE_CUTS = 60
+
+
+def _word_times(clip: Mapping[str, Any]) -> list[tuple[float, float]]:
+    out = []
+    for w in clip.get("words") or []:
+        if not isinstance(w, Mapping):
+            continue
+        try:
+            a, b = float(w.get("start", w.get("s"))), float(w.get("end", w.get("e")))
+        except (TypeError, ValueError):
+            continue
+        if b > a:
+            out.append((a, b))
+    return sorted(out)
+
+
+def _tighten_pauses(draft: dict, action: Mapping[str, Any]) -> tuple[dict, str]:
+    """Pace: every silence between two words longer than max_pause is cut down to it (the part is split in the
+    silence and both sides trimmed), and silence before the first / after the last word of a part too. Words
+    are never touched (each side keeps a little air: half the max pause, at most 80 ms)."""
+    max_pause = _num(action, "max_pause", 0.1, 1.0)
+    only = _clip_id(draft, action) if action.get("clip_id") else None
+    pad = min(0.08, max_pause / 2)
+    out = deepcopy(draft)
+    cuts, saved = 0, 0.0
+    position = 0
+    while position < len(out["selected"]) and cuts < MAX_PAUSE_CUTS:
+        clip = out["selected"][position]
+        clip_id = str(clip.get("clip_id"))
+        if only and clip_id != only and str(clip.get("parent_clip_id") or "") != only:
+            position += 1
+            continue
+        start, end = float(clip["start"]), float(clip["end"])
+        words = [w for w in _word_times(clip) if w[1] > start and w[0] < end]
+        if not words:
+            position += 1
+            continue
+        new_start = max(start, words[0][0] - pad) if words[0][0] - start > max_pause else start
+        new_end = min(end, words[-1][1] + pad) if end - words[-1][1] > max_pause else end
+        if (new_start, new_end) != (start, end) and new_end - new_start > 0.2:
+            out = trim_clip(out, clip_id, start=new_start, end=new_end)
+            saved += (new_start - start) + (end - new_end)
+            start, end = new_start, new_end
+        gap = next(((a, b) for a, b in zip(words, words[1:]) if b[0] - a[1] > max_pause), None)
+        if gap is None:
+            position += 1
+            continue
+        split_at = round((gap[0][1] + gap[1][0]) / 2, 3)
+        out = split_clip(out, clip_id, split_time=split_at)
+        left, right = out["selected"][position], out["selected"][position + 1]
+        out = trim_clip(out, str(left["clip_id"]), start=float(left["start"]), end=round(gap[0][1] + pad, 3))
+        out = trim_clip(out, str(right["clip_id"]), start=round(gap[1][0] - pad, 3), end=float(right["end"]))
+        saved += (gap[1][0] - gap[0][1]) - 2 * pad
+        cuts += 1
+        position += 1                       # continue with the right piece
+    if saved < 0.05:
+        raise ActionError(f"there are no pauses longer than {max_pause:g} s")
+    return out, f"Faster pace: {saved:.1f} s of pauses cut"
 
 
 def _speed_ramp(draft: dict, action: Mapping[str, Any]) -> tuple[dict, str]:

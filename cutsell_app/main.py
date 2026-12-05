@@ -465,6 +465,11 @@ class MatchRequest(BaseModel):
     user_id: str = Field(min_length=1, max_length=200)
     request: str = Field(min_length=1, max_length=300)
     has_reference: bool = False
+    # Block 2 (5 Dec): a reference video already uploaded to THIS project, and her "I use this video only as a
+    # style reference" (required with it).
+    reference_uri: Optional[str] = Field(default=None, max_length=1000)
+    reference_consent: bool = False
+    language_hint: Optional[str] = Field(default=None, max_length=8)
 
 
 @app.post("/v1/match/requests", status_code=status.HTTP_202_ACCEPTED)
@@ -472,8 +477,15 @@ def submit_match_request(payload: MatchRequest):
     """Match v1 / Advanced edit (PO 5 Dec 2026): one written request on this project's saved draft. The answer
     (what was done / not done / a question) is the job result (GET /v1/jobs/{job_id})."""
     from cutsell_worker.queueing import enqueue_match
+    if payload.reference_uri:
+        if not payload.reference_consent:
+            raise HTTPException(status_code=422, detail="reference_consent_required")
+        try:
+            validate_product_source_uri(payload.reference_uri, project_id=payload.project_id, user_id=payload.user_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
     try:
-        submission = enqueue_match(payload.model_dump())
+        submission = enqueue_match(payload.model_dump(), timeout=900 if payload.reference_uri else 300)
     except ProcessingLimitError:
         raise HTTPException(status_code=429, detail="match_hourly_limit", headers={"Retry-After": "300"})
     return {"job_id": submission.job_id, "queue": submission.queue_name}

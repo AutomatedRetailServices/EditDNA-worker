@@ -212,7 +212,7 @@ CAPTION_CUE_MAX_GAP_SEC = 0.45
 CAPTION_CUE_TAIL_HOLD_SEC = 0.30
 
 
-def timed_caption_word_groups(clip) -> Tuple[Tuple[float, float, Tuple[Tuple[float, float, str], ...]], ...]:
+def timed_caption_word_groups(clip, max_words: int = CAPTION_CUE_MAX_WORDS) -> Tuple[Tuple[float, float, Tuple[Tuple[float, float, str], ...]], ...]:
     """Groups of up to three spoken words with their own on-screen window, relative to the
     clip start: (cue_start, cue_end, ((word_start, word_end, word), ...)). A group closes at
     three words, at punctuation, or at a pause. Each cue stays up until the next one starts
@@ -234,7 +234,7 @@ def timed_caption_word_groups(clip) -> Tuple[Tuple[float, float, Tuple[Tuple[flo
         if current and float(word.start) - float(current[-1].end) > CAPTION_CUE_MAX_GAP_SEC:
             groups.append(current); current = []
         current.append(word)
-        if len(current) >= CAPTION_CUE_MAX_WORDS or str(word.text).rstrip().endswith((".", "?", "!", ",")):
+        if len(current) >= max(1, int(max_words or CAPTION_CUE_MAX_WORDS)) or str(word.text).rstrip().endswith((".", "?", "!", ",")):
             groups.append(current); current = []
     if current:
         groups.append(current)
@@ -418,7 +418,7 @@ def build_render_plan(draft: DraftTimeline, local_paths: Mapping[str, str],
         # Overlap audio rolls cross a join in source time; a sped-up/slowed clip keeps hard joins.
         rolls = overlap and speed == 1.0
         word_groups = (
-            timed_caption_word_groups(clip)
+            timed_caption_word_groups(clip, int(getattr(draft, "caption_words", 0) or 0) or CAPTION_CUE_MAX_WORDS)
             if draft.captions_enabled and (draft.diagnostics or {}).get("engine") == "simple"
             else ()
         )

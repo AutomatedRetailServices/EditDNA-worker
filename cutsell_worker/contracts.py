@@ -498,6 +498,8 @@ class DraftTimeline:
     master_muted: bool = False
     # Match motor (5 Dec): transitions at cuts (transitions.py), knob bursts layered on her framing.
     transitions: Tuple[object, ...] = ()
+    # Match (5 Dec): words on screen at a time, 1..3 (0 = the default 3). Copied from a reference or asked for.
+    caption_words: int = 0
 
 
 @dataclass(frozen=True)

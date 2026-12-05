@@ -481,7 +481,20 @@ def draft_from_dict(payload: dict) -> DraftTimeline:
         master_volume=_gain(payload.get("master_volume"), "master_volume"),
         master_muted=bool(payload.get("master_muted", False)),
         transitions=transitions_from_dict(payload.get("transitions")),
+        caption_words=_caption_words(payload.get("caption_words")),
     )
+
+
+def _caption_words(raw) -> int:
+    if raw is None:
+        return 0
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        raise ValueError("caption_words must be 0, 1, 2 or 3") from None
+    if value not in (0, 1, 2, 3) or float(raw) != value:
+        raise ValueError("caption_words must be 0, 1, 2 or 3")
+    return value
 
 
 def _zoom_removed(raw) -> tuple:
@@ -526,7 +539,7 @@ def _json_safe(value: Any) -> Any:
         if isinstance(value, DraftTimeline):
             for key in ("mirror", "rotation", "audio_overlap_enabled", "auto_zoom_enabled", "zoom_keyframes",
                         "user_media_source_ids", "audio_clips", "video_clean_voice", "zoom_removed",
-                        "master_muted"):
+                        "master_muted", "caption_words"):
                 if not data.get(key):
                     data.pop(key, None)
             if data.get("video_volume") == 1.0:

@@ -195,13 +195,13 @@ def test_match_api_enqueues_and_limits(monkeypatch):
     from cutsell_worker import queueing
     from cutsell_worker.queueing import ProcessingLimitError, QueueSubmission
     seen = []
-    monkeypatch.setattr(queueing, "enqueue_match", lambda payload: seen.append(payload) or QueueSubmission("j1", "q"))
+    monkeypatch.setattr(queueing, "enqueue_match", lambda payload, **kw: seen.append(payload) or QueueSubmission("j1", "q"))
     body = {"project_id": "p1", "user_id": "u", "request": "subtítulos amarillos", "has_reference": False}
     response = TestClient(api.app).post("/v1/match/requests", json=body)
     assert response.status_code == 202 and response.json()["job_id"] == "j1" and seen[0]["request"] == body["request"]
     assert TestClient(api.app).post("/v1/match/requests", json={**body, "request": ""}).status_code == 422
 
-    def full(payload):
+    def full(payload, **kw):
         raise ProcessingLimitError("match_hourly_limit")
     monkeypatch.setattr(queueing, "enqueue_match", full)
     assert TestClient(api.app).post("/v1/match/requests", json=body).status_code == 429
