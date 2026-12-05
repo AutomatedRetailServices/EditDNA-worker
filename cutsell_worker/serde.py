@@ -23,6 +23,7 @@ from .contracts import (
 
 from .sfx_library import SFX_IDS  # noqa: E402
 from .keyframes import keyframe_to_dict, keyframes_from_dict  # noqa: E402
+from .transitions import transition_to_dict, transitions_from_dict  # noqa: E402
 from .caption_render import CAPTION_FONTS, CAPTION_PRESETS, DEFAULT_CAPTION_FONT, caption_layout  # noqa: E402,F401
 
 
@@ -479,6 +480,7 @@ def draft_from_dict(payload: dict) -> DraftTimeline:
         keyframes_set=payload.get("keyframes") is not None,
         master_volume=_gain(payload.get("master_volume"), "master_volume"),
         master_muted=bool(payload.get("master_muted", False)),
+        transitions=transitions_from_dict(payload.get("transitions")),
     )
 
 
@@ -531,6 +533,10 @@ def _json_safe(value: Any) -> Any:
                 data.pop("video_volume", None)
             if data.get("master_volume") == 1.0:
                 data.pop("master_volume", None)
+            if data.get("transitions"):
+                data["transitions"] = [transition_to_dict(t) for t in data["transitions"]]
+            else:
+                data.pop("transitions", None)
             if data.pop("keyframes_set", False):
                 data["keyframes"] = [keyframe_to_dict(k) for k in data.get("keyframes") or ()]
             else:

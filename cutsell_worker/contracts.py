@@ -496,6 +496,8 @@ class DraftTimeline:
     # voice-overs, music, sounds and overlays), and Mute for all of it.
     master_volume: float = 1.0
     master_muted: bool = False
+    # Match motor (5 Dec): transitions at cuts (transitions.py), knob bursts layered on her framing.
+    transitions: Tuple[object, ...] = ()
 
 
 @dataclass(frozen=True)

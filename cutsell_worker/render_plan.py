@@ -101,6 +101,9 @@ class RenderSegment:
     # Editor v5 (build 17): transform keyframes of this clip, (source_time, scale, x, y, rotation)
     # in SOURCE seconds (keyframes.py). When set they replace `zoom_keyframes`.
     transform_keyframes: tuple = ()
+    # Match motor (5 Dec): the transitions' knob bursts on this clip (transitions.effect_track), same point
+    # shape, in SOURCE seconds; layered on transform_keyframes by transitions.compose.
+    effect_keyframes: tuple = ()
     # Editor v5 (build 17): the cleaned version of this source's sound (same timeline as the
     # source), played instead of the source's own audio. None = the source's own audio.
     clean_audio_path: str | None = None
@@ -172,7 +175,8 @@ def _can_coalesce(left: RenderSegment, right: RenderSegment, *, tolerance_sec: f
         return False  # a mirrored clip next to a plain one keeps its own segment
     if int(getattr(left, "rotation", 0) or 0) != int(getattr(right, "rotation", 0) or 0):
         return False  # Editor v5: a clip turned on its own keeps its own segment
-    if getattr(left, "transform_keyframes", ()) or getattr(right, "transform_keyframes", ()):
+    if (getattr(left, "transform_keyframes", ()) or getattr(right, "transform_keyframes", ())
+            or getattr(left, "effect_keyframes", ()) or getattr(right, "effect_keyframes", ())):
         return False  # keyframes belong to their own clip (held at its edges)
     if getattr(left, "clean_audio_path", None) != getattr(right, "clean_audio_path", None):
         return False
@@ -287,6 +291,19 @@ def is_tombstoned_zoom(keyframe, tombstones) -> bool:
     return False
 
 
+def _effect_points(effects, window) -> tuple:
+    """The transitions' points seen from one clip; () when no transition touches it (the clip then renders, and
+    joins its neighbours, exactly as before)."""
+    if not effects:
+        return ()
+    from .keyframes import EXTRA_FIELDS, F_ROTATION, F_SCALE, F_X, F_Y, clip_track
+    from .transitions import effect_uses
+    points = clip_track(effects, window)
+    if not any(effect_uses(points, f) for f in (F_SCALE, F_X, F_Y, F_ROTATION) + EXTRA_FIELDS):
+        return ()
+    return points
+
+
 def _clean_path(clip, draft, clean_audio_paths: Mapping[str, str] | None) -> str | None:
     if clean_audio_paths is None:
         return None  # a plan for review / validation only: the source's own sound
@@ -365,6 +382,9 @@ def build_render_plan(draft: DraftTimeline, local_paths: Mapping[str, str],
     # the picture moves smoothly across joins; each clip draws its own piece of that track.
     windows = clip_windows(draft.selected)
     track = timeline_track(transform, windows) if transform else ()
+    from .transitions import effect_track
+    effects = effect_track(tuple(getattr(draft, "transitions", ()) or ()), windows,
+                           [clip.clip_id for clip in draft.selected]) if getattr(draft, "transitions", ()) else ()
     for index, clip in enumerate(draft.selected):
         path = local_paths.get(clip.source_asset_id)
         if not path:
@@ -440,6 +460,7 @@ def build_render_plan(draft: DraftTimeline, local_paths: Mapping[str, str],
                 for p in clip_track(track, windows[index])
             ),
             clean_audio_path=_clean_path(clip, draft, clean_audio_paths),
+            effect_keyframes=_effect_points(effects, windows[index]),
         ))
     if not output:
         raise ValueError("draft has no selected clips to render")

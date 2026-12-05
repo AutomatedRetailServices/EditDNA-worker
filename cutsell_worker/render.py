@@ -612,14 +612,20 @@ def _transform_filters(segment: RenderSegment, *, width: int, height: int, fps: 
 
     Build 17 fix: the old scale-then-crop zoom kept the crop at the top-left corner (crop does not
     see the per-frame size), so every Auto Zoom pushed in towards the top-left of the picture."""
-    from .keyframes import expression, is_constant
+    from .keyframes import EXTRA_FIELDS, expression, has_field, is_constant
 
     points = _transform_points(segment)
+    layered = tuple(getattr(segment, "effect_keyframes", ()) or ())
+    if layered:
+        return _knob_filters(points, segment, width=width, height=height, fps=fps, effects=layered)
     if not points:
         return []
+    effects = any(has_field(points, f) for f in EXTRA_FIELDS)
     if (is_constant(points, 1, 1.0) and is_constant(points, 2, 0.0) and is_constant(points, 3, 0.0)
-            and is_constant(points, 4, 0.0)):
+            and is_constant(points, 4, 0.0)) and not effects:
         return []
+    if effects:
+        return _knob_filters(points, segment, width=width, height=height, fps=fps)
     clock = f"(in/{int(fps)})"
     offset = float(segment.start)
     s = f"({expression(points, 1, offset=offset, var=clock)})"
@@ -644,6 +650,105 @@ def _transform_filters(segment: RenderSegment, *, width: int, height: int, fps: 
         f"perspective={warp}:sense=source:eval=frame:interpolation=linear",
         f"crop={width}:{height}:{border}:{border}",
     ]
+
+
+#: Blur is drawn in these steps (a knob value between two steps uses the nearer one): ffmpeg's blur radius cannot
+#: change every frame, so each step is one blur switched on only while the knob is near it.
+BLUR_STEPS = (0.08, 0.18, 0.3, 0.45, 0.62, 0.8, 1.0)
+
+
+def _knob_filters(points, segment, *, width: int, height: int, fps: int, effects=()) -> list[str]:
+    """Match motor (5 Dec): the 8-knob picture -- scale, pan, turn, 3D tilt, shake, blur, opacity, brightness --
+    as ONE perspective warp per frame plus a stepped blur and a per-frame level filter. The picture's corners
+    are moved forward (scale -> tilt with perspective -> turn -> pan, the iPhone's scaleEffect /
+    projectionEffect / rotationEffect / offset order), so a tilt leans the picture like a 3D card.
+
+    Shake adds an offset of up to SHAKE_OFFSET of the frame and a turn of SHAKE_DEGREES at shake_speed per
+    second, and zooms in by SHAKE_COVER x shake so no edge shows; the iPhone uses the same sines on the
+    clip's source seconds."""
+    from .keyframes import (BLUR_SIGMA_FRACTION, F_BLUR, F_BRIGHTNESS, F_OPACITY, F_SHAKE, F_SHAKE_SPEED,
+                            F_TILT_X, F_TILT_Y, PERSPECTIVE_FOCAL, SHAKE_COVER, SHAKE_DEGREES, SHAKE_OFFSET,
+                            expression, field, has_field, value_at)
+
+    from .transitions import compose
+
+    clock = f"(in/{int(fps)})"
+    offset = float(segment.start)
+    T = f"({clock}+{offset:.4f})"
+    points = tuple(points or ())
+    effects = tuple(effects or ())
+
+    def uses(index: int) -> bool:
+        return has_field(points, index) or has_field(effects, index)
+
+    def e(index: int, var: str = clock) -> str:
+        """Her keyframes' value, with the transitions layered on (transitions.compose)."""
+        base = f"({expression(points, index, offset=offset, var=var)})"
+        if not effects or not has_field(effects, index):
+            return base
+        fx = f"({expression(effects, index, offset=offset, var=var)})"
+        if index in (1, F_OPACITY):
+            return f"({base}*{fx})"
+        if index in (F_BLUR, F_SHAKE):
+            return f"min(1,{base}+{fx})"
+        return f"({base}+{fx})"
+
+    shake = e(F_SHAKE) if uses(F_SHAKE) else "0"
+    speed = (max(field(p, F_SHAKE_SPEED) for p in points + effects if field(p, F_SHAKE) > 0)
+             if uses(F_SHAKE) and any(field(p, F_SHAKE) > 0 for p in points + effects) else 8.0)
+    w = 2 * math.pi * speed
+    s = f"({e(1)}*(1+{SHAKE_COVER}*{shake}))"
+    x = f"({e(2)}+{shake}*{SHAKE_OFFSET}*sin({w:.4f}*{T}))"
+    y = f"({e(3)}+{shake}*{SHAKE_OFFSET}*sin({w * 1.3:.4f}*{T}+1.7))"
+    angle = f"(({e(4)}+{shake}*{SHAKE_DEGREES}*sin({w * 0.8:.4f}*{T}+0.6))*PI/180)"
+    tx = f"({e(F_TILT_X)}*PI/180)" if uses(F_TILT_X) else "0"
+    ty = f"({e(F_TILT_Y)}*PI/180)" if uses(F_TILT_Y) else "0"
+    border = _TRANSFORM_BORDER_PX
+    focal = PERSPECTIVE_FOCAL * max(width, height)
+    half_w, half_h = width / 2.0 + border, height / 2.0 + border
+
+    def destination(px: float, py: float) -> tuple[str, str]:
+        # p: the padded picture's corner from its centre. Scale, tilt (turn about y, then about x, then a
+        # perspective divide), turn on screen, then pan; in the padded canvas.
+        sx, sy = f"({px:.1f}*{s})", f"({py:.1f}*{s})"
+        x1, z1 = f"({sx}*cos({ty}))", f"(-{sx}*sin({ty}))"
+        y2 = f"({sy}*cos({tx})-{z1}*sin({tx}))"
+        z2 = f"({sy}*sin({tx})+{z1}*cos({tx}))"
+        k = f"({focal:.1f}/({focal:.1f}-{z2}))"
+        x3, y3 = f"({x1}*{k})", f"({y2}*{k})"
+        return (f"{half_w:.1f}+{x}*{width}+{x3}*cos({angle})-{y3}*sin({angle})",
+                f"{half_h:.1f}+{y}*{height}+{x3}*sin({angle})+{y3}*cos({angle})")
+
+    corners = (destination(-half_w, -half_h), destination(half_w, -half_h),
+               destination(-half_w, half_h), destination(half_w, half_h))
+    warp = ":".join(f"x{i}='{dx}':y{i}='{dy}'" for i, (dx, dy) in enumerate(corners))
+    chain = [
+        f"pad={width + 2 * border}:{height + 2 * border}:{border}:{border}:black",
+        f"perspective={warp}:sense=destination:eval=frame:interpolation=linear",
+        f"crop={width}:{height}:{border}:{border}",
+    ]
+    if uses(F_BLUR):
+        n_clock = f"(n/{int(fps)})"
+        blur = e(F_BLUR, n_clock)
+        start, end = float(segment.start), float(segment.end)
+        samples = [compose(value_at(points, start + i * (end - start) / 400.0, F_BLUR) if points else 0.0,
+                           value_at(effects, start + i * (end - start) / 400.0, F_BLUR) if effects else 0.0, F_BLUR)
+                   for i in range(401)]
+        steps = [0.0] + list(BLUR_STEPS)
+        for i, step in enumerate(BLUR_STEPS, start=1):
+            low = (steps[i - 1] + step) / 2
+            high = (step + steps[i + 1]) / 2 if i + 1 < len(steps) else 1.01
+            if not any(low <= v < high for v in samples):
+                continue                                   # this step is never used: no filter for it
+            sigma = max(0.5, step * BLUR_SIGMA_FRACTION * width)
+            chain.append(f"gblur=sigma={sigma:.2f}:enable='gte({blur},{low:.4f})*lt({blur},{high:.4f})'")
+    if uses(F_OPACITY) or uses(F_BRIGHTNESS):
+        n_clock = f"(n/{int(fps)})"
+        o = e(F_OPACITY, n_clock) if uses(F_OPACITY) else "1"
+        br = e(F_BRIGHTNESS, n_clock) if uses(F_BRIGHTNESS) else "0"
+        # luma' = luma x o + br, colour x o: fades to black at o = 0, flashes to white at br = 1.
+        chain.append(f"eq=contrast='{o}':brightness='{br}-0.5*(1-{o})':saturation='{o}':eval=frame")
+    return chain
 
 
 def _insert_zoom(video_chain: list[str], segment: RenderSegment, *, width: int, height: int) -> list[str]:

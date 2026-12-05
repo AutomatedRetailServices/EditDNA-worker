@@ -25,10 +25,11 @@ from .caption_render import CAPTION_FONTS, CAPTION_PRESETS
 from .caption_settings import patch_caption_settings
 from .draft_edits import (DraftEditError, patch_audio, patch_captions, remove_clip, reorder_clips,
                           restore_clip, split_clip, trim_clip)
-from .keyframes import keyframe_to_dict, keyframes_from_dict, zoom_to_keyframes
+from .keyframes import CURVES, keyframe_to_dict, keyframes_from_dict, zoom_to_keyframes
 from .sfx_library import SFX_IDS
+from .transitions import STYLE_NAMES, transition_from_dict, transition_to_dict, transitions_from_dict
 
-CATALOG_VERSION = 1
+CATALOG_VERSION = 2
 MAX_ACTIONS = 24
 SPEEDS = (0.5, 1.0, 1.5, 2.0, 3.0)
 MAX_TEXT = 120
@@ -56,6 +57,22 @@ ACTIONS: dict[str, str] = {
     "add_sound": "Official sound effect at a moment. {sfx_id: one of SOUNDS, at: timeline s, volume?: 0..2}",
     "video_volume": "Volume of the video's own sound. {volume: 0..2}",
     "clean_voice": "Clean the voice (noise reduction, even loudness). {enabled: bool}",
+    # Match motor (5 Dec): any camera move / zoom / effect is a curve of 8 knobs; any transition is a knob burst.
+    "camera": ("Any camera move, zoom or effect over a window, as keyframes of 8 knobs. {start: timeline s, end: "
+               "timeline s, keys: [{at: 0..1 of the window, scale?: 1..5, x?: -1..1, y?: -1..1 (picture centre "
+               "offset, fraction of frame), rotation?: deg, tilt_x?: -60..60, tilt_y?: -60..60 (3D lean), blur?: 0..1, "
+               "opacity?: 0..1, brightness?: -1..1, shake?: 0..1, shake_speed?: 1..30, curve?: CURVES, bezier?: "
+               "[x1,y1,x2,y2]}]} The last key's values stay after the window: end with scale 1 etc. to return to "
+               "normal. Examples: punch zoom on a word = keys at 0 (scale 1, curve hold) and 0.01 (scale 1.3); "
+               "slow push = 0 (1) -> 1 (1.2, ease_in_out); bounce zoom = curve bounce."),
+    "remove_camera": "Remove a camera move added before. {group}",
+    "add_transition": ("Transition on a cut (no time is added). {after_clip_id | at: timeline s (nearest cut), "
+                       "style: TRANSITIONS, duration?: 0.1..1 (default 0.4), keys?: (style custom only) "
+                       "[{at: -0.5..0.5 of the duration, knob values like camera, curve?}] starting and ending with "
+                       "no knob values}"),
+    "remove_transition": "Remove a transition. {transition_id | all: true}",
+    "speed_ramp": ("Speed that changes gradually inside one part (a ramp). {clip_id, from: 0.5|1|1.5|2|3, "
+                   "to: 0.5|1|1.5|2|3} The part is split at pauses between words, each piece one step faster."),
 }
 
 
@@ -144,6 +161,10 @@ def summary(draft: Mapping[str, Any]) -> dict:
                  "rotation": draft.get("rotation", 0), "mirror": draft.get("mirror", False),
                  "video_volume": draft.get("video_volume", 1.0),
                  "clean_voice": draft.get("video_clean_voice", False)},
+        "transitions": [{k: t.get(k) for k in ("transition_id", "after_clip_id", "style", "duration")}
+                        for t in draft.get("transitions") or [] if isinstance(t, dict)],
+        "camera_moves": sorted({str(k.get("group")) for k in draft.get("keyframes") or []
+                                if isinstance(k, dict) and str(k.get("group") or "").startswith("match-cam")}),
     }
 
 
@@ -341,11 +362,155 @@ def _apply_one(draft: dict, action: Mapping[str, Any]) -> tuple[dict, str]:
                       "volume": _num(action, "volume", 0.0, 2.0, 1.0)})
         out["audio_clips"] = clips
         return out, f"Sound \"{sfx_id}\" at {at:.1f} s"
+    if kind == "camera":
+        return _camera(draft, action)
+    if kind == "remove_camera":
+        group = str(action.get("group") or "")
+        out = deepcopy(draft)
+        keys = _video_keyframes(out)
+        kept = [k for k in keys if str(k.get("group") or "") != group]
+        if not group or len(kept) == len(keys):
+            raise ActionError(f"camera move {group or '?'} is not in the edit")
+        out["keyframes"] = kept
+        return out, "Removed a camera move"
+    if kind == "add_transition":
+        return _add_transition(draft, action)
+    if kind == "remove_transition":
+        out = deepcopy(draft)
+        items = [t for t in out.get("transitions") or [] if isinstance(t, dict)]
+        if action.get("all") is True:
+            if not items:
+                raise ActionError("there are no transitions")
+            out["transitions"] = []
+            return out, "Removed the transitions"
+        transition_id = str(action.get("transition_id") or "")
+        kept = [t for t in items if str(t.get("transition_id")) != transition_id]
+        if len(kept) == len(items):
+            raise ActionError(f"transition {transition_id or '?'} is not in the edit")
+        out["transitions"] = kept
+        return out, "Removed a transition"
+    if kind == "speed_ramp":
+        return _speed_ramp(draft, action)
     if kind == "video_volume":
         out = deepcopy(draft)
         out["video_volume"] = _num(action, "volume", 0.0, 2.0)
         return out, f"Video volume {out['video_volume']:g}"
     raise ActionError(f"'{kind}' is not something CutSell can do yet")   # pragma: no cover
+
+
+CAMERA_KNOBS = {"scale": (1.0, 5.0), "x": (-1.0, 1.0), "y": (-1.0, 1.0), "rotation": (-720.0, 720.0),
+                "tilt_x": (-60.0, 60.0), "tilt_y": (-60.0, 60.0), "blur": (0.0, 1.0), "opacity": (0.0, 1.0),
+                "brightness": (-1.0, 1.0), "shake": (0.0, 1.0), "shake_speed": (1.0, 30.0)}
+MAX_CAMERA_KEYS = 16
+
+
+def _camera(draft: dict, action: Mapping[str, Any]) -> tuple[dict, str]:
+    """A free camera move: keys at fractions of a timeline window become her video keyframes (one group, so it
+    can be removed as one). Each key lands on the source moment under it (the cut's own clip), so splitting or
+    moving parts later keeps the move on the same words."""
+    total = duration(draft)
+    start = _num(action, "start", 0.0, total)
+    end = _num(action, "end", 0.0, total)
+    if end < start:
+        raise ActionError("end must be after start")
+    keys = action.get("keys")
+    if not isinstance(keys, list) or not 1 <= len(keys) <= MAX_CAMERA_KEYS:
+        raise ActionError(f"a camera move needs 1..{MAX_CAMERA_KEYS} keys")
+    out = deepcopy(draft)
+    existing = _video_keyframes(out)
+    group = _new_id("match-cam", [str(k.get("group") or "") for k in existing])
+    added, seen = [], set()
+    for n, key in enumerate(keys, start=1):
+        if not isinstance(key, Mapping):
+            raise ActionError("each key must be an object")
+        at = start + (end - start) * _num(key, "at", 0.0, 1.0)
+        clip, source_time = to_source(draft, at)
+        if (clip.get("clip_id"), source_time) in seen:
+            continue
+        seen.add((clip.get("clip_id"), source_time))
+        item = {"keyframe_id": f"{group}-{n}", "target": "video", "source_asset_id": clip.get("source_asset_id") or "",
+                "source_time": source_time, "origin": "user", "kind": "match", "group": group}
+        for name, (low, high) in CAMERA_KNOBS.items():
+            if key.get(name) is not None:
+                item[name] = _num(key, name, low, high)
+        curve = str(key.get("curve") or "ease_in_out")
+        if curve not in CURVES:
+            raise ActionError(f"curve '{curve}' does not exist")
+        item["curve"] = curve
+        if key.get("bezier") is not None:
+            item["bezier"] = key.get("bezier")
+        added.append(item)
+    out["keyframes"] = existing + added
+    try:
+        keyframes_from_dict(out["keyframes"])
+    except ValueError as exc:
+        raise ActionError(str(exc)) from None
+    return out, f"Camera move {start:.1f}–{end:.1f} s"
+
+
+def _add_transition(draft: dict, action: Mapping[str, Any]) -> tuple[dict, str]:
+    rows = timeline(draft)
+    if len(rows) < 2:
+        raise ActionError("a transition needs two parts")
+    after = str(action.get("after_clip_id") or "")
+    if not after:
+        at = _num(action, "at", 0.0, duration(draft))
+        cut = min(rows[:-1], key=lambda r: abs(r[2] - at))      # the cut nearest that moment
+        after = str(cut[0].get("clip_id"))
+    if after not in [str(r[0].get("clip_id")) for r in rows[:-1]]:
+        raise ActionError(f"there is no cut after part {after or '?'}")
+    style = str(action.get("style") or "")
+    if style not in STYLE_NAMES:
+        raise ActionError(f"transition '{style or '?'}' does not exist")
+    out = deepcopy(draft)
+    items = [t for t in out.get("transitions") or [] if isinstance(t, dict) and t.get("after_clip_id") != after]
+    transition_id = _new_id("match-tr", [str(t.get("transition_id")) for t in items])
+    raw = {"transition_id": transition_id, "after_clip_id": after, "style": style,
+           "duration": _num(action, "duration", 0.1, 1.0, 0.4)}
+    if style == "custom":
+        raw["keys"] = action.get("keys")
+    try:
+        items.append(transition_to_dict(transition_from_dict(raw)))
+        transitions_from_dict(items)
+    except ValueError as exc:
+        raise ActionError(str(exc)) from None
+    out["transitions"] = items
+    return out, f"Transition \"{style}\" on a cut"
+
+
+def _speed_ramp(draft: dict, action: Mapping[str, Any]) -> tuple[dict, str]:
+    clip_id = _clip_id(draft, action)
+    a, b = _num(action, "from", 0.5, 3.0), _num(action, "to", 0.5, 3.0)
+    if a not in SPEEDS or b not in SPEEDS or a == b:
+        raise ActionError("a ramp goes between two different speeds of 0.5, 1, 1.5, 2, 3")
+    lo, hi = SPEEDS.index(a), SPEEDS.index(b)
+    steps = list(SPEEDS[lo:hi + 1]) if lo < hi else list(reversed(SPEEDS[hi:lo + 1]))
+    clip = next(c for c in _clips(draft) if str(c.get("clip_id")) == clip_id)
+    start, end = float(clip["start"]), float(clip["end"])
+    words = sorted((float(w.get("start", w.get("s"))), float(w.get("end", w.get("e"))))
+                   for w in clip.get("words") or [] if isinstance(w, Mapping))
+    gaps = [(x[1] + y[0]) / 2 for x, y in zip(words, words[1:]) if y[0] - x[1] >= 0] if words else []
+    if not words:
+        gaps = [start + (end - start) * i / 20 for i in range(1, 20)]
+    cuts: list[float] = []
+    for i in range(1, len(steps)):
+        target = start + (end - start) * i / len(steps)
+        options = [g for g in gaps if g > (cuts[-1] if cuts else start) + 0.25 and g < end - 0.25]
+        if options:
+            cuts.append(min(options, key=lambda g: abs(g - target)))
+    if not cuts:
+        raise ActionError("this part is too short to ramp")
+    steps = steps[:len(cuts) + 1] if len(cuts) + 1 < len(steps) else steps
+    if len(cuts) + 1 < len(steps):
+        steps = [steps[0], steps[-1]]
+    out = deepcopy(draft)
+    position = [str(c.get("clip_id")) for c in out["selected"]].index(clip_id)
+    for n, cut in enumerate(cuts[:len(steps) - 1]):
+        current = str(out["selected"][position + n]["clip_id"])
+        out = split_clip(out, current, split_time=round(cut, 3))      # the pieces take its place, in order
+    for n, speed in enumerate(steps):
+        out["selected"][position + n]["speed"] = speed
+    return out, f"Speed ramp {a:g}× → {b:g}×"
 
 
 def _video_keyframes(draft: Mapping[str, Any]) -> list[dict]:
@@ -406,7 +571,9 @@ def system_prompt() -> str:
     return (SYSTEM_PROMPT.replace("ACTIONS", "\n" + actions)
             .replace("PRESETS", ", ".join(sorted(CAPTION_PRESETS)))
             .replace("FONTS", ", ".join(sorted(CAPTION_FONTS)))
-            .replace("SOUNDS", ", ".join(sorted(SFX_IDS))))
+            .replace("SOUNDS", ", ".join(sorted(SFX_IDS)))
+            .replace("TRANSITIONS", ", ".join(STYLE_NAMES))
+            .replace("CURVES", "|".join(CURVES)))
 
 
 def parse_reply(text: str) -> dict:

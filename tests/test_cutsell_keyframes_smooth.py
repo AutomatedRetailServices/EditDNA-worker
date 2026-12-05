@@ -64,7 +64,7 @@ def test_curve_round_trips_and_defaults():
         return
     assert k.curve == "ease_out" and kf.keyframe_to_dict(k)["curve"] == "ease_out"
     plain = kf.keyframe_from_dict({"keyframe_id": "y", "target": "video", "source_asset_id": "a", "source_time": 1,
-                                   "scale": 1.2, "curve": "bounce"})
+                                   "scale": 1.2, "curve": "wobble"})
     assert plain.curve == "ease_in_out" and "curve" not in kf.keyframe_to_dict(plain)
 
 
