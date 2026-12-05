@@ -92,10 +92,12 @@ enum CaptionPreviewRules {
     }
 
     /// Every caption of the preview, in timeline order.
+    /// `maxWords`: Match (5 Dec) draft `caption_words` -- 1, 2 or 3 words on screen at a time (render_plan.py).
     static func cues(
         clips: [[String: JSONValue]],
         windows: [CaptionClipWindow],
-        engine: String?
+        engine: String?,
+        maxWords: Int = cueMaxWords
     ) -> [CaptionPreviewCue] {
         var output: [CaptionPreviewCue] = []
         for window in windows {
@@ -105,7 +107,7 @@ enum CaptionPreviewRules {
             if collapseWhitespace(captionText(clip)).isEmpty { continue }
             var clipCues: [CaptionPreviewCue] = []
             if engine == timedEngine {
-                clipCues = timedCues(clip: clip, window: window)
+                clipCues = timedCues(clip: clip, window: window, maxWords: maxWords)
             }
             if clipCues.isEmpty, let whole = wholeClipCue(clip: clip, window: window) {
                 clipCues = [whole]
@@ -138,7 +140,7 @@ enum CaptionPreviewRules {
     /// `timed_caption_word_groups`: groups of up to three spoken words, times
     /// relative to the clip start. Empty when the clip has no word timings or
     /// its caption was edited by hand.
-    private static func timedGroups(clip: [String: JSONValue]) -> [TimedGroup] {
+    private static func timedGroups(clip: [String: JSONValue], maxWords: Int = cueMaxWords) -> [TimedGroup] {
         let words: [TimedWord] = (clip["words"]?.arrayValue ?? []).compactMap { item in
             guard let object = item.objectValue,
                   let start = object["start"]?.doubleValue,
@@ -161,7 +163,7 @@ enum CaptionPreviewRules {
                 current = []
             }
             current.append(word)
-            if current.count >= cueMaxWords || endsPhrase(word.text) {
+            if current.count >= max(1, maxWords) || endsPhrase(word.text) {
                 groups.append(current)
                 current = []
             }
@@ -200,11 +202,12 @@ enum CaptionPreviewRules {
 
     /// `build_caption_ass`: cues clamped to the clip, never overlapping, with
     /// the moment each word lights up (used by the Highlight looks only).
-    private static func timedCues(clip: [String: JSONValue], window: CaptionClipWindow) -> [CaptionPreviewCue] {
+    private static func timedCues(clip: [String: JSONValue], window: CaptionClipWindow,
+                                  maxWords: Int = cueMaxWords) -> [CaptionPreviewCue] {
         var output: [CaptionPreviewCue] = []
         var previousEnd = 0.0
         let rate = max(0.1, window.speed)
-        let groups = timedGroups(clip: clip).map { group in
+        let groups = timedGroups(clip: clip, maxWords: maxWords).map { group in
             TimedGroup(start: group.start / rate, end: group.end / rate,
                        words: group.words.map { TimedWord(start: $0.start / rate, end: $0.end / rate, text: $0.text) })
         }

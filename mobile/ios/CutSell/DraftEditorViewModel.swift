@@ -821,6 +821,12 @@ final class DraftEditorViewModel: ObservableObject {
         displayDraft?["diagnostics"]?["engine"]?.stringValue
     }
 
+    /// Match (5 Dec): words on screen at a time (draft `caption_words`, 1...3; 0 / missing = 3).
+    var captionWordsAtATime: Int {
+        let value = Int(displayDraft?["caption_words"]?.doubleValue ?? 0)
+        return (1...3).contains(value) ? value : CaptionPreviewRules.cueMaxWords
+    }
+
     func load() async {
         let openStarted = Date()
         defer {

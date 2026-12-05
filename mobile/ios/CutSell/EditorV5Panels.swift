@@ -253,7 +253,9 @@ struct OverlayPanelV5: View {
                 .padding(.top, 4)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.overlayTitle(overlayID)).font(.system(size: 16, weight: .semibold)).foregroundStyle(CS.textPrimaryF)
-                Text(style.matte
+                Text(style.graphic != nil
+                     ? L10n.tr("Graphic · \(EditorTime.minutes(item?.start ?? 0))–\(EditorTime.minutes(item?.end ?? 0))")
+                     : style.matte
                      ? L10n.tr("Clon · \(EditorTime.minutes(item?.start ?? 0))–\(EditorTime.minutes(item?.end ?? 0))")
                      : L10n.tr("Overlay · \(EditorTime.minutes(item?.start ?? 0))–\(EditorTime.minutes(item?.end ?? 0))"))
                     .font(.system(size: 11.5)).foregroundStyle(CS.textSecondaryF).monospacedDigit()

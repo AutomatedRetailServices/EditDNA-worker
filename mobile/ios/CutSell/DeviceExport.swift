@@ -319,6 +319,9 @@ final class DeviceExport: ObservableObject {
 
         // 2) The same timeline, mix and picture as the preview.
         let built = try await ExportTimeline.build(model: model, assets: assets)
+        if let uri = model.colorFilterURI, let link = model.colorFilterLink {
+            await ColorFilterStore.shared.load(uri: uri, from: link)      // her colour filter, before the frames
+        }
         let plan = ExportFramePlan.make(model: model, timeline: built, fps: fps)
         let renderer = ExportFrameRenderer(size: size, timeline: built, plan: plan, model: model)
 
@@ -676,11 +679,14 @@ struct ExportFramePlan {
     let fps: Int
     let frames: [ExportFrameParams]
     let cues: [CaptionPreviewCue]
+    /// Mi kit colour filter (.cube table) on her picture, nil = none.
+    var cube: (size: Int, data: Data)? = nil
 
     @MainActor
     static func make(model: DraftEditorViewModel, timeline: ExportTimeline, fps: Int) -> ExportFramePlan {
         let cues = model.captionsEnabled
-            ? CaptionPreviewRules.cues(clips: model.selectedClips, windows: timeline.windows, engine: model.draftEngine) : []
+            ? CaptionPreviewRules.cues(clips: model.selectedClips, windows: timeline.windows, engine: model.draftEngine,
+                                       maxWords: model.captionWordsAtATime) : []
         let count = max(1, Int((timeline.duration * Double(fps)).rounded(.up)))
         let overlays = model.overlaysOnScreen.filter { $0.uploading == nil && !$0.failed }
         let texts = model.textOverlays
@@ -711,7 +717,9 @@ struct ExportFramePlan {
             p.layerKey = parts.joined(separator: "|")
             frames.append(p)
         }
-        return ExportFramePlan(fps: fps, frames: frames, cues: cues)
+        var plan = ExportFramePlan(fps: fps, frames: frames, cues: cues)
+        if let uri = model.colorFilterURI { plan.cube = ColorFilterStore.shared.cube(for: uri) }
+        return plan
     }
 
     func params(at time: Double) -> ExportFrameParams {
@@ -746,7 +754,13 @@ final class ExportFrameRenderer: @unchecked Sendable {
         let params = plan.params(at: time)
         var image = CIImage(color: CIColor(red: 0, green: 0, blue: 0)).cropped(to: CGRect(x: 0, y: 0, width: W, height: H))
         if let source, let segment = timeline.segment(at: time) {
-            image = videoLayer(CIImage(cvPixelBuffer: source), transform: segment.transform, params: params).composited(over: image)
+            var picture = videoLayer(CIImage(cvPixelBuffer: source), transform: segment.transform, params: params, time: time)
+            if let cube = plan.cube, let filter = MatchMotor.colorFilter(cube: cube) {
+                let extent = picture.extent
+                filter.setValue(picture, forKey: kCIInputImageKey)
+                picture = filter.outputImage?.cropped(to: extent) ?? picture
+            }
+            image = picture.composited(over: image)
         }
         if !params.layerKey.isEmpty, let layer = layer(for: params, time: time) {
             image = layer.composited(over: image)
@@ -755,7 +769,7 @@ final class ExportFrameRenderer: @unchecked Sendable {
     }
 
     // The video, exactly the editor's modifier chain (SwiftUI is y-down, Core Image y-up).
-    private func videoLayer(_ frame: CIImage, transform: CGAffineTransform, params: ExportFrameParams) -> CIImage {
+    private func videoLayer(_ frame: CIImage, transform: CGAffineTransform, params: ExportFrameParams, time: Double = 0) -> CIImage {
         let W = size.width, H = size.height
         var picture = frame.oriented(Self.orientation(of: transform))
         picture = picture.transformed(by: CGAffineTransform(translationX: -picture.extent.minX, y: -picture.extent.minY))
@@ -772,10 +786,48 @@ final class ExportFrameRenderer: @unchecked Sendable {
         if params.mirrored { t = t.concatenating(CGAffineTransform(scaleX: -1, y: 1)) }
         t = t.concatenating(CGAffineTransform(rotationAngle: -CGFloat(params.degrees) * .pi / 180))
         if quarter { t = t.concatenating(CGAffineTransform(scaleX: 266.0 / 472.0, y: 266.0 / 472.0)) }
-        t = t.concatenating(CGAffineTransform(scaleX: params.key.scale, y: params.key.scale))
-        t = t.concatenating(CGAffineTransform(rotationAngle: -CGFloat(params.key.rotation) * .pi / 180))
-        t = t.concatenating(CGAffineTransform(translationX: box.midX + box.width * params.key.x, y: box.midY - box.height * params.key.y))
-        return picture.transformed(by: t).cropped(to: box)
+        let key = params.key
+        if !key.hasEffects {
+            t = t.concatenating(CGAffineTransform(scaleX: key.scale, y: key.scale))
+            t = t.concatenating(CGAffineTransform(rotationAngle: -CGFloat(key.rotation) * .pi / 180))
+            t = t.concatenating(CGAffineTransform(translationX: box.midX + box.width * key.x, y: box.midY - box.height * key.y))
+            return picture.transformed(by: t).cropped(to: box)
+        }
+        // Match motor (render.py _knob_filters, same order and numbers): scale (+ shake cover) -> 3D tilt with
+        // perspective -> turn (+ shake) -> pan (+ shake) -> blur -> opacity / brightness.
+        let shake = MatchMotor.shake(key, at: time)
+        t = t.concatenating(CGAffineTransform(scaleX: key.scale * shake.cover, y: key.scale * shake.cover))
+        var image = picture.transformed(by: t)                // centred on (0, 0), y up
+        if abs(key.tiltX) > 0.01 || abs(key.tiltY) > 0.01, let warp = CIFilter(name: "CIPerspectiveTransform") {
+            let e = image.extent
+            let long = Double(max(box.width, box.height))
+            func moved(_ x: CGFloat, _ y: CGFloat) -> CIVector {      // the server's math is y down
+                let q = MatchMotor.tilt(CGPoint(x: x, y: -y), key, long: long)
+                return CIVector(x: q.x, y: -q.y)
+            }
+            warp.setValue(image, forKey: kCIInputImageKey)
+            warp.setValue(moved(e.minX, e.maxY), forKey: "inputTopLeft")
+            warp.setValue(moved(e.maxX, e.maxY), forKey: "inputTopRight")
+            warp.setValue(moved(e.minX, e.minY), forKey: "inputBottomLeft")
+            warp.setValue(moved(e.maxX, e.minY), forKey: "inputBottomRight")
+            image = warp.outputImage ?? image
+        }
+        var turn = CGAffineTransform(rotationAngle: -CGFloat(key.rotation + shake.degrees) * .pi / 180)
+        turn = turn.concatenating(CGAffineTransform(translationX: box.midX + box.width * (key.x + shake.dx),
+                                                    y: box.midY - box.height * (key.y + shake.dy)))
+        image = image.transformed(by: turn).cropped(to: box)
+        if key.blur > 0.0005 {
+            let sigma = key.blur * MatchMotor.blurSigmaFraction * Double(box.width)
+            image = image.clampedToExtent().applyingGaussianBlur(sigma: sigma).cropped(to: box)
+        }
+        if key.opacity < 0.9995 || abs(key.brightness) > 0.0005 {
+            let o = CGFloat(max(0, min(1, key.opacity))), b = CGFloat(key.brightness)
+            image = image.applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: o, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: o, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: o, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
+                "inputBiasVector": CIVector(x: b, y: b, z: b, w: 0)]).cropped(to: box)
+        }
+        return image
     }
 
     static func orientation(of t: CGAffineTransform) -> CGImagePropertyOrientation {

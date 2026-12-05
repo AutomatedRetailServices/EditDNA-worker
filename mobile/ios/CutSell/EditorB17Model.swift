@@ -23,18 +23,41 @@ struct TransformValue: Equatable {
     var x: Double = 0
     var y: Double = 0
     var rotation: Double = 0
+    // Match motor (5 Dec, keyframes.py): the other knobs. Neutral = nothing changes.
+    var tiltX: Double = 0          // degrees, -60...60 (leans back / forward)
+    var tiltY: Double = 0          // degrees, -60...60 (turns left / right)
+    var blur: Double = 0           // 0...1 (1 = sigma 2.5 % of the frame width)
+    var opacity: Double = 1        // 0...1 (0 = black)
+    var brightness: Double = 0     // -1...1 (+1 = white flash)
+    var shake: Double = 0          // 0...1
+    var shakeSpeed: Double = 8     // shakes per second
+    /// bezier curve's control points [x1, y1, x2, y2] (only for curve .bezier); not interpolated.
+    var curveControl: [Double]? = nil
 
     static let identity = TransformValue()
-    var isIdentity: Bool { abs(scale - 1) < 0.0005 && abs(x) < 0.0005 && abs(y) < 0.0005 && abs(rotation) < 0.01 }
+    var isIdentity: Bool { abs(scale - 1) < 0.0005 && abs(x) < 0.0005 && abs(y) < 0.0005 && abs(rotation) < 0.01 && !hasEffects }
+    /// Some knob beyond zoom / pan / turn is in use (tilt, blur, opacity, brightness, shake).
+    var hasEffects: Bool {
+        abs(tiltX) > 0.01 || abs(tiltY) > 0.01 || blur > 0.0005 || opacity < 0.9995 || abs(brightness) > 0.0005 || shake > 0.0005
+    }
 
     /// The video can't be zoomed out below 100 % nor panned past its edges at that zoom.
     var clampedForVideo: TransformValue {
-        var value = self
+        var value = self.clampedKnobs
         value.scale = min(5, max(1, scale))
         let room = (value.scale - 1) / 2
         value.x = min(room, max(-room, x))
         value.y = min(room, max(-room, y))
         value.rotation = min(720, max(-720, rotation))
+        return value
+    }
+
+    var clampedKnobs: TransformValue {
+        var value = self
+        value.tiltX = min(60, max(-60, tiltX)); value.tiltY = min(60, max(-60, tiltY))
+        value.blur = min(1, max(0, blur)); value.opacity = min(1, max(0, opacity))
+        value.brightness = min(1, max(-1, brightness)); value.shake = min(1, max(0, shake))
+        value.shakeSpeed = min(30, max(1, shakeSpeed))
         return value
     }
 
@@ -51,6 +74,9 @@ struct TransformValue: Equatable {
 /// How the value moves from a keyframe to the next one (keyframes.CURVES on the server).
 enum KeyframeCurve: String, CaseIterable, Identifiable {
     case easeInOut = "ease_in_out", linear, easeIn = "ease_in", easeOut = "ease_out"
+    // Match motor (5 Dec): curves Selly / a reference may use; the Curve menu keeps the four above.
+    case hold, bounce, overshoot, bezier
+    static var allCases: [KeyframeCurve] { [.easeInOut, .linear, .easeIn, .easeOut] }
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -58,15 +84,50 @@ enum KeyframeCurve: String, CaseIterable, Identifiable {
         case .easeIn: return "Ease in"
         case .easeOut: return "Ease out"
         case .easeInOut: return "Ease in-out"
+        case .hold: return "Hold"
+        case .bounce: return "Bounce"
+        case .overshoot: return "Overshoot"
+        case .bezier: return "Custom"
         }
     }
-    func apply(_ u: Double) -> Double {
+    /// keyframes._ease on the server (same numbers).
+    func apply(_ u: Double, control: [Double]? = nil) -> Double {
         let v = max(0, min(1, u))
         switch self {
         case .linear: return v
         case .easeIn: return v * v
         case .easeOut: return v * (2 - v)
         case .easeInOut: return v * v * (3 - 2 * v)
+        case .hold: return v < 1 ? 0 : 1
+        case .bounce:
+            let n = 7.5625, d = 2.75
+            if v < 1 / d { return n * v * v }
+            if v < 2 / d { let w = v - 1.5 / d; return n * w * w + 0.75 }
+            if v < 2.5 / d { let w = v - 2.25 / d; return n * w * w + 0.9375 }
+            let w = v - 2.625 / d; return n * w * w + 0.984375
+        case .overshoot:
+            let c = 1.70158, w = v - 1
+            return 1 + (c + 1) * w * w * w + c * w * w
+        case .bezier:
+            let samples = Self.bezierSamples(control ?? [0.42, 0, 0.58, 1])
+            for (a, b) in zip(samples, samples.dropFirst()) where v <= b.0 {
+                return a.1 + (b.1 - a.1) * (v - a.0) / max(1e-9, b.0 - a.0)
+            }
+            return samples.last?.1 ?? v
+        }
+    }
+
+    /// keyframes.bezier_samples: 9 (u, value) points, x(s) = u by bisection.
+    static func bezierSamples(_ c: [Double]) -> [(Double, Double)] {
+        guard c.count == 4 else { return [(0, 0), (1, 1)] }
+        func coord(_ s: Double, _ a: Double, _ b: Double) -> Double {
+            3 * a * s * (1 - s) * (1 - s) + 3 * b * s * s * (1 - s) + s * s * s
+        }
+        return (0...8).map { i in
+            let u = Double(i) / 8
+            var lo = 0.0, hi = 1.0
+            for _ in 0..<40 { let mid = (lo + hi) / 2; if coord(mid, c[0], c[2]) < u { lo = mid } else { hi = mid } }
+            return (u, coord((lo + hi) / 2, c[1], c[3]))
         }
     }
 }
@@ -100,7 +161,12 @@ struct TransformKeyframe: Identifiable, Equatable {
         self.id = id
         self.target = target
         value = TransformValue(scale: object["scale"]?.doubleValue ?? 1, x: object["x"]?.doubleValue ?? 0,
-                               y: object["y"]?.doubleValue ?? 0, rotation: object["rotation"]?.doubleValue ?? 0)
+                               y: object["y"]?.doubleValue ?? 0, rotation: object["rotation"]?.doubleValue ?? 0,
+                               tiltX: object["tilt_x"]?.doubleValue ?? 0, tiltY: object["tilt_y"]?.doubleValue ?? 0,
+                               blur: object["blur"]?.doubleValue ?? 0, opacity: object["opacity"]?.doubleValue ?? 1,
+                               brightness: object["brightness"]?.doubleValue ?? 0, shake: object["shake"]?.doubleValue ?? 0,
+                               shakeSpeed: object["shake_speed"]?.doubleValue ?? 8,
+                               curveControl: object["bezier"]?.arrayValue?.compactMap(\.doubleValue))
         origin = object["origin"]?.stringValue == "ai" ? "ai" : "user"
         kind = object["kind"]?.stringValue ?? "key"
         group = object["group"]?.stringValue ?? ""
@@ -125,6 +191,15 @@ struct TransformKeyframe: Identifiable, Equatable {
         ]
         if !group.isEmpty { object["group"] = .string(group) }
         if curve != .easeInOut { object["curve"] = .string(curve.rawValue) }
+        if curve == .bezier, let control = value.curveControl, control.count == 4 { object["bezier"] = .array(control.map { .number($0) }) }
+        // Match knobs: only when not neutral, so an edited old draft stays as it was.
+        let knobs = v.clampedKnobs
+        for (key, number, neutral, places) in [("tilt_x", knobs.tiltX, 0.0, 100.0), ("tilt_y", knobs.tiltY, 0, 100),
+                                               ("blur", knobs.blur, 0, 10_000), ("opacity", knobs.opacity, 1, 10_000),
+                                               ("brightness", knobs.brightness, 0, 10_000), ("shake", knobs.shake, 0, 10_000),
+                                               ("shake_speed", knobs.shakeSpeed, 8, 100)] where abs(number - neutral) > 1e-9 {
+            object[key] = r(number, places)
+        }
         if target == .video {
             object["source_asset_id"] = .string(sourceAssetID)
             object["source_time"] = r(sourceTime, 1000)
@@ -154,11 +229,14 @@ enum KeyframeMath {
         if time >= last.time { return last.value }
         for (a, b) in zip(points, points.dropFirst()) where a.time <= time && time <= b.time {
             let span = b.time - a.time
-            let e = span <= 1e-9 ? 0 : a.curve.apply((time - a.time) / span)
-            return TransformValue(scale: a.value.scale + (b.value.scale - a.value.scale) * e,
-                                  x: a.value.x + (b.value.x - a.value.x) * e,
-                                  y: a.value.y + (b.value.y - a.value.y) * e,
-                                  rotation: a.value.rotation + (b.value.rotation - a.value.rotation) * e)
+            let e = span <= 1e-9 ? 0 : a.curve.apply((time - a.time) / span, control: a.value.curveControl)
+            func mix(_ p: Double, _ q: Double) -> Double { p + (q - p) * e }
+            return TransformValue(scale: mix(a.value.scale, b.value.scale), x: mix(a.value.x, b.value.x),
+                                  y: mix(a.value.y, b.value.y), rotation: mix(a.value.rotation, b.value.rotation),
+                                  tiltX: mix(a.value.tiltX, b.value.tiltX), tiltY: mix(a.value.tiltY, b.value.tiltY),
+                                  blur: mix(a.value.blur, b.value.blur), opacity: mix(a.value.opacity, b.value.opacity),
+                                  brightness: mix(a.value.brightness, b.value.brightness),
+                                  shake: mix(a.value.shake, b.value.shake), shakeSpeed: mix(a.value.shakeSpeed, b.value.shakeSpeed))
         }
         return last.value
     }
@@ -336,8 +414,18 @@ extension DraftEditorViewModel {
     /// The video's framing at timeline `time` (the export's perspective warp).
     func videoTransform(at time: Double) -> TransformValue {
         let track = videoTrack
-        guard !track.isEmpty else { return .identity }
-        return KeyframeMath.value(track, at: time).clampedForVideo
+        let base = track.isEmpty ? TransformValue.identity : KeyframeMath.value(track, at: time).clampedForVideo
+        // Match motor: transitions at cuts are knob bursts layered on her framing (transitions.py).
+        let effects = transitionTrack
+        guard !effects.isEmpty else { return base }
+        return MatchMotor.compose(base, KeyframeMath.value(effects, at: time))
+    }
+
+    /// The draft's transitions as one effect track on the edited timeline (transitions.effect_track).
+    var transitionTrack: [(time: Double, value: TransformValue, curve: KeyframeCurve)] {
+        guard let items = displayDraft?["transitions"]?.arrayValue, !items.isEmpty else { return [] }
+        let windows = EditorTracks.clipWindows(self)
+        return MatchMotor.effectTrack(items.compactMap(\.objectValue), cuts: windows.map { ($0.clipID, $0.start, $0.end) })
     }
 
     /// The ◇ before / after the white line (‹ ›), for the target's own keyframes.

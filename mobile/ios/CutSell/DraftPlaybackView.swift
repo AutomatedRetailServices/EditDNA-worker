@@ -167,7 +167,8 @@ final class DraftPlaybackController: ObservableObject {
         captionCues = CaptionPreviewRules.cues(
             clips: model.selectedClips,
             windows: clipWindows,
-            engine: model.draftEngine
+            engine: model.draftEngine,
+            maxWords: model.captionWordsAtATime
         )
     }
 
@@ -197,6 +198,8 @@ final class DraftPlaybackController: ObservableObject {
             parts.append("clean|\(clip["clip_id"]?.stringValue ?? "")|\(ready)")
         }
         parts.append("master|\(model.masterVolume)|\(model.masterMuted)")
+        // Mi kit colour filter: which one, and whether its table is on this iPhone yet.
+        if let uri = model.colorFilterURI { parts.append("lut|\(uri)|\(ColorFilterStore.shared.cube(for: uri) != nil)") }
         for overlay in model.overlaysOnScreen where overlay.kind == .video && !overlay.style.muted {
             parts.append("ova|\(overlay.id)|\(overlay.start)|\(overlay.end)|\(overlay.sourceStart)|\(overlay.style.volume)")
         }
@@ -333,6 +336,9 @@ final class DraftPlaybackController: ObservableObject {
     }
 
     func rebuild(from model: DraftEditorViewModel) async {
+        if let uri = model.colorFilterURI, ColorFilterStore.shared.cube(for: uri) == nil, let link = model.colorFilterLink {
+            await ColorFilterStore.shared.load(uri: uri, from: link)
+        }
         EditorDiagnostics.shared.keyframeCount = model.transformKeyframes.count
         EditorDiagnostics.shared.aiKeyframeCount = model.transformKeyframes.filter(\.isAI).count
         let sourceURLs = sourceURLCatalog(sources: model.allSources)
@@ -532,6 +538,15 @@ final class DraftPlaybackController: ObservableObject {
             let item = AVPlayerItem(asset: composition)
             if let turned = PreviewOrientation.videoComposition(for: turns, track: videoCompositionTrack, duration: cutEnd) {
                 item.videoComposition = turned
+            } else if let uri = model.colorFilterURI, let cube = ColorFilterStore.shared.cube(for: uri) {
+                // Mi kit colour filter on the preview (the export draws the same table). A turned clip keeps its
+                // own composition; the filter then shows only in the export.
+                item.videoComposition = try? await AVMutableVideoComposition.videoComposition(with: composition) { request in
+                    guard let filter = MatchMotor.colorFilter(cube: cube) else { request.finish(with: request.sourceImage, context: nil); return }
+                    filter.setValue(request.sourceImage.clampedToExtent(), forKey: kCIInputImageKey)
+                    let out = filter.outputImage?.cropped(to: request.sourceImage.extent) ?? request.sourceImage
+                    request.finish(with: out, context: nil)
+                }
             }
             // Sped-up / slowed clips keep the voice's pitch (no chipmunk), like the export's atempo.
             item.audioTimePitchAlgorithm = .spectral

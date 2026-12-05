@@ -903,16 +903,22 @@ struct EditorV4View: View {
         let degrees = model.rotation(at: playback.currentTime)
         let quarter = degrees % 180 != 0
         let key = shownVideoTransform
+        // Match motor: shake, 3D tilt, blur, opacity, brightness (render.py _knob_filters, same numbers).
+        let shake = MatchMotor.shake(key, at: playback.currentTime)
         return GeometryReader { box in
             PlayerLayerView(player: playback.player, fill: fill)
                 .scaleEffect(x: model.isMirrored(at: playback.currentTime) ? -1 : 1, y: 1)
                 .rotationEffect(.degrees(Double(degrees)))
                 .scaleEffect(quarter ? 266.0 / 472.0 : 1)
-                // Keyframes / Auto Zoom AI, as the export draws them: zoom about the centre, turn
-                // clockwise, then move by a fraction of the frame.
-                .scaleEffect(key.scale)
-                .rotationEffect(.degrees(key.rotation))
-                .offset(x: box.size.width * key.x, y: box.size.height * key.y)
+                // Keyframes / Auto Zoom AI, as the export draws them: zoom about the centre, (lean in 3D),
+                // turn clockwise, then move by a fraction of the frame.
+                .scaleEffect(key.scale * shake.cover)
+                .projectionEffect(MatchMotor.tiltProjection(key, size: box.size))
+                .rotationEffect(.degrees(key.rotation + shake.degrees))
+                .offset(x: box.size.width * (key.x + shake.dx), y: box.size.height * (key.y + shake.dy))
+                .blur(radius: MatchMotor.blurRadius(key, width: box.size.width), opaque: true)
+                .opacity(key.opacity)
+                .brightness(key.brightness)
                 .frame(width: box.size.width, height: box.size.height)
                 // Zoomed past the card, the picture must not take the taps meant for ◇, Play, Undo.
                 .allowsHitTesting(false)

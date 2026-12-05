@@ -57,6 +57,8 @@ enum L10nES {
         "Move your phone slowly to scan the room": "Mueve el teléfono despacio para escanear el lugar",
         "Beta": "Beta",
         "Clone": "Clon",
+        "Graphic": "Gráfico",
+        "Graphic · {}–{}": "Gráfico · {}–{}",
         "Position": "Posición",
         "Stays where you recorded it (same spot, same size).": "Se queda donde lo grabaste (mismo lugar, mismo tamaño).",
         "Uploading clone {} of {}": "Subiendo clon {} de {}",

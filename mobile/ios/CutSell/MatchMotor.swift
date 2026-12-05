@@ -1,0 +1,199 @@
+import CoreImage
+import Foundation
+import SwiftUI
+
+// MARK: - Match motor (PO 5 Dec 2026): the 8 knobs and transitions, exactly as the server draws them
+//
+// Server: cutsell_worker/keyframes.py (knobs, curves), transitions.py (STYLES, effect_track, compose) and
+// render.py _knob_filters (the order: scale -> 3D tilt with perspective -> turn -> pan; shake sines; blur;
+// opacity / brightness). Same numbers here so the preview and the iPhone export match the server export.
+
+enum MatchMotor {
+    static let perspectiveFocal = 1.5        // x the frame's long side
+    static let blurSigmaFraction = 0.025     // of the frame width at blur 1
+    static let shakeOffset = 0.02
+    static let shakeDegrees = 1.5
+    static let shakeCover = 0.06
+
+    typealias Point = (time: Double, value: TransformValue, curve: KeyframeCurve)
+
+    /// One transition style: (at -0.5...0.5 of its duration, knobs, curve). transitions.STYLES.
+    private static func k(_ at: Double, _ curve: KeyframeCurve, _ set: (inout TransformValue) -> Void = { _ in }) -> (Double, TransformValue, KeyframeCurve) {
+        var v = TransformValue()
+        set(&v)
+        return (at, v, curve)
+    }
+
+    static let styles: [String: [(Double, TransformValue, KeyframeCurve)]] = [
+        "whip_left": [k(-0.5, .easeIn), k(0, .hold) { $0.x = -0.28; $0.scale = 1.6; $0.blur = 1 },
+                      k(0.0001, .easeOut) { $0.x = 0.28; $0.scale = 1.6; $0.blur = 1 }, k(0.5, .easeOut)],
+        "whip_right": [k(-0.5, .easeIn), k(0, .hold) { $0.x = 0.28; $0.scale = 1.6; $0.blur = 1 },
+                       k(0.0001, .easeOut) { $0.x = -0.28; $0.scale = 1.6; $0.blur = 1 }, k(0.5, .easeOut)],
+        "whip_up": [k(-0.5, .easeIn), k(0, .hold) { $0.y = -0.28; $0.scale = 1.6; $0.blur = 1 },
+                    k(0.0001, .easeOut) { $0.y = 0.28; $0.scale = 1.6; $0.blur = 1 }, k(0.5, .easeOut)],
+        "zoom_in": [k(-0.5, .easeIn), k(0, .hold) { $0.scale = 2.2; $0.blur = 0.9 },
+                    k(0.0001, .easeOut) { $0.scale = 0.75; $0.blur = 0.6 }, k(0.5, .easeOut)],
+        "zoom_out": [k(-0.5, .easeIn), k(0, .hold) { $0.scale = 0.7; $0.blur = 0.6 },
+                     k(0.0001, .easeOut) { $0.scale = 2.0; $0.blur = 0.9 }, k(0.5, .easeOut)],
+        "spin": [k(-0.5, .easeIn), k(0, .hold) { $0.rotation = 180; $0.scale = 1.6; $0.blur = 0.8 },
+                 k(0.0001, .easeOut) { $0.rotation = -180; $0.scale = 1.6; $0.blur = 0.8 }, k(0.5, .easeOut)],
+        "flash": [k(-0.5, .easeIn), k(0, .easeOut) { $0.brightness = 1 }, k(0.5, .easeOut)],
+        "dip_black": [k(-0.5, .easeIn), k(0, .easeOut) { $0.opacity = 0 }, k(0.5, .easeOut)],
+        "dip_white": [k(-0.5, .easeIn), k(0, .hold) { $0.brightness = 1 }, k(0.0001, .easeOut) { $0.brightness = 1 },
+                      k(0.5, .easeOut)],
+        "blur": [k(-0.5, .easeInOut), k(0, .easeInOut) { $0.blur = 1 }, k(0.5, .easeInOut)],
+        "glitch": [k(-0.5, .linear), k(-0.15, .hold) { $0.shake = 1; $0.shakeSpeed = 24; $0.brightness = 0.25 },
+                   k(0, .hold) { $0.shake = 1; $0.shakeSpeed = 24; $0.brightness = -0.2; $0.x = 0.03 },
+                   k(0.15, .linear) { $0.shake = 0.6; $0.shakeSpeed = 24 }, k(0.5, .linear)],
+        "flip": [k(-0.5, .easeIn), k(0, .hold) { $0.tiltY = 60; $0.scale = 1.1; $0.opacity = 0.4 },
+                 k(0.0001, .easeOut) { $0.tiltY = -60; $0.scale = 1.1; $0.opacity = 0.4 }, k(0.5, .easeOut)],
+        "punch": [k(-0.5, .hold), k(0, .overshoot) { $0.scale = 1.25 }, k(0.25, .easeOut) { $0.scale = 1.12 }, k(0.5, .easeOut)],
+        "shake": [k(-0.5, .easeOut), k(0, .easeIn) { $0.shake = 1; $0.shakeSpeed = 14 }, k(0.5, .easeIn)],
+    ]
+
+    /// A custom transition's keys ({at, knob values, curve}).
+    static func customKeys(_ raw: [JSONValue]) -> [(Double, TransformValue, KeyframeCurve)] {
+        raw.compactMap(\.objectValue).compactMap { o in
+            guard let at = o["at"]?.doubleValue else { return nil }
+            var v = TransformValue()
+            v.scale = o["scale"]?.doubleValue ?? 1; v.x = o["x"]?.doubleValue ?? 0; v.y = o["y"]?.doubleValue ?? 0
+            v.rotation = o["rotation"]?.doubleValue ?? 0; v.tiltX = o["tilt_x"]?.doubleValue ?? 0
+            v.tiltY = o["tilt_y"]?.doubleValue ?? 0; v.blur = o["blur"]?.doubleValue ?? 0
+            v.opacity = o["opacity"]?.doubleValue ?? 1; v.brightness = o["brightness"]?.doubleValue ?? 0
+            v.shake = o["shake"]?.doubleValue ?? 0; v.shakeSpeed = o["shake_speed"]?.doubleValue ?? 8
+            return (at, v, KeyframeCurve(rawValue: o["curve"]?.stringValue ?? "") ?? .easeInOut)
+        }.sorted { $0.0 < $1.0 }
+    }
+
+    /// transitions.effect_track: every transition on its cut, never wider than either part, the earlier one whole
+    /// when two would overlap, none after the last part.
+    static func effectTrack(_ items: [[String: JSONValue]], cuts windows: [(id: String, start: Double, end: Double)]) -> [Point] {
+        let order = windows.map(\.id)
+        var points: [Point] = []
+        var lastEnd = -1e9
+        let sorted = items.sorted { (order.firstIndex(of: $0["after_clip_id"]?.stringValue ?? "") ?? .max)
+            < (order.firstIndex(of: $1["after_clip_id"]?.stringValue ?? "") ?? .max) }
+        for item in sorted {
+            guard let after = item["after_clip_id"]?.stringValue, let index = order.firstIndex(of: after),
+                  index + 1 < windows.count else { continue }
+            let a = windows[index], b = windows[index + 1]
+            let cut = b.start
+            let duration = min(item["duration"]?.doubleValue ?? 0.4, a.end - a.start, b.end - b.start)
+            guard duration >= 0.05, cut - duration / 2 >= lastEnd - 1e-9 else { continue }
+            let style = item["style"]?.stringValue ?? ""
+            let keys = style == "custom" ? customKeys(item["keys"]?.arrayValue ?? []) : (styles[style] ?? [])
+            guard !keys.isEmpty else { continue }
+            for (at, value, curve) in keys { points.append((cut + at * duration, value, curve)) }
+            lastEnd = cut + duration / 2
+        }
+        return points.sorted { $0.time < $1.time }
+    }
+
+    /// transitions.compose: her framing with the transition on top.
+    static func compose(_ base: TransformValue, _ fx: TransformValue) -> TransformValue {
+        var v = base
+        v.scale = base.scale * fx.scale
+        v.x = base.x + fx.x; v.y = base.y + fx.y; v.rotation = base.rotation + fx.rotation
+        v.tiltX = base.tiltX + fx.tiltX; v.tiltY = base.tiltY + fx.tiltY
+        v.blur = min(1, base.blur + fx.blur); v.opacity = base.opacity * fx.opacity
+        v.brightness = base.brightness + fx.brightness; v.shake = min(1, base.shake + fx.shake)
+        v.shakeSpeed = max(base.shakeSpeed, fx.shakeSpeed)
+        return v
+    }
+
+    /// render._knob_filters' shake: (dx, dy as fractions of the frame, degrees, extra zoom) at `time` seconds.
+    static func shake(_ v: TransformValue, at time: Double) -> (dx: Double, dy: Double, degrees: Double, cover: Double) {
+        guard v.shake > 0 else { return (0, 0, 0, 1) }
+        let w = 2 * Double.pi * v.shakeSpeed
+        return (v.shake * shakeOffset * sin(w * time), v.shake * shakeOffset * sin(w * 1.3 * time + 1.7),
+                v.shake * shakeDegrees * sin(w * 0.8 * time + 0.6), 1 + shakeCover * v.shake)
+    }
+
+    /// The 3D tilt as a projection for SwiftUI's projectionEffect, about the view's centre (render.py's divide).
+    static func tiltProjection(_ v: TransformValue, size: CGSize) -> ProjectionTransform {
+        guard abs(v.tiltX) > 0.01 || abs(v.tiltY) > 0.01 else { return ProjectionTransform(CGAffineTransform.identity) }
+        var t = CATransform3DIdentity
+        t.m34 = -1 / (perspectiveFocal * max(size.width, size.height))
+        t = CATransform3DRotate(t, CGFloat(v.tiltY * .pi / 180), 0, 1, 0)
+        t = CATransform3DRotate(t, CGFloat(v.tiltX * .pi / 180), 1, 0, 0)
+        let toCentre = CATransform3DMakeTranslation(-size.width / 2, -size.height / 2, 0)
+        let back = CATransform3DMakeTranslation(size.width / 2, size.height / 2, 0)
+        return ProjectionTransform(CATransform3DConcat(CATransform3DConcat(toCentre, t), back))
+    }
+
+    /// Where a point of the picture (from its centre, after scale) lands after the tilt -- render.py's corner math,
+    /// used by the iPhone export to warp the picture (CIPerspectiveTransform).
+    static func tilt(_ p: CGPoint, _ v: TransformValue, long: Double) -> CGPoint {
+        let tx = v.tiltX * .pi / 180, ty = v.tiltY * .pi / 180
+        let x1 = Double(p.x) * cos(ty), z1 = -Double(p.x) * sin(ty)
+        let y2 = Double(p.y) * cos(tx) - z1 * sin(tx)
+        let z2 = Double(p.y) * sin(tx) + z1 * cos(tx)
+        let focal = perspectiveFocal * long
+        let k = focal / (focal - z2)
+        return CGPoint(x: x1 * k, y: y2 * k)
+    }
+
+    /// Blur radius in points for a view `width` wide (SwiftUI's blur radius ~ the Gaussian's sigma).
+    static func blurRadius(_ v: TransformValue, width: CGFloat) -> CGFloat {
+        CGFloat(v.blur * blurSigmaFraction) * width
+    }
+
+    // MARK: colour filters (.cube) -- Mi kit
+
+    /// A parsed .cube table for CIColorCube (kit_store.parse_cube on the server: same strict rules).
+    static func cubeData(_ text: String) -> (size: Int, data: Data)? {
+        var size = 0
+        var rows: [Float] = []
+        for raw in text.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("#") { continue }
+            let upper = line.uppercased()
+            if upper.hasPrefix("LUT_3D_SIZE") { size = Int(line.split(separator: " ").last ?? "") ?? 0; continue }
+            if upper.hasPrefix("TITLE") || upper.hasPrefix("DOMAIN_") || upper.hasPrefix("LUT_3D_INPUT_RANGE") { continue }
+            if upper.hasPrefix("LUT_1D_SIZE") { return nil }
+            let parts = line.split(separator: " ", omittingEmptySubsequences: true).compactMap { Float($0) }
+            guard parts.count == 3 else { return nil }
+            rows.append(contentsOf: [parts[0], parts[1], parts[2], 1])
+        }
+        guard (2...65).contains(size), rows.count == size * size * size * 4 else { return nil }
+        return (size, rows.withUnsafeBufferPointer { Data(buffer: $0) })
+    }
+
+    static func colorFilter(cube: (size: Int, data: Data)) -> CIFilter? {
+        let filter = CIFilter(name: "CIColorCubeWithColorSpace")
+        filter?.setValue(cube.size, forKey: "inputCubeDimension")
+        filter?.setValue(cube.data, forKey: "inputCubeData")
+        filter?.setValue(CGColorSpace(name: CGColorSpace.itur_709), forKey: "inputColorSpace")
+        return filter
+    }
+}
+
+/// Mi kit colour filters (.cube) on this iPhone: downloaded once from the draft's signed link, kept in memory.
+@MainActor
+final class ColorFilterStore {
+    static let shared = ColorFilterStore()
+    private var cubes: [String: (size: Int, data: Data)] = [:]
+
+    func cube(for uri: String) -> (size: Int, data: Data)? { cubes[uri] }
+
+    func load(uri: String, from link: URL) async {
+        guard cubes[uri] == nil else { return }
+        do {
+            let (data, response) = try await URLSession.shared.data(from: link)
+            guard (response as? HTTPURLResponse)?.statusCode == 200, data.count < 3_000_000,
+                  let text = String(data: data, encoding: .utf8), let cube = MatchMotor.cubeData(text) else {
+                CutSellDiagnostics.log("color_filter_unreadable", [:])
+                return
+            }
+            cubes[uri] = cube
+        } catch {
+            CutSellDiagnostics.log("color_filter_download_failed", Retry.fields(error, [:]))
+        }
+    }
+}
+
+extension DraftEditorViewModel {
+    /// Mi kit colour filter of this video (draft `color_filter.uri`), and its signed link from the server.
+    var colorFilterURI: String? { displayDraft?["color_filter"]?["uri"]?.stringValue }
+    var colorFilterLink: URL? { displayDraft?["color_filter"]?["preview_url"]?.stringValue.flatMap(URL.init(string:)) }
+}

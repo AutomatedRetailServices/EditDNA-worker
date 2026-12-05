@@ -151,6 +151,9 @@ struct OverlayStyle: Equatable {
     /// Clon in layers (PO 4 Dec 2026): the file holds the picture (left half) and its matte (right half);
     /// only the person shows, full frame, where it was recorded. Set by the server, never changed here.
     var matte = false
+    /// Match motion graphic (5 Dec): its template ("price", "counter"...) when this line is an animated graphic
+    /// (drawn by the server, same matte format as a clone). nil = a photo / video / clone.
+    var graphic: String?
 
     init() {}
 
@@ -163,6 +166,7 @@ struct OverlayStyle: Equatable {
         muted = object["mute_audio"]?.boolValue ?? true
         volume = object["volume"]?.doubleValue ?? 1
         matte = object["matte"]?.stringValue == "side_by_side"
+        graphic = object["motion_graphic"]?["template"]?.stringValue
     }
 
     /// Writes only what differs from the defaults (the server leaves defaults out too).
@@ -526,8 +530,12 @@ extension DraftEditorViewModel {
         let all = overlaysOnScreen
         guard let item = all.first(where: { $0.id == id }) else { return "Overlay" }
         // Clon in layers: "Clone 1", "Clone 2" (PO 4 Dec 2026).
+        if item.style.graphic != nil {
+            let graphics = all.filter { $0.style.graphic != nil }
+            return "\(L10n.tr("Graphic")) \((graphics.firstIndex { $0.id == id } ?? 0) + 1)"
+        }
         if item.style.matte {
-            let clones = all.filter { $0.style.matte }
+            let clones = all.filter { $0.style.matte && $0.style.graphic == nil }
             return "\(L10n.tr("Clone")) \((clones.firstIndex { $0.id == id } ?? 0) + 1)"
         }
         let sameKind = all.filter { $0.kind == item.kind && !$0.style.matte }

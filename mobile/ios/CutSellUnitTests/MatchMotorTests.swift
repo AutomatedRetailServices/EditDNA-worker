@@ -1,0 +1,92 @@
+import XCTest
+@testable import CutSell
+
+/// Match motor (5 Dec): the iPhone draws the knobs, curves and transitions with the SAME numbers as the server
+/// (values below come from cutsell_worker/keyframes.py and transitions.py).
+final class MatchMotorTests: XCTestCase {
+    func testCurvesMatchTheServer() {
+        let control = [0.1, 1.4, 0.3, 1.0]
+        let expected: [(KeyframeCurve, [Double])] = [
+            (.bounce, [0.3025, 0.76562, 0.94]),
+            (.overshoot, [0.7058, 1.0877, 1.04645]),
+            (.bezier, [0.93657, 1.04803, 1.01102]),
+        ]
+        for (curve, values) in expected {
+            for (u, value) in zip([0.2, 0.5, 0.8], values) {
+                XCTAssertEqual(curve.apply(u, control: control), value, accuracy: 2e-4, "\(curve) at \(u)")
+            }
+        }
+        XCTAssertEqual(KeyframeCurve.hold.apply(0.99), 0)
+        XCTAssertEqual(KeyframeCurve.hold.apply(1), 1)
+        XCTAssertEqual(KeyframeCurve.allCases.count, 4, "the Curve menu keeps its four choices")
+    }
+
+    func testWhipTransitionMatchesTheServer() {
+        let item: [String: JSONValue] = ["transition_id": .string("t"), "after_clip_id": .string("c0"),
+                                         "style": .string("whip_left"), "duration": .number(0.4)]
+        let track = MatchMotor.effectTrack([item], cuts: [("c0", 0, 3), ("c1", 3, 6)])
+        let expected: [(Double, Double, Double, Double)] = [   // time, x, blur, scale
+            (2.85, -0.0175, 0.0625, 1.0375), (2.95, -0.1575, 0.5625, 1.3375), (3.0, -0.28, 1.0, 1.6),
+            (3.05, 0.15756, 0.56273, 1.33764),
+        ]
+        for (time, x, blur, scale) in expected {
+            let v = KeyframeMath.value(track, at: time)
+            XCTAssertEqual(v.x, x, accuracy: 2e-4, "x at \(time)")
+            XCTAssertEqual(v.blur, blur, accuracy: 2e-4, "blur at \(time)")
+            XCTAssertEqual(v.scale, scale, accuracy: 2e-4, "scale at \(time)")
+        }
+        XCTAssertTrue(KeyframeMath.value(track, at: 2.5).isIdentity, "neutral outside its window")
+        XCTAssertTrue(MatchMotor.effectTrack([item], cuts: [("c0", 0, 3)]).isEmpty, "no transition after the last part")
+    }
+
+    func testComposeLayersTheTransitionOnHerFraming() {
+        var base = TransformValue(scale: 1.2, x: 0.05)
+        base.opacity = 0.8
+        var fx = TransformValue(scale: 1.5, x: 0.1)
+        fx.blur = 0.7; fx.opacity = 0.5; fx.brightness = 0.3
+        let v = MatchMotor.compose(base, fx)
+        XCTAssertEqual(v.scale, 1.8, accuracy: 1e-9)
+        XCTAssertEqual(v.x, 0.15, accuracy: 1e-9)
+        XCTAssertEqual(v.opacity, 0.4, accuracy: 1e-9)
+        XCTAssertEqual(v.blur, 0.7, accuracy: 1e-9)
+        XCTAssertEqual(v.brightness, 0.3, accuracy: 1e-9)
+    }
+
+    func testKnobsRoundTripAndNeutralOnesAreLeftOut() {
+        let object: [String: JSONValue] = ["keyframe_id": .string("k"), "target": .string("video"),
+                                           "source_asset_id": .string("a"), "source_time": .number(1), "scale": .number(1.2),
+                                           "tilt_y": .number(12), "blur": .number(0.5), "shake": .number(0.4),
+                                           "curve": .string("bezier"), "bezier": .array([.number(0.1), .number(1.4), .number(0.3), .number(1)])]
+        guard let key = TransformKeyframe(object) else { return XCTFail("parsed") }
+        XCTAssertEqual(key.curve, .bezier)
+        XCTAssertEqual(key.value.tiltY, 12)
+        let json = key.json
+        XCTAssertEqual(json["tilt_y"]?.doubleValue, 12)
+        XCTAssertEqual(json["blur"]?.doubleValue, 0.5)
+        XCTAssertNil(json["opacity"], "neutral knobs are not written")
+        XCTAssertEqual(json["bezier"]?.arrayValue?.count, 4)
+        let plain = TransformKeyframe(["keyframe_id": .string("p"), "target": .string("video"), "scale": .number(1.1)])!
+        XCTAssertNil(plain.json["tilt_x"])
+        XCTAssertFalse(plain.value.hasEffects)
+    }
+
+    func testShakeAndCubeParsing() {
+        var v = TransformValue()
+        v.shake = 1; v.shakeSpeed = 8
+        let s = MatchMotor.shake(v, at: 0.1)
+        XCTAssertEqual(s.cover, 1.06, accuracy: 1e-9)
+        XCTAssertEqual(s.dx, 0.02 * sin(2 * .pi * 8 * 0.1), accuracy: 1e-9)
+        let rows = Array(repeating: "0.5 0.4 0.3", count: 8).joined(separator: "\n")
+        XCTAssertEqual(MatchMotor.cubeData("LUT_3D_SIZE 2\n\(rows)\n")?.size, 2)
+        XCTAssertNil(MatchMotor.cubeData("LUT_3D_SIZE 2\n0 0 0\n"))
+        XCTAssertNil(MatchMotor.cubeData("LUT_1D_SIZE 4\n"))
+    }
+
+    func testTiltMovesTheNearSideOut() {
+        var v = TransformValue()
+        v.tiltY = 30
+        let left = MatchMotor.tilt(CGPoint(x: -100, y: 0), v, long: 1920)
+        let right = MatchMotor.tilt(CGPoint(x: 100, y: 0), v, long: 1920)
+        XCTAssertNotEqual(abs(left.x), abs(right.x), accuracy: 0.5)
+    }
+}
