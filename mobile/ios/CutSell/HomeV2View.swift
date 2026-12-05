@@ -78,7 +78,11 @@ enum SellyKey {
     static let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
 
     /// `source` with its background made transparent. `threshold`/`ramp` in 0-255 steps (design: 10 / 30).
-    static func keyed(_ source: CIImage, threshold: CGFloat = 10, ramp: CGFloat = 30) -> CIImage {
+    /// `neutralShadows` (Match, 5 Dec -- PO on build 131: "sale el muñeco con sombras azules"): the floor shadows
+    /// in the Selly videos are the backdrop's own blue made darker, so the plain key kept them as blue blotches on any
+    /// other background. With it on, a pixel that is just the row's background made darker becomes a see-through
+    /// black of that darkness (a real shadow on any background); Selly, the cart and the products stay exactly.
+    static func keyed(_ source: CIImage, threshold: CGFloat = 10, ramp: CGFloat = 30, neutralShadows: Bool = false) -> CIImage {
         let extent = source.extent
         guard extent.width > 24, extent.height > 2 else { return source }
         let smooth = source.clampedToExtent().applyingGaussianBlur(sigma: 3).cropped(to: extent)
@@ -98,6 +102,10 @@ enum SellyKey {
         // brightness comparison, so a product with the background's brightness but another colour (navy jeans,
         // brown boots) went see-through. One small kernel does exactly what the design key does: per pixel, the
         // largest of |R-R'|, |G-G'|, |B-B'| against the row's background, then the 10-40 ramp.
+        if neutralShadows, let kernel = shadowKernel,
+           let out = kernel.apply(extent: extent, arguments: [source, background, threshold / 255, ramp / 255]) {
+            return out
+        }
         if let kernel = keyKernel,
            let out = kernel.apply(extent: extent, arguments: [source, background, threshold / 255, ramp / 255]) {
             return out
@@ -124,12 +132,27 @@ enum SellyKey {
         }
         """)
 
+    /// The key with neutral shadows: k = how much of the background the pixel is (its projection on the background
+    /// colour); what is left over after k x background is the object. A pure shadow (k < 1, nothing left over) gets
+    /// alpha 1 - k and the colour that, laid over the background, gives the source pixel back exactly.
+    static let shadowKernel: CIColorKernel? = CIColorKernel(source: """
+        kernel vec4 sellyShadowKey(__sample s, __sample b, float t, float r) {
+            float k = clamp(dot(s.rgb, b.rgb) / max(dot(b.rgb, b.rgb), 0.0001), 0.0, 1.0);
+            vec3 d = abs(s.rgb - k * b.rgb);
+            float obj = clamp((max(d.r, max(d.g, d.b)) - t) / r, 0.0, 1.0);
+            float sh = clamp((1.0 - k - 0.04) / 0.96, 0.0, 1.0);
+            vec3 shadow = clamp(s.rgb - (1.0 - sh) * b.rgb, 0.0, 1.0);
+            float a = (obj + (1.0 - obj) * sh) * s.a;
+            return vec4((s.rgb * obj + shadow * (1.0 - obj)) * s.a, a);
+        }
+        """)
+
     /// A still (card or first frame) keyed the same way.
-    static func keyedImage(_ url: URL, maxWidth: CGFloat = 900) -> UIImage? {
+    static func keyedImage(_ url: URL, maxWidth: CGFloat = 900, neutralShadows: Bool = false) -> UIImage? {
         guard var image = CIImage(contentsOf: url) else { return nil }
         let scale = min(1, maxWidth / image.extent.width)
         if scale < 1 { image = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) }
-        let out = keyed(image)
+        let out = keyed(image, neutralShadows: neutralShadows)
         guard let cg = context.createCGImage(out, from: out.extent) else { return nil }
         return UIImage(cgImage: cg)
     }
@@ -163,13 +186,14 @@ struct SellyBubble: View {
 /// A Selly still (card or poster frame) with its background keyed out, keyed once off the main thread.
 struct SellyStill: View {
     let url: URL
+    var neutralShadows = false
     @State private var image: UIImage?
 
     var body: some View {
         ZStack { if let image { Image(uiImage: image).resizable().scaledToFit() } }
             .task(id: url) {
-                let url = url
-                image = await Task.detached(priority: .userInitiated) { SellyKey.keyedImage(url) }.value
+                let url = url, neutral = neutralShadows
+                image = await Task.detached(priority: .userInitiated) { SellyKey.keyedImage(url, neutralShadows: neutral) }.value
             }
     }
 }
@@ -183,9 +207,12 @@ struct SellyVideo: UIViewRepresentable {
     var poster: URL? = nil
     /// Start straight in the loop (the intro was already seen).
     var skipIntro = false
+    /// Match: shadows keyed to neutral black (see SellyKey.keyed).
+    var neutralShadows = false
 
     func makeUIView(context: Context) -> KeyedPlayerView {
         let view = KeyedPlayerView()
+        view.neutralShadows = neutralShadows
         view.showPoster(poster)
         view.play(url: url, loopSeconds: loopSeconds, skipIntro: skipIntro)
         return view
@@ -205,6 +232,7 @@ struct SellyVideo: UIViewRepresentable {
         private var loopStart = CMTime.zero
         private(set) var current: URL?
         private var drewFrame = false
+        var neutralShadows = false
         /// Frames are keyed at about twice the view's width (a 1664-pt-wide frame would be wasted work).
         private var targetWidth: CGFloat { max(320, bounds.width * UIScreen.main.scale) }
 
@@ -218,8 +246,9 @@ struct SellyVideo: UIViewRepresentable {
 
         func showPoster(_ poster: URL?) {
             guard let poster else { return }
+            let neutral = neutralShadows
             Task.detached(priority: .userInitiated) { [weak self] in
-                guard let image = SellyKey.keyedImage(poster)?.cgImage else { return }
+                guard let image = SellyKey.keyedImage(poster, neutralShadows: neutral)?.cgImage else { return }
                 await MainActor.run { if let self, !self.drewFrame { self.layer.contents = image } }
             }
         }
@@ -306,7 +335,7 @@ struct SellyVideo: UIViewRepresentable {
             var image = CIImage(cvPixelBuffer: buffer)
             let scale = min(1, targetWidth / image.extent.width)
             if scale < 1 { image = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) }
-            let keyed = SellyKey.keyed(image)
+            let keyed = SellyKey.keyed(image, neutralShadows: neutralShadows)
             if let cg = SellyKey.context.createCGImage(keyed, from: keyed.extent) { layer.contents = cg; drewFrame = true }
         }
 

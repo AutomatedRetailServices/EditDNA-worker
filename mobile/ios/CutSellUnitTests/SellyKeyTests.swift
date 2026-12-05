@@ -66,4 +66,42 @@ final class SellyKeyTests: XCTestCase {
         XCTAssertGreaterThan(alpha(keyed, x: Int(60 * scale), yFromTop: Int(60 * scale)), 0.9, "navy denim stays")
         XCTAssertGreaterThan(alpha(keyed, x: Int(140 * scale), yFromTop: Int(60 * scale)), 0.9, "brown leather stays")
     }
+
+    /// PO 5 Dec (Match, build 131: "sombras azules"): with neutral shadows, the backdrop's blue made darker (a floor
+    /// shadow) becomes a see-through BLACK of that darkness, not a blue blotch; a black cart and Selly stay opaque.
+    func testNeutralShadowsAreBlackNotBlue() {
+        executionTimeAllowance = 240
+        XCTAssertNotNil(SellyKey.shadowKernel, "the shadow key kernel compiles")
+        let size = CGSize(width: 200, height: 120)
+        let image = UIGraphicsImageRenderer(size: size).image { ctx in
+            let c = ctx.cgContext
+            c.setFillColor(UIColor(red: 80 / 255, green: 100 / 255, blue: 250 / 255, alpha: 1).cgColor)
+            c.fill(CGRect(origin: .zero, size: size))
+            c.setFillColor(UIColor(red: 40 / 255, green: 50 / 255, blue: 125 / 255, alpha: 1).cgColor)   // shadow: bg x 0.5
+            c.fill(CGRect(x: 30, y: 30, width: 40, height: 60))
+            c.setFillColor(UIColor(red: 0.05, green: 0.05, blue: 0.06, alpha: 1).cgColor)                // black cart
+            c.fill(CGRect(x: 90, y: 30, width: 30, height: 60))
+            c.setFillColor(UIColor(red: 0.92, green: 0.88, blue: 0.98, alpha: 1).cgColor)                // Selly
+            c.fill(CGRect(x: 140, y: 30, width: 40, height: 60))
+        }
+        let source = CIImage(cgImage: image.cgImage!)
+        let keyed = SellyKey.keyed(source, neutralShadows: true)
+        let scale = source.extent.width / 200
+        XCTAssertLessThan(alpha(keyed, x: Int(100 * scale), yFromTop: Int(10 * scale)), 0.1, "background is clear")
+        let shadow = alpha(keyed, x: Int(50 * scale), yFromTop: Int(60 * scale))
+        XCTAssertGreaterThan(shadow, 0.3, "the shadow is kept")
+        XCTAssertLessThan(shadow, 0.7, "as a half-dark shadow")
+        XCTAssertLessThan(blueOverRed(keyed, x: Int(50 * scale), yFromTop: Int(60 * scale)), 12, "and it is black, not blue")
+        XCTAssertGreaterThan(alpha(keyed, x: Int(105 * scale), yFromTop: Int(60 * scale)), 0.9, "the black cart stays")
+        XCTAssertGreaterThan(alpha(keyed, x: Int(160 * scale), yFromTop: Int(60 * scale)), 0.9, "Selly stays")
+    }
+
+    private func blueOverRed(_ image: CIImage, x: Int, yFromTop: Int) -> Int {
+        guard let cg = SellyKey.context.createCGImage(image, from: image.extent) else { return 999 }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let bitmap = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                               space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        bitmap.draw(cg, in: CGRect(x: -x, y: -(cg.height - 1 - yFromTop), width: cg.width, height: cg.height))
+        return Int(pixel[2]) - Int(pixel[0])
+    }
 }

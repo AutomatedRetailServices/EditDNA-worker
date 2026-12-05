@@ -38,11 +38,55 @@ final class MatchChat: ObservableObject {
     @Published var messages: [Message] = []
     @Published var working: (step: Step, percent: Int, label: String)?
     @Published var projectID: String?
+    /// Build 132 (PO on 131: "no adjunta otro video en referencia ni manda nada"): copying a video out of Photos
+    /// (iCloud, 4K) can take a while and failed silently; the chip now shows at once with its progress, and a
+    /// failure says so. Send is never a dead button: with nothing to send it says what is missing.
+    @Published var loadingVideo: Int?
+    @Published var loadingReference: Int?
+    @Published var notice: String?
 
     let submitter = CutSubmitter()
 
     var started: Bool { !messages.isEmpty }
-    var canSend: Bool { working == nil && (!text.trimmingCharacters(in: .whitespaces).isEmpty || (projectID == nil && video != nil)) }
+    var canSend: Bool {
+        working == nil && loadingVideo == nil && loadingReference == nil
+            && (!text.trimmingCharacters(in: .whitespaces).isEmpty || (projectID == nil && video != nil))
+    }
+
+    /// Why Send cannot go yet (shown above the box when it is tapped anyway).
+    var sendHint: String {
+        if working != nil { return "I'm still on it, one moment." }
+        if loadingVideo != nil || loadingReference != nil { return "Still getting your video from Photos…" }
+        if projectID == nil && video == nil { return "Add your video with + first." }
+        return "Tell me what to change."
+    }
+
+    /// Copies the picked video out of Photos (with progress), then attaches it as the video or the reference.
+    func attach(_ asset: PHAsset, asReference: Bool) async {
+        notice = nil
+        if asReference { loadingReference = 0 } else { loadingVideo = 0 }
+        CutSellDiagnostics.log("match_attach_started", ["kind": asReference ? "reference" : "video",
+                                                        "seconds_long": String(format: "%.0f", asset.duration)])
+        defer { if asReference { loadingReference = nil } else { loadingVideo = nil } }
+        do {
+            let picked = try await GalleryExport.export(asset, name: nil, progress: { value in
+                Task { @MainActor [weak self] in
+                    let percent = Int((value * 100).rounded())
+                    if asReference { if self?.loadingReference != nil { self?.loadingReference = percent } }
+                    else if self?.loadingVideo != nil { self?.loadingVideo = percent }
+                }
+            })
+            if asReference { await setReference(picked) } else { await setVideo(picked) }
+            CutSellDiagnostics.log("match_attach_done", ["kind": asReference ? "reference" : "video"])
+        } catch {
+            CutSellDiagnostics.log("match_attach_failed", Retry.fields(error, ["kind": asReference ? "reference" : "video"]))
+            switch error as? GalleryExport.Failure {
+            case .unsupported?: notice = "That file type isn't supported. Try another video."
+            case .tooLarge?: notice = "That video is too big. Try a shorter one."
+            default: notice = "I couldn't get that video from Photos. Check your connection and try again."
+            }
+        }
+    }
 
     func setVideo(_ picked: LocalVideo) async {
         video = picked
@@ -60,7 +104,13 @@ final class MatchChat: ObservableObject {
     }
 
     func send(appState: AppState) async {
-        guard canSend, let session = appState.session else { return }
+        CutSellDiagnostics.log("match_send_tapped", ["can_send": canSend ? "yes" : "no", "video": video == nil ? "no" : "yes",
+                                                     "reference": reference == nil ? "no" : "yes",
+                                                     "project": projectID == nil ? "no" : "yes",
+                                                     "signed_in": appState.session == nil ? "no" : "yes"])
+        guard canSend else { notice = sendHint; return }
+        guard let session = appState.session else { notice = "Sign in again to use Match."; return }
+        notice = nil
         let request = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasReference = reference != nil
         messages.append(.user(id: UUID(), text: request,
@@ -256,10 +306,7 @@ struct MatchChatView: View {
                 onCreate: { _, assets, _, _ in
                     picking = nil
                     guard let asset = assets.first else { return }
-                    Task {
-                        guard let picked = try? await GalleryExport.export(asset, name: nil) else { return }
-                        if kind == .video { await chat.setVideo(picked) } else { await chat.setReference(picked) }
-                    }
+                    Task { await chat.attach(asset, asReference: kind == .reference) }
                 },
                 initialMode: .single,
                 pickTitle: { _ in kind == .video ? "Use this video" : "Use as reference" },
@@ -271,9 +318,14 @@ struct MatchChatView: View {
         }
         .sheet(isPresented: $showHistory) { history.presentationDetents([.medium, .large]) }
         .confirmationDialog("Add", isPresented: $showAddMenu) {
-            Button("Your video") { picking = .video }
-            Button("A style you love (reference)") { picking = .reference }
+            Button("Your video") { pickAfterMenu(.video) }
+            Button("A style you love (reference)") { pickAfterMenu(.reference) }
         }
+    }
+
+    /// The gallery opens once the Add menu has finished closing (presenting while it closes can be refused).
+    private func pickAfterMenu(_ kind: PickKind) {
+        Task { try? await Task.sleep(nanoseconds: 350_000_000); picking = kind }
     }
 
     // MARK: pieces
@@ -302,11 +354,19 @@ struct MatchChatView: View {
     @ViewBuilder private func sellyStage(file: String, still: String) -> some View {
         ZStack {
             if let url = assets.url(file) {
-                SellyVideo(url: url, loopSeconds: 4.0, poster: assets.url(still), skipIntro: true).id(file)
+                SellyVideo(url: url, loopSeconds: 4.0, poster: assets.url(still), skipIntro: true, neutralShadows: true).id(file)
             } else if let url = assets.url(still) {
-                SellyStill(url: url)
+                SellyStill(url: url, neutralShadows: true)
             }
         }
+        // Build 132 (PO on 131: "en el video hay una raya"): the same soft edges as the Home stage, so the video's
+        // first/last rows never show as a line; the shadows are keyed neutral (no blue blotches on this backdrop).
+        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.07),
+                                     .init(color: .black, location: 0.93), .init(color: .clear, location: 1)],
+                             startPoint: .top, endPoint: .bottom))
+        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.04),
+                                     .init(color: .black, location: 0.96), .init(color: .clear, location: 1)],
+                             startPoint: .leading, endPoint: .trailing))
         .aspectRatio(4.0 / 3.0, contentMode: .fit)
         .accessibilityHidden(true)
     }
@@ -476,13 +536,23 @@ struct MatchChatView: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 10) {
-            let hasAttachments = chat.video != nil && chat.projectID == nil || chat.reference != nil
+            let hasAttachments = (chat.video != nil || chat.loadingVideo != nil) && chat.projectID == nil
+                || chat.reference != nil || chat.loadingReference != nil
+            if let notice = chat.notice {
+                Text(notice).font(CS.jakarta(12, .semibold)).foregroundStyle(CS.accent)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("matchNotice")
+            }
             if hasAttachments {
                 HStack(spacing: 10) {
-                    if let video = chat.video, chat.projectID == nil {
+                    if let percent = chat.loadingVideo, chat.projectID == nil {
+                        loadingChip(title: "Video", percent: percent)
+                    } else if let video = chat.video, chat.projectID == nil {
                         chip(title: "Video", detail: MatchChat.clock(video.duration), thumb: chat.videoThumb) { chat.video = nil }
                     }
-                    if let reference = chat.reference {
+                    if let percent = chat.loadingReference {
+                        loadingChip(title: "Reference", percent: percent)
+                    } else if let reference = chat.reference {
                         chip(title: "Reference", detail: MatchChat.clock(reference.duration), thumb: chat.referenceThumb) { chat.reference = nil }
                     }
                 }
@@ -514,7 +584,6 @@ struct MatchChatView: View {
                         .frame(width: 44, height: 44).background(Circle().fill(CS.brandGradient))
                         .opacity(chat.canSend ? 1 : 0.45)
                 }
-                .disabled(!chat.canSend)
                 .accessibilityLabel("Send")
             }
             if typing || hasAttachments {
@@ -541,6 +610,19 @@ struct MatchChatView: View {
             Spacer(minLength: 4)
             Button(action: remove) { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(CS.wiSecondary) }
                 .accessibilityLabel("Remove \(title)")
+        }
+        .padding(.horizontal, 8).frame(width: 150, height: 40)
+        .background(CS.accentSoft, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func loadingChip(title: String, percent: Int) -> some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small).tint(CS.accent).frame(width: 28, height: 28)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: title).font(CS.jakarta(12, .bold)).foregroundStyle(CS.wiInk)
+                Text(percent > 0 ? "Getting it… \(percent)%" : "Getting it…").font(CS.jakarta(11, .medium)).foregroundStyle(CS.wiSecondary)
+            }
+            Spacer(minLength: 4)
         }
         .padding(.horizontal, 8).frame(width: 150, height: 40)
         .background(CS.accentSoft, in: RoundedRectangle(cornerRadius: 14))
