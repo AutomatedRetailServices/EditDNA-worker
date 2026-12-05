@@ -25,6 +25,7 @@ final class CloneLayersTests: XCTestCase {
     /// Only the person (white in the matte) shows; the rest is clear.
     @MainActor
     func testKeyedShowsOnlyThePerson() {
+        executionTimeAllowance = 240   // whichever test does the first GPU render on the CI simulator can take > 60 s
         let w: CGFloat = 40, h: CGFloat = 40
         let red = CIImage(color: CIColor(red: 1, green: 0, blue: 0)).cropped(to: CGRect(x: 0, y: 0, width: w, height: h))
         let black = CIImage(color: .black).cropped(to: CGRect(x: w, y: 0, width: w, height: h))
