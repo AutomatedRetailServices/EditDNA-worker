@@ -68,7 +68,7 @@ struct MainTabView: View {
             case .edits:
                 ProjectsView(selectTab: select)
             case .match:
-                MatchComingSoonView(selectTab: select)
+                MatchChatView(selectTab: select)   // 5 Dec (PO): Match v2, a chat with Selly
             case .shopBoard:
                 ShopBoardsTabView(selectTab: select)
             case .plan:

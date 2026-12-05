@@ -252,6 +252,8 @@ struct DesignScreenshotRoot: View {
         case "create_menu":
             CreateWithMenu(selected: .create) { _ in }
         case "match":
+            MatchChatView(selectTab: { _ in })
+        case "match_old":
             MatchComingSoonView(selectTab: { _ in })
         case "mix_progress", "mix_results":
             MixProgressView(mixID: "preview_mix", onLeave: {})

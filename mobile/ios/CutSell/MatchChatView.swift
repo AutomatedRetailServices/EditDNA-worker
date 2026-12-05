@@ -1,0 +1,608 @@
+import Photos
+import Speech
+import SwiftUI
+import AVFoundation
+
+/// Match v2 (PO 5 Dec 2026, Figma "📱 Diseño nuevo · 2 dic" §11, frames 3181:75, 3181:94, 3182:141, 3182:177):
+/// a chat with Selly, like Claude on the phone. "Hi, I'm Selly · What's on your mind?"; attach your video (and a
+/// reference), type or hold to talk, send. Selly cuts the video (the normal Clean Cut), then applies what was
+/// written through the Advanced edit catalogue (POST /v1/match/requests). The answer says what was done, what
+/// was not and why; follow-up requests go to the same video. Copying a reference is block 2: Selly says so.
+@MainActor
+final class MatchChat: ObservableObject {
+    enum Step: Int { case cut = 0, reference, graphics, style }
+
+    struct Answer: Equatable {
+        var done: [String] = []
+        var notDone: [String] = []
+        var cannot: [String] = []
+        var question: String?
+    }
+
+    enum Message: Identifiable, Equatable {
+        case user(id: UUID, text: String, video: String?, reference: String?)
+        case selly(id: UUID, text: String)
+        case result(id: UUID, answer: Answer)
+        var id: UUID {
+            switch self {
+            case .user(let id, _, _, _), .selly(let id, _), .result(let id, _): return id
+            }
+        }
+    }
+
+    @Published var video: LocalVideo?
+    @Published var videoThumb: UIImage?
+    @Published var reference: LocalVideo?
+    @Published var referenceThumb: UIImage?
+    @Published var text = ""
+    @Published var messages: [Message] = []
+    @Published var working: (step: Step, percent: Int, label: String)?
+    @Published var projectID: String?
+
+    let submitter = CutSubmitter()
+
+    var started: Bool { !messages.isEmpty }
+    var canSend: Bool { working == nil && (!text.trimmingCharacters(in: .whitespaces).isEmpty || (projectID == nil && video != nil)) }
+
+    func setVideo(_ picked: LocalVideo) async {
+        video = picked
+        videoThumb = await CutTracker.firstFrame(of: picked.previewURL ?? picked.url)
+    }
+
+    func setReference(_ picked: LocalVideo) async {
+        reference = picked
+        referenceThumb = await CutTracker.firstFrame(of: picked.previewURL ?? picked.url)
+    }
+
+    static func clock(_ seconds: Double) -> String {
+        let s = Int(seconds.rounded())
+        return String(format: "%d:%02d", s / 60, s % 60)
+    }
+
+    func send(appState: AppState) async {
+        guard canSend, let session = appState.session else { return }
+        let request = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasReference = reference != nil
+        messages.append(.user(id: UUID(), text: request,
+                              video: projectID == nil ? video.map { "Video " + Self.clock($0.duration) } : nil,
+                              reference: reference.map { "Reference " + Self.clock($0.duration) }))
+        text = ""
+        do {
+            if projectID == nil {
+                guard let video else {
+                    messages.append(.selly(id: UUID(), text: "Add your video with + and I'll get to work."))
+                    return
+                }
+                working = (.cut, 0, "Cutting your video…")
+                let id = try await submitter.submit(videos: [video], title: nil, mode: CutSubmitter.singleMode,
+                                                    audioOverlap: false, resumeProjectID: nil, appState: appState,
+                                                    progressRange: 0...0.4, label: "Match")
+                projectID = id
+                MatchHistory.add(id)
+                try await waitForCut(jobID: submitter.lastJobID)
+            }
+            guard let projectID else { return }
+            if request.isEmpty {
+                working = nil
+                messages.append(.result(id: UUID(), answer: Answer(done: ["Clean cut: mess-ups, pauses and retakes out"])))
+                return
+            }
+            working = (hasReference ? .reference : .graphics, 70, hasReference ? "Reading the reference…" : "Making your changes…")
+            struct Submitted: Decodable { let job_id: String }
+            let submitted: Submitted = try await APIClient.shared.request(
+                "/v1/match/requests", method: "POST",
+                body: JSONValue.object(["project_id": .string(projectID), "user_id": .string(session.userID),
+                                        "request": .string(String(request.prefix(300))),
+                                        "has_reference": .bool(hasReference)]), timeout: 30)
+            working = (.graphics, 80, "Making your changes…")
+            let answer = try await waitForAnswer(jobID: submitted.job_id)
+            working = (.style, 100, "Applying your style…")
+            try? await appState.refreshProjects()
+            working = nil
+            messages.append(.result(id: UUID(), answer: answer))
+            CutSellDiagnostics.log("match_answer", ["done": "\(answer.done.count)", "not_done": "\(answer.notDone.count)",
+                                                    "question": answer.question == nil ? "no" : "yes"])
+        } catch {
+            working = nil
+            CutSellDiagnostics.log("match_failed", Retry.fields(error))
+            messages.append(.selly(id: UUID(), text: Self.friendly(error)))
+        }
+    }
+
+    static func friendly(_ error: Error) -> String {
+        if case APIError.http(let code, _) = error, code == 429 {
+            return "That's a lot of changes this hour. Give me a few minutes and try again."
+        }
+        return "Something went wrong on my side. Your video is safe, try again."
+    }
+
+    /// The Clean Cut job, until its draft is ready (the percent moves 0 -> 60).
+    private func waitForCut(jobID: String?) async throws {
+        guard let jobID else { return }
+        for tick in 0..<900 {
+            let status: JobStatus = try await APIClient.shared.request("/v1/jobs/\(jobID)")
+            if status.state == "finished" { return }
+            if ["failed", "canceled", "stopped"].contains(status.state) { throw MatchError.cutFailed }
+            working = (.cut, min(60, status.progress.map { $0 * 6 / 10 } ?? tick / 3), "Cutting your video…")
+            try await Task.sleep(nanoseconds: 2_000_000_000)
+        }
+        throw MatchError.cutFailed
+    }
+
+    private func waitForAnswer(jobID: String) async throws -> Answer {
+        for _ in 0..<150 {
+            let status: JobStatus = try await APIClient.shared.request("/v1/jobs/\(jobID)")
+            if status.state == "finished", let result = status.result {
+                func list(_ key: String) -> [String] { result[key]?.arrayValue?.compactMap(\.stringValue) ?? [] }
+                return Answer(done: list("done"), notDone: list("not_done"), cannot: list("cannot"),
+                              question: result["question"]?.stringValue)
+            }
+            if ["failed", "canceled", "stopped"].contains(status.state) { throw MatchError.requestFailed }
+            try await Task.sleep(nanoseconds: 1_500_000_000)
+        }
+        throw MatchError.requestFailed
+    }
+
+    enum MatchError: Error { case cutFailed, requestFailed }
+}
+
+/// The videos made in Match (the ⟲ history list), newest first, kept on this iPhone only.
+enum MatchHistory {
+    private static let key = "cutsell.match.history"
+    static var ids: [String] { UserDefaults.standard.stringArray(forKey: key) ?? [] }
+    static func add(_ id: String) {
+        UserDefaults.standard.set(Array(([id] + ids.filter { $0 != id }).prefix(30)), forKey: key)
+    }
+}
+
+/// Hold to talk: on-device speech to text while the mic button is pressed (the words go into the text box).
+@MainActor
+final class HoldToTalk: ObservableObject {
+    @Published var listening = false
+    private let engine = AVAudioEngine()
+    private var request: SFSpeechAudioBufferRecognitionRequest?
+    private var task: SFSpeechRecognitionTask?
+
+    func start(onText: @escaping (String) -> Void) {
+        guard !listening else { return }
+        SFSpeechRecognizer.requestAuthorization { status in
+            Task { @MainActor in
+                guard status == .authorized, let recognizer = SFSpeechRecognizer(), recognizer.isAvailable else { return }
+                do {
+                    let session = AVAudioSession.sharedInstance()
+                    try session.setCategory(.record, mode: .measurement, options: .duckOthers)
+                    try session.setActive(true, options: .notifyOthersOnDeactivation)
+                    let request = SFSpeechAudioBufferRecognitionRequest()
+                    request.shouldReportPartialResults = true
+                    if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
+                    let input = self.engine.inputNode
+                    input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in
+                        request.append(buffer)
+                    }
+                    self.engine.prepare()
+                    try self.engine.start()
+                    self.request = request
+                    self.listening = true
+                    self.task = recognizer.recognitionTask(with: request) { result, _ in
+                        if let words = result?.bestTranscription.formattedString {
+                            Task { @MainActor in onText(words) }
+                        }
+                    }
+                } catch {
+                    CutSellDiagnostics.log("match_talk_failed", ["reason": String(describing: type(of: error))])
+                    self.stop()
+                }
+            }
+        }
+    }
+
+    func stop() {
+        guard listening || engine.isRunning else { return }
+        engine.stop()
+        engine.inputNode.removeTap(onBus: 0)
+        request?.endAudio()
+        task?.finish()
+        request = nil; task = nil
+        listening = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+}
+
+struct MatchChatView: View {
+    let selectTab: (MainTab) -> Void
+    @EnvironmentObject private var appState: AppState
+    @StateObject private var chat = MatchChat()
+    @StateObject private var talk = HoldToTalk()
+    @ObservedObject private var assets = DesignAssetStore.shared
+    @FocusState private var typing: Bool
+    @State private var picking: PickKind?
+    @State private var showAddMenu = false
+    @State private var openEditor: Project?
+    @State private var showHistory = false
+    @State private var showWhatIDid = false
+    @State private var saving: String?
+
+    enum PickKind: String, Identifiable { case video, reference; var id: String { rawValue } }
+
+    static let top = Color(fixed: 0x7C4DFF)
+    static let bottom = Color(fixed: 0xBACEFF)
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Self.top, Self.bottom], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            VStack(spacing: 0) {
+                topBar
+                if !chat.started {
+                    Spacer(minLength: 0)
+                    sellyStage(file: "selly_home_v3.mp4", still: "selly_home_final.png")
+                        .frame(height: typing ? 110 : 250)
+                    Text(verbatim: "Hi, I'm Selly")
+                        .font(CS.jakarta(15, .semibold)).foregroundStyle(.white.opacity(0.9)).padding(.top, 8)
+                    Text(verbatim: "What's on your mind?")
+                        .font(CS.jakarta(typing ? 24 : 28, .heavy)).foregroundStyle(.white)
+                        .accessibilityIdentifier("matchTitle")
+                    Spacer(minLength: 0)
+                } else {
+                    thread
+                }
+                composer.padding(.horizontal, 16).padding(.bottom, 8)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: typing)
+        .task { await assets.ensure() }
+        .fullScreenCover(item: $picking) { kind in
+            GalleryPickerView(
+                onCancel: { picking = nil },
+                onCreate: { _, assets, _, _ in
+                    picking = nil
+                    guard let asset = assets.first else { return }
+                    Task {
+                        guard let picked = try? await GalleryExport.export(asset, name: nil) else { return }
+                        if kind == .video { await chat.setVideo(picked) } else { await chat.setReference(picked) }
+                    }
+                },
+                initialMode: .single,
+                pickTitle: { _ in kind == .video ? "Use this video" : "Use as reference" },
+                pickLimit: 1
+            )
+        }
+        .fullScreenCover(item: $openEditor) { project in
+            NavigationStack { DraftEditorView(project: project) }
+        }
+        .sheet(isPresented: $showHistory) { history.presentationDetents([.medium, .large]) }
+        .confirmationDialog("Add", isPresented: $showAddMenu) {
+            Button("Your video") { picking = .video }
+            Button("A style you love (reference)") { picking = .reference }
+        }
+    }
+
+    // MARK: pieces
+
+    private var topBar: some View {
+        HStack {
+            glassButton("chevron.left", label: "Back") { selectTab(.home) }
+            Spacer()
+            if chat.started {
+                Text(verbatim: "Selly").font(CS.jakarta(17, .bold)).foregroundStyle(.white)
+                Spacer()
+            }
+            glassButton("clock.arrow.circlepath", label: "History") { showHistory = true }
+        }
+        .padding(.horizontal, 20).padding(.top, 8)
+    }
+
+    private func glassButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
+                .frame(width: 44, height: 44).background(Circle().fill(.white.opacity(0.22)))
+        }
+        .accessibilityLabel(label)
+    }
+
+    @ViewBuilder private func sellyStage(file: String, still: String) -> some View {
+        ZStack {
+            if let url = assets.url(file) {
+                SellyVideo(url: url, loopSeconds: 4.0, poster: assets.url(still), skipIntro: true).id(file)
+            } else if let url = assets.url(still) {
+                SellyStill(url: url)
+            }
+        }
+        .aspectRatio(4.0 / 3.0, contentMode: .fit)
+        .accessibilityHidden(true)
+    }
+
+    private var thread: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 16) {
+                    ForEach(chat.messages) { message in
+                        row(message).id(message.id)
+                    }
+                    if let working = chat.working { workingView(working) .id("working") }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: chat.messages.count) { _, _ in
+                if let last = chat.messages.last?.id { withAnimation { proxy.scrollTo(last, anchor: .bottom) } }
+            }
+        }
+    }
+
+    @ViewBuilder private func row(_ message: MatchChat.Message) -> some View {
+        switch message {
+        case .user(_, let text, let video, let reference):
+            HStack {
+                Spacer(minLength: 60)
+                VStack(alignment: .leading, spacing: 8) {
+                    if video != nil || reference != nil {
+                        HStack(spacing: 6) {
+                            ForEach([video, reference].compactMap { $0 }, id: \.self) { chip in
+                                Text("▶ " + chip).font(CS.jakarta(11, .bold)).foregroundStyle(.white)
+                                    .padding(.horizontal, 8).padding(.vertical, 5)
+                                    .background(.white.opacity(0.28), in: RoundedRectangle(cornerRadius: 9))
+                            }
+                        }
+                    }
+                    if !text.isEmpty {
+                        Text(text).font(CS.jakarta(14, .medium)).foregroundStyle(.white)
+                    }
+                }
+                .padding(14)
+                .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 22))
+            }
+        case .selly(_, let text):
+            HStack(alignment: .top, spacing: 10) {
+                avatar
+                Text(text).font(CS.jakarta(15, .semibold)).foregroundStyle(.white)
+                Spacer(minLength: 20)
+            }
+        case .result(_, let answer):
+            resultView(answer)
+        }
+    }
+
+    private var avatar: some View {
+        Text(verbatim: "S").font(CS.jakarta(14, .bold)).foregroundStyle(CS.accent)
+            .frame(width: 36, height: 36).background(Circle().fill(.white.opacity(0.9)))
+    }
+
+    private func workingView(_ working: (step: MatchChat.Step, percent: Int, label: String)) -> some View {
+        VStack(spacing: 10) {
+            sellyStage(file: CreateWithMode.create.videoFile, still: CreateWithMode.create.cardFile).frame(height: 220)
+            Text(working.label).font(CS.jakarta(20, .heavy)).foregroundStyle(.white)
+            Text("Step \(working.step.rawValue + 1) of 4  ·  \(working.percent) %")
+                .font(CS.jakarta(13, .semibold)).foregroundStyle(.white.opacity(0.85))
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.3))
+                Capsule().fill(.white).frame(width: 200 * CGFloat(working.percent) / 100)
+            }
+            .frame(width: 200, height: 6)
+            HStack(spacing: 0) {
+                ForEach(Array(["Cut", "Reference", "Graphics", "Style"].enumerated()), id: \.offset) { i, name in
+                    VStack(spacing: 6) {
+                        Circle().fill(.white.opacity(i <= working.step.rawValue ? 1 : 0.35)).frame(width: 10, height: 10)
+                        Text(name).font(CS.jakarta(11, .semibold)).foregroundStyle(.white.opacity(i <= working.step.rawValue ? 1 : 0.7))
+                    }
+                    .frame(width: 66)
+                }
+            }
+            Text(verbatim: "You can leave the app. I'll ping you when it's ready.")
+                .font(CS.jakarta(12, .medium)).foregroundStyle(.white.opacity(0.85)).padding(.top, 8)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func resultView(_ answer: MatchChat.Answer) -> some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 10) {
+                avatar
+                Text(answer.question ?? (answer.done.isEmpty ? "I couldn't change anything this time." : "Ready! It sells now 🛒"))
+                    .font(CS.jakarta(17, .heavy)).foregroundStyle(.white)
+                Spacer(minLength: 0)
+            }
+            if answer.question == nil, !answer.done.isEmpty, let project = currentProject {
+                Button { openEditor = project } label: {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 22).fill(Color(fixed: 0x22232F))
+                        if let thumb = chat.videoThumb {
+                            Image(uiImage: thumb).resizable().scaledToFill().clipShape(RoundedRectangle(cornerRadius: 22))
+                        }
+                        Image(systemName: "play.fill").font(.system(size: 18, weight: .bold)).foregroundStyle(CS.wiInk)
+                            .frame(width: 48, height: 48).background(Circle().fill(.white.opacity(0.9)))
+                    }
+                    .frame(width: 200, height: 356)
+                    .shadow(color: Color(fixed: 0x1A0D4D, opacity: 0.35), radius: 14, y: 10)
+                }
+                .accessibilityLabel("Play your video")
+                HStack(spacing: 10) {
+                    Button { openEditor = project } label: {
+                        Text(verbatim: "Open in Edit").font(CS.jakarta(15, .bold)).foregroundStyle(CS.accent)
+                            .frame(maxWidth: .infinity, minHeight: 46).background(Capsule().fill(.white))
+                    }
+                    Button { Task { await save(project.projectID) } } label: {
+                        Text(saving ?? "Save video").font(CS.jakarta(15, .bold)).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 46).background(Capsule().fill(.white.opacity(0.22)))
+                    }
+                    .disabled(saving != nil)
+                }
+            }
+            if !answer.done.isEmpty {
+                Button { showWhatIDid.toggle() } label: {
+                    HStack {
+                        Text("✓  What I did · \(answer.done.count) change\(answer.done.count == 1 ? "" : "s")")
+                            .font(CS.jakarta(14, .bold))
+                        Spacer()
+                        Image(systemName: showWhatIDid ? "chevron.down" : "chevron.right").font(.system(size: 13, weight: .bold))
+                    }
+                    .foregroundStyle(.white).padding(.horizontal, 16).frame(minHeight: 48)
+                    .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 18))
+                }
+                if showWhatIDid {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(answer.done, id: \.self) { Text("✓ " + $0) }
+                    }
+                    .font(CS.jakarta(13, .medium)).foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            let couldnt = answer.cannot + answer.notDone
+            if !couldnt.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(couldnt.count == 1 ? "1 thing I couldn't do yet" : "\(couldnt.count) things I couldn't do yet")
+                        .font(CS.jakarta(12, .bold))
+                    ForEach(couldnt, id: \.self) { Text("• " + $0).font(CS.jakarta(12, .medium)) }
+                }
+                .foregroundStyle(.white.opacity(0.9)).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if answer.question == nil {
+                HStack(spacing: 8) {
+                    ForEach(["Shorter", "Bigger captions", "Add price tag"], id: \.self) { idea in
+                        Button { chat.text = idea == "Add price tag" ? "Add a price tag" : idea == "Shorter" ? "Make it shorter" : "Make the captions bigger" } label: {
+                            Text(idea).font(CS.jakarta(13, .semibold)).foregroundStyle(.white)
+                                .padding(.horizontal, 12).frame(minHeight: 34)
+                                .background(Capsule().fill(.white.opacity(0.22)))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var currentProject: Project? {
+        guard let id = chat.projectID else { return nil }
+        return appState.projects.first { $0.projectID == id }
+    }
+
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            let hasAttachments = chat.video != nil && chat.projectID == nil || chat.reference != nil
+            if hasAttachments {
+                HStack(spacing: 10) {
+                    if let video = chat.video, chat.projectID == nil {
+                        chip(title: "Video", detail: MatchChat.clock(video.duration), thumb: chat.videoThumb) { chat.video = nil }
+                    }
+                    if let reference = chat.reference {
+                        chip(title: "Reference", detail: MatchChat.clock(reference.duration), thumb: chat.referenceThumb) { chat.reference = nil }
+                    }
+                }
+            }
+            HStack(alignment: .bottom, spacing: 10) {
+                if !(typing || hasAttachments) {
+                    Button { showAddMenu = true } label: {
+                        Image(systemName: "plus").font(.system(size: 18, weight: .bold)).foregroundStyle(CS.wiInk)
+                            .frame(width: 40, height: 40).background(Circle().fill(CS.accentSoft))
+                    }
+                    .accessibilityLabel("Add your video or a reference")
+                }
+                TextField(chat.working != nil ? "Selly is editing…" : talk.listening ? "Listening…" : chat.started ? "Ask for a change…" : "Type or hold to talk",
+                          text: $chat.text, axis: .vertical)
+                    .font(CS.jakarta(15, .medium)).foregroundStyle(CS.wiInk)
+                    .lineLimit(1...4).focused($typing).padding(.vertical, 10)
+                    .disabled(chat.working != nil)
+                    .accessibilityIdentifier("matchText")
+                Image(systemName: "mic.fill").font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(talk.listening ? .white : CS.wiInk)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(talk.listening ? CS.accent : CS.accentSoft))
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .onChanged { _ in talk.start { words in chat.text = words } }
+                        .onEnded { _ in talk.stop() })
+                    .accessibilityLabel("Hold to talk")
+                Button { typing = false; Task { await chat.send(appState: appState) } } label: {
+                    Image(systemName: "arrow.up").font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
+                        .frame(width: 44, height: 44).background(Circle().fill(CS.brandGradient))
+                        .opacity(chat.canSend ? 1 : 0.45)
+                }
+                .disabled(!chat.canSend)
+                .accessibilityLabel("Send")
+            }
+            if typing || hasAttachments {
+                HStack(spacing: 8) {
+                    if chat.projectID == nil { addPill("+ Video") { picking = .video } }
+                    addPill("+ Reference") { picking = .reference }
+                }
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 28).fill(.white).shadow(color: Color(fixed: 0x1A1A4D, opacity: 0.15), radius: 20, y: 6))
+    }
+
+    private func chip(title: String, detail: String, thumb: UIImage?, remove: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            Group {
+                if let thumb { Image(uiImage: thumb).resizable().scaledToFill() } else { Color(fixed: 0x2E3040) }
+            }
+            .frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: 7))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: title).font(CS.jakarta(12, .bold)).foregroundStyle(CS.wiInk)
+                Text(detail).font(CS.jakarta(11, .medium)).foregroundStyle(CS.wiSecondary)
+            }
+            Spacer(minLength: 4)
+            Button(action: remove) { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(CS.wiSecondary) }
+                .accessibilityLabel("Remove \(title)")
+        }
+        .padding(.horizontal, 8).frame(width: 150, height: 40)
+        .background(CS.accentSoft, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func addPill(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(verbatim: title).font(CS.jakarta(12, .semibold)).foregroundStyle(CS.wiInk)
+                .padding(.horizontal, 12).frame(minHeight: 28).background(Capsule().fill(CS.accentSoft))
+        }
+    }
+
+    private var history: some View {
+        NavigationStack {
+            List {
+                let projects = MatchHistory.ids.compactMap { id in appState.projects.first { $0.projectID == id } }
+                if projects.isEmpty {
+                    Text("Your matches show up here.").foregroundStyle(CS.wiSecondary)
+                }
+                ForEach(projects) { project in
+                    Button(project.title) { showHistory = false; openEditor = project }
+                }
+            }
+            .navigationTitle("Your matches")
+        }
+    }
+
+    /// "Save video": the same export the editor uses, then into Photos.
+    private func save(_ projectID: String) async {
+        guard let session = appState.session else { return }
+        saving = "Saving…"
+        defer { Task { try? await Task.sleep(nanoseconds: 2_500_000_000); saving = nil } }
+        do {
+            let snap: DraftSnapshot = try await APIClient.shared.request("/v1/projects/\(projectID)/draft",
+                                                                         query: [URLQueryItem(name: "user_id", value: session.userID)])
+            let sources = snap.sources.compactMap { object -> JSONValue? in
+                guard let sid = object["source_asset_id"], let uri = object["uri"] else { return nil }
+                return .object(["source_asset_id": sid, "original_name": object["original_name"] ?? .string("video.mp4"), "uri": uri])
+            }
+            let response: ExportSubmitResponse = try await APIClient.shared.request(
+                "/v1/exports/jobs", method: "POST",
+                body: JSONValue.object(["project_id": .string(projectID), "user_id": .string(session.userID),
+                                        "draft": snap.draft, "sources": .array(sources)]))
+            var link: URL?
+            for _ in 0..<600 {
+                let job: JobStatus = try await APIClient.shared.request("/v1/jobs/\(response.jobID)")
+                if job.state == "finished" { link = job.result?["download_url"]?.stringValue.flatMap(URL.init(string:)); break }
+                if ["failed", "canceled"].contains(job.state) { break }
+                try await Task.sleep(nanoseconds: 1_500_000_000)
+            }
+            guard let link else { saving = "Couldn't save"; return }
+            let (temporary, _) = try await URLSession.shared.download(from: link)
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("CutSell-Match-\(UUID().uuidString).mp4")
+            try FileManager.default.moveItem(at: temporary, to: file)
+            try await PHPhotoLibrary.shared().performChanges {
+                PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: file)
+            }
+            try? FileManager.default.removeItem(at: file)
+            saving = "Saved ✓"
+        } catch {
+            CutSellDiagnostics.log("match_save_failed", Retry.fields(error))
+            saving = "Couldn't save"
+        }
+    }
+}
