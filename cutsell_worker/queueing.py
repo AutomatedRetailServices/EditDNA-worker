@@ -149,6 +149,24 @@ def enqueue_clone(payload: dict, *, queue=None, kind: str | None = "mix", timeou
     return QueueSubmission(job_id=str(job.id), queue_name=str(getattr(target, "name", "cutsell")))
 
 
+def enqueue_match(payload: dict, *, queue=None, kind: str | None = "match", timeout: int = 300) -> QueueSubmission:
+    """Match / Advanced edit (PO 5 Dec 2026): one written request on an existing draft
+    (cutsell_worker.match_job). Gated per hour like other paid work."""
+    guard(str(payload.get("user_id") or ""), kind)
+    target = queue or get_queue()
+    job = target.enqueue(
+        "cutsell_worker.match_job.run_match_request",
+        payload,
+        job_timeout=timeout,
+        result_ttl=86400,
+        failure_ttl=86400,
+        meta={"user_id": str(payload.get("user_id") or ""), "project_id": str(payload.get("project_id") or ""),
+              "match": True},
+    )
+    threading.Thread(target=wake_worker, name="wake-worker", daemon=True).start()
+    return QueueSubmission(job_id=str(job.id), queue_name=str(getattr(target, "name", "cutsell")))
+
+
 def enqueue_captions(payload: dict, *, queue=None, timeout: int = 900) -> QueueSubmission:
     """Plan my week: posting captions for planned videos that do not have one yet (written once)."""
     target = queue or get_queue()

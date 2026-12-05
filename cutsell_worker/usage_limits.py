@@ -183,6 +183,8 @@ HOURLY_LIMITS = {
     "batch": 10,
     "video_ready": 200,
     "retry": 30,
+    # Match / Advanced edit (PO 5 Dec 2026): one Claude call per written request (~0.03 USD).
+    "match": 30,
 }
 
 

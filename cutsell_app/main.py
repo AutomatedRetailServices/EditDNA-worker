@@ -422,7 +422,7 @@ def submit_flow_b(payload: FlowBSubmitRequest):
 def capabilities():
     """What this server can do (the app checks before using a newer flow; an older server answers 404)."""
     return {"audio_first": True, "video_ready": True, "idempotent_multipart_complete": True, "mix": True,
-            "plan_week": True, "clone_layers": True}
+            "plan_week": True, "clone_layers": True, "match": True}
 
 
 class CloneFile(BaseModel):
@@ -457,6 +457,25 @@ def submit_clone(payload: CloneSubmitRequest):
         })
     except ProcessingLimitError:
         raise HTTPException(status_code=429, detail="processing_concurrency_limit", headers={"Retry-After": "60"})
+    return {"job_id": submission.job_id, "queue": submission.queue_name}
+
+
+class MatchRequest(BaseModel):
+    project_id: str = Field(min_length=1, max_length=200)
+    user_id: str = Field(min_length=1, max_length=200)
+    request: str = Field(min_length=1, max_length=300)
+    has_reference: bool = False
+
+
+@app.post("/v1/match/requests", status_code=status.HTTP_202_ACCEPTED)
+def submit_match_request(payload: MatchRequest):
+    """Match v1 / Advanced edit (PO 5 Dec 2026): one written request on this project's saved draft. The answer
+    (what was done / not done / a question) is the job result (GET /v1/jobs/{job_id})."""
+    from cutsell_worker.queueing import enqueue_match
+    try:
+        submission = enqueue_match(payload.model_dump())
+    except ProcessingLimitError:
+        raise HTTPException(status_code=429, detail="match_hourly_limit", headers={"Retry-After": "300"})
     return {"job_id": submission.job_id, "queue": submission.queue_name}
 
 

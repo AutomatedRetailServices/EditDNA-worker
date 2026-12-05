@@ -139,3 +139,69 @@ def test_question_and_garbage_replies_change_nothing():
     assert junk["done"] == [] and junk["draft"] == _draft()
     empty = ae.handle_request("   ", _draft(), lambda s, u: pytest.fail("no call for an empty request"))
     assert empty["question"]
+
+
+# ---------------------------------------------------------------- the worker job and the API
+
+class _Store:
+    def __init__(self, draft):
+        self.snapshot = {"draft": draft, "revision": 3}
+        self.saved = []
+
+    def get_draft_snapshot(self, *, user_id, project_id):
+        return self.snapshot
+
+    def save_draft_snapshot(self, *, user_id, project_id, draft, expected_revision):
+        self.saved.append((draft, expected_revision))
+        return {"revision": expected_revision + 1}
+
+
+def test_match_job_saves_one_undo_step_and_reports():
+    from cutsell_worker.match_job import REFERENCE_NOT_YET, run_match_request
+    store = _Store(_draft())
+    reply = json.dumps({"actions": [{"type": "caption_settings", "preset": "yellow"},
+                                    {"type": "add_sound", "sfx_id": "nope", "at": 1}], "cannot": []})
+    out = run_match_request({"user_id": "u", "project_id": "p1", "request": "amarillo", "has_reference": True},
+                            call_model=lambda s, u: reply, store=store)
+    assert out["done"] == ["Changed the captions"]
+    assert out["not_done"] and out["not_done"][0].startswith("add_sound")
+    assert REFERENCE_NOT_YET in out["cannot"]
+    assert len(store.saved) == 1 and store.saved[0][1] == 3 and out["revision"] == 4
+    assert store.saved[0][0]["caption_preset"] == "yellow"
+
+
+def test_match_job_model_failure_changes_nothing():
+    from cutsell_worker.match_job import run_match_request
+    store = _Store(_draft())
+
+    def broken(system, user):
+        raise RuntimeError("Anthropic HTTP 500")
+    out = run_match_request({"user_id": "u", "project_id": "p1", "request": "zoom"}, call_model=broken, store=store)
+    assert out["done"] == [] and store.saved == [] and out["cannot"]
+
+
+def test_match_job_question_saves_nothing():
+    from cutsell_worker.match_job import run_match_request
+    store = _Store(_draft())
+    out = run_match_request({"user_id": "u", "project_id": "p1", "request": "quita lo malo"},
+                            call_model=lambda s, u: json.dumps({"actions": [], "question": "¿Cuál parte?"}),
+                            store=store)
+    assert out["question"] == "¿Cuál parte?" and store.saved == []
+
+
+def test_match_api_enqueues_and_limits(monkeypatch):
+    from fastapi.testclient import TestClient
+    import cutsell_app.main as api
+    from cutsell_worker import queueing
+    from cutsell_worker.queueing import ProcessingLimitError, QueueSubmission
+    seen = []
+    monkeypatch.setattr(queueing, "enqueue_match", lambda payload: seen.append(payload) or QueueSubmission("j1", "q"))
+    body = {"project_id": "p1", "user_id": "u", "request": "subtítulos amarillos", "has_reference": False}
+    response = TestClient(api.app).post("/v1/match/requests", json=body)
+    assert response.status_code == 202 and response.json()["job_id"] == "j1" and seen[0]["request"] == body["request"]
+    assert TestClient(api.app).post("/v1/match/requests", json={**body, "request": ""}).status_code == 422
+
+    def full(payload):
+        raise ProcessingLimitError("match_hourly_limit")
+    monkeypatch.setattr(queueing, "enqueue_match", full)
+    assert TestClient(api.app).post("/v1/match/requests", json=body).status_code == 429
