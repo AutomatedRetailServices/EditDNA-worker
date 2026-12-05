@@ -289,6 +289,10 @@ def use_pending_kit(draft: dict, *, user_id: str, project_id: str, io: Optional[
     return draft, done, failed
 
 
+#: What the editor may ask for directly (no model): graphic text / look, removing a graphic.
+DIRECT_ACTIONS = ("update_graphic", "remove_graphic")
+
+
 def run_match_request(payload: dict, *, call_model: Optional[Callable[[str, str], str]] = None,
                       store=None, fetch: Optional[Callable] = None, call_vision=None, transcribe=None,
                       make_graphic=None, upload_graphic=None, kit=None, io: Optional[KitIO] = None) -> dict:
@@ -341,7 +345,13 @@ def run_match_request(payload: dict, *, call_model: Optional[Callable[[str, str]
             _LOG.warning("match_reference_failed %s", exc.__class__.__name__)
             not_copied = ["I couldn't read that reference video. Nothing from it was applied."]
     generic = request.strip().lower() in ("", "match", "copy this style", "copy", "copy the style")
-    if not (reference_uri and generic):
+    direct = [a for a in payload.get("direct_actions") or [] if isinstance(a, dict)
+              and a.get("type") in DIRECT_ACTIONS][:4]
+    if direct:
+        # Edit's own buttons (change a graphic's text): no model call, the same checks and drawing.
+        applied = advanced_edit.apply_actions(draft, direct, validate=draft_from_dict, kit=kit)
+        out = {"draft": applied.draft, "done": applied.done, "not_done": applied.not_done, "question": None, "cannot": []}
+    elif not (reference_uri and generic):
         try:
             out = advanced_edit.handle_request(request, draft, call_model, validate=draft_from_dict, kit=kit)
         except Exception as exc:   # the model or the network failed: nothing changed by the request, say so plainly

@@ -1,6 +1,7 @@
 """Standalone FastAPI entrypoint for the clean CutSell mobile backend."""
 from __future__ import annotations
 
+import json
 import logging
 
 from copy import deepcopy
@@ -323,8 +324,32 @@ def _hydrate_snapshot_assets(snapshot: dict[str, Any]) -> dict[str, Any]:
             broll.append(entry)
         if broll:
             draft["broll_sources"] = broll
+        # Mi kit colour filter: a short link to the .cube in this project, for the iPhone preview and export.
+        color = draft.get("color_filter")
+        if isinstance(color, dict) and color.get("uri"):
+            try:
+                draft["color_filter"] = {**color, "preview_url": _sign_project_file(
+                    str(color["uri"]), user_id=user_id, project_id=project_id, suffix=".cube")}
+            except Exception:
+                draft["color_filter"] = {k: v for k, v in color.items() if k != "preview_url"}
         out["draft"] = draft
     return out
+
+
+def _sign_project_file(uri: str, *, user_id: str, project_id: str, suffix: str, seconds: int = 3600) -> str:
+    """A GET link to one file of THIS project (never another user's, never another type)."""
+    import boto3
+    from cutsell_worker.config import load_runtime_config
+    from cutsell_worker.storage import parse_s3_uri
+    from cutsell_worker.uploads import scoped_upload_prefix
+    bucket, key = parse_s3_uri(uri)
+    if not key.startswith(scoped_upload_prefix(user_id=user_id, project_id=project_id)) or not key.endswith(suffix):
+        raise ValueError("file is outside this project")
+    config = load_runtime_config()
+    if bucket != config.s3_bucket:
+        raise ValueError("file is in another storage")
+    client = boto3.client("s3", region_name=config.aws_region or "auto")
+    return client.generate_presigned_url("get_object", Params={"Bucket": bucket, "Key": key}, ExpiresIn=seconds)
 
 
 @app.get("/v1/healthz")
@@ -494,6 +519,31 @@ def submit_match_request(payload: MatchRequest):
     return {"job_id": submission.job_id, "queue": submission.queue_name}
 
 
+class GraphicEditRequest(BaseModel):
+    project_id: str = Field(min_length=1, max_length=200)
+    user_id: str = Field(min_length=1, max_length=200)
+    overlay_id: str = Field(min_length=1, max_length=200)
+    fields: dict = Field(default_factory=dict)
+    remove: bool = False
+
+
+@app.post("/v1/match/graphics", status_code=status.HTTP_202_ACCEPTED)
+def edit_graphic(payload: GraphicEditRequest):
+    """Edit's graphic panel: change an animated graphic's text (drawn again on the worker) or remove it.
+    No model call (no per-use cost); the answer is the job result like a Match request."""
+    from cutsell_worker.queueing import enqueue_match
+    if len(json.dumps(payload.fields)) > 2000:
+        raise HTTPException(status_code=422, detail="fields_too_long")
+    action = ({"type": "remove_graphic", "overlay_id": payload.overlay_id} if payload.remove
+              else {"type": "update_graphic", "overlay_id": payload.overlay_id, "fields": payload.fields})
+    try:
+        submission = enqueue_match({"project_id": payload.project_id, "user_id": payload.user_id,
+                                    "request": "edit graphic", "direct_actions": [action]})
+    except ProcessingLimitError:
+        raise HTTPException(status_code=429, detail="match_hourly_limit", headers={"Retry-After": "300"})
+    return {"job_id": submission.job_id, "queue": submission.queue_name}
+
+
 class VideoReadyRequest(BaseModel):
     user_id: str
     uri: str
@@ -578,6 +628,9 @@ def _source_available(uri: str) -> bool:
 def _strip_signed_links(draft: dict[str, Any]) -> dict[str, Any]:
     """Signed links are added when a draft is read; they expire, so they are never stored."""
     out = dict(draft)
+    color = out.get("color_filter")
+    if isinstance(color, dict) and "preview_url" in color:
+        out["color_filter"] = {k: v for k, v in color.items() if k != "preview_url"}
     for key, field in (("media_overlays", "preview_url"), ("broll_sources", "playback_url"),
                        ("broll_sources", "playback_expires_in")):
         items = out.get(key)

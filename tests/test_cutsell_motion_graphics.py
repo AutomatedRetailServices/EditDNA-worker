@@ -153,3 +153,38 @@ def test_graphic_actions_queue_then_the_job_draws_and_places_them():
 def test_prompt_lists_graphics_and_their_fields():
     prompt = ae.system_prompt()
     assert "add_graphic" in prompt and "price: price, label?, old_price?" in prompt and "generated" in prompt
+
+
+def test_direct_graphic_edit_needs_no_model(monkeypatch):
+    from fastapi.testclient import TestClient
+    import cutsell_app.main as api
+    from cutsell_worker import queueing
+    from cutsell_worker.match_job import run_match_request
+    from cutsell_worker.queueing import QueueSubmission
+    seen = []
+    monkeypatch.setattr(queueing, "enqueue_match", lambda payload, **kw: seen.append(payload) or QueueSubmission("j", "q"))
+    r = TestClient(api.app).post("/v1/match/graphics", json={"project_id": "p1", "user_id": "u", "overlay_id": "graphic-1",
+                                                             "fields": {"price": "$19"}})
+    assert r.status_code == 202 and seen[0]["direct_actions"][0]["type"] == "update_graphic"
+
+    draft = _draft()
+    draft["media_overlays"] = [{"overlay_id": "graphic-1", "kind": "video", "uri": "s3://b/g.mp4", "start": 1.0, "end": 4.0,
+                                "x": 0.5, "y": 0.5, "width": 1.0, "layout": "full", "matte": "side_by_side",
+                                "motion_graphic": {"template": "price", "fields": {"price": "$29"}, "seconds": 3.0}}]
+
+    class Store:
+        saved = []
+
+        def get_draft_snapshot(self, **_):
+            return {"draft": draft, "revision": 1}
+
+        def save_draft_snapshot(self, *, draft, expected_revision, **_):
+            self.saved.append(draft)
+            return {"revision": 2}
+
+    store = Store()
+    out = run_match_request({**seen[0], "direct_actions": seen[0]["direct_actions"] + [{"type": "remove_clip", "clip_id": "a"}]},
+                            call_model=lambda s, u: pytest.fail("no model call"), store=store, kit={},
+                            make_graphic=lambda spec, dest: (dest, spec), upload_graphic=lambda l, n: f"s3://b/{n}")
+    assert out["done"] == ["Changed the price graphic"]                    # remove_clip is not a direct action
+    assert store.saved[-1]["media_overlays"][0]["motion_graphic"]["fields"]["price"] == "$19"
