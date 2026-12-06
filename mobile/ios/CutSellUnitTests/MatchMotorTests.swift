@@ -109,4 +109,36 @@ final class MatchMotorTests: XCTestCase {
         var warm = ColorAdjustValues(); warm.temperature = 0.5
         XCTAssertFalse(warm.isNeutral)
     }
+
+    /// Two-shot transitions: same fitting as transitions.cross_cuts, and the frames ffmpeg's xfade draws.
+    func testCrossCutsAndFrames() {
+        let items: [[String: JSONValue]] = [
+            ["transition_id": .string("t1"), "after_clip_id": .string("a"), "style": .string("crossfade"), "duration": .number(0.6)],
+            ["transition_id": .string("t2"), "after_clip_id": .string("b"), "style": .string("whip_left"), "duration": .number(0.4)],
+        ]
+        let cuts = MatchMotor.crossCuts(items, cuts: [("a", 0, 2), ("b", 2, 4), ("c", 4, 6)])
+        XCTAssertEqual(cuts, [MatchMotor.CrossCut(afterIndex: 0, cut: 2, half: 0.3, style: "crossfade")])
+        XCTAssertTrue(MatchMotor.effectTrack(items, cuts: [("a", 0, 2), ("b", 2, 4), ("c", 4, 6)]).allSatisfy { $0.time > 3 })
+
+        let box = CGRect(x: 0, y: 0, width: 4, height: 4)
+        let red = CIImage(color: CIColor(red: 1, green: 0, blue: 0)).cropped(to: box)
+        let blue = CIImage(color: CIColor(red: 0, green: 0, blue: 1)).cropped(to: box)
+        let context = CIContext()
+        func pixel(_ image: CIImage, x: Int, y: Int) -> (UInt8, UInt8) {
+            var rgba = [UInt8](repeating: 0, count: 4)
+            context.render(image, toBitmap: &rgba, rowBytes: 4, bounds: CGRect(x: x, y: y, width: 1, height: 1),
+                           format: .RGBA8, colorSpace: nil)
+            return (rgba[0], rgba[2])
+        }
+        let half = MatchMotor.crossFrame(out: red, next: blue, style: "crossfade", progress: 0.5, box: box)
+        XCTAssertEqual(Double(pixel(half, x: 1, y: 1).0), 128, accuracy: 20)
+        let wipe = MatchMotor.crossFrame(out: red, next: blue, style: "wipe_left", progress: 0.25, box: box)
+        XCTAssertEqual(pixel(wipe, x: 3, y: 1).1, 255)          // the next part in from the right
+        XCTAssertEqual(pixel(wipe, x: 0, y: 1).0, 255)
+        let up = MatchMotor.crossFrame(out: red, next: blue, style: "wipe_up", progress: 0.25, box: box)
+        XCTAssertEqual(pixel(up, x: 1, y: 0).1, 255)            // from the bottom (Core Image y up)
+        let slide = MatchMotor.crossFrame(out: red, next: blue, style: "slide_left", progress: 0.5, box: box)
+        XCTAssertEqual(pixel(slide, x: 0, y: 1).0, 255)
+        XCTAssertEqual(pixel(slide, x: 3, y: 1).1, 255)
+    }
 }

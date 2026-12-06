@@ -90,6 +90,66 @@ enum MatchMotor {
         return points.sorted { $0.time < $1.time }
     }
 
+    // MARK: two-shot transitions (6 Dec) -- transitions.CROSS_STYLES / cross_cuts, render._add_cross_transitions
+
+    static let crossStyles: Set<String> = ["crossfade", "wipe_left", "wipe_right", "wipe_up", "wipe_down",
+                                           "slide_left", "slide_right", "slide_up", "slide_down"]
+
+    struct CrossCut: Equatable {
+        let afterIndex: Int      // the window that ENDS at the cut
+        let cut: Double
+        let half: Double
+        let style: String
+    }
+
+    /// transitions.cross_cuts: never longer than either part, never over an earlier one; centred on the cut.
+    static func crossCuts(_ items: [[String: JSONValue]], cuts windows: [(id: String, start: Double, end: Double)],
+                          fps: Double = 30) -> [CrossCut] {
+        let order = windows.map(\.id)
+        var out: [CrossCut] = []
+        var lastEnd = -1e9
+        let sorted = items.sorted { (order.firstIndex(of: $0["after_clip_id"]?.stringValue ?? "") ?? .max)
+            < (order.firstIndex(of: $1["after_clip_id"]?.stringValue ?? "") ?? .max) }
+        for item in sorted {
+            let style = item["style"]?.stringValue ?? ""
+            guard crossStyles.contains(style), let after = item["after_clip_id"]?.stringValue,
+                  let index = order.firstIndex(of: after), index + 1 < windows.count else { continue }
+            let a = windows[index], b = windows[index + 1]
+            let duration = min(item["duration"]?.doubleValue ?? 0.4, a.end - a.start, b.end - b.start)
+            guard duration >= 0.1, b.start - duration / 2 >= lastEnd - 1e-9 else { continue }
+            let half = max(1 / fps, (duration / 2 * fps).rounded() / fps)
+            out.append(CrossCut(afterIndex: index, cut: b.start, half: half, style: style))
+            lastEnd = b.start + duration / 2
+        }
+        return out
+    }
+
+    /// One frame of a two-shot transition: `out` (the part that ends) and `next` (the part that starts) at
+    /// `p` 0...1, inside `box` (Core Image, y up) -- the same pictures ffmpeg's xfade draws.
+    static func crossFrame(out: CIImage, next: CIImage, style: String, progress p: Double, box: CGRect) -> CIImage {
+        let p = CGFloat(min(1, max(0, p)))
+        let w = box.width, h = box.height
+        switch style {
+        case "wipe_left":   // the next part comes in from the right edge
+            return next.cropped(to: CGRect(x: box.maxX - w * p, y: box.minY, width: w * p, height: h)).composited(over: out)
+        case "wipe_right":
+            return next.cropped(to: CGRect(x: box.minX, y: box.minY, width: w * p, height: h)).composited(over: out)
+        case "wipe_up":     // from the bottom
+            return next.cropped(to: CGRect(x: box.minX, y: box.minY, width: w, height: h * p)).composited(over: out)
+        case "wipe_down":   // from the top
+            return next.cropped(to: CGRect(x: box.minX, y: box.maxY - h * p, width: w, height: h * p)).composited(over: out)
+        case "slide_left", "slide_right", "slide_up", "slide_down":
+            let (dx, dy): (CGFloat, CGFloat) = style == "slide_left" ? (-w, 0) : style == "slide_right" ? (w, 0)
+                : style == "slide_up" ? (0, h) : (0, -h)
+            let leaving = out.transformed(by: CGAffineTransform(translationX: dx * p, y: dy * p))
+            let coming = next.transformed(by: CGAffineTransform(translationX: -dx * (1 - p), y: -dy * (1 - p)))
+            return coming.composited(over: leaving).cropped(to: box)
+        default:            // crossfade
+            return out.applyingFilter("CIDissolveTransition", parameters: [kCIInputTargetImageKey: next,
+                                                                            kCIInputTimeKey: Double(p)]).cropped(to: box)
+        }
+    }
+
     /// transitions.compose: her framing with the transition on top.
     static func compose(_ base: TransformValue, _ fx: TransformValue) -> TransformValue {
         var v = base

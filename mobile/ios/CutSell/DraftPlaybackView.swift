@@ -539,7 +539,57 @@ final class DraftPlaybackController: ObservableObject {
                 composition.removeTimeRange(CMTimeRange(start: cutEnd, end: composition.duration))
             }
             let item = AVPlayerItem(asset: composition)
-            if let turned = PreviewOrientation.videoComposition(for: turns, track: videoCompositionTrack, duration: cutEnd) {
+            // Two-shot transitions (crossfade, wipes, slides): a second track with the other part's frames, blended
+            // like the export (ExportFrameRenderer / MatchMotor.crossFrame).
+            let crossCuts = MatchMotor.crossCuts(model.displayDraft?["transitions"]?.arrayValue?.compactMap(\.objectValue) ?? [],
+                                                 cuts: windows.map { ($0.clipID, $0.timelineStart, $0.timelineStart + $0.duration) })
+            var crossComposition: AVVideoComposition?
+            if !crossCuts.isEmpty, turns.count == windows.count,
+               let crossTrack = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) {
+                var crosses: [ExportCross] = []
+                for cross in crossCuts {
+                    let wa = windows[cross.afterIndex], wb = windows[cross.afterIndex + 1]
+                    let clipA = model.selectedClips[wa.clipIndex], clipB = model.selectedClips[wb.clipIndex]
+                    guard let a = clipA["source_asset_id"]?.stringValue.flatMap({ sources[$0] }),
+                          let b = clipB["source_asset_id"]?.stringValue.flatMap({ sources[$0] }) else { continue }
+                    let aEnd = clipA["end"]?.doubleValue ?? 0, bStart = clipB["start"]?.doubleValue ?? 0
+                    let lead = min(cross.half * wb.speed, bStart)
+                    if lead > 0.01 {
+                        let at = CMTime(seconds: cross.cut - lead / wb.speed, preferredTimescale: 600)
+                        let range = CMTimeRange(start: CMTime(seconds: bStart - lead, preferredTimescale: 600),
+                                                duration: CMTime(seconds: lead, preferredTimescale: 600))
+                        if (try? crossTrack.insertTimeRange(range, of: b.video, at: at)) != nil, wb.speed != 1 {
+                            crossTrack.scaleTimeRange(CMTimeRange(start: at, duration: range.duration),
+                                                      toDuration: CMTime(seconds: lead / wb.speed, preferredTimescale: 600))
+                        }
+                    }
+                    let aSourceEnd = CMTimeGetSeconds((try? await a.video.load(.timeRange))?.end ?? .zero)
+                    let tail = min(cross.half * wa.speed, max(0, aSourceEnd - aEnd))
+                    if tail > 0.01 {
+                        let at = CMTime(seconds: cross.cut, preferredTimescale: 600)
+                        let range = CMTimeRange(start: CMTime(seconds: aEnd, preferredTimescale: 600),
+                                                duration: CMTime(seconds: tail, preferredTimescale: 600))
+                        if (try? crossTrack.insertTimeRange(range, of: a.video, at: at)) != nil, wa.speed != 1 {
+                            crossTrack.scaleTimeRange(CMTimeRange(start: at, duration: range.duration),
+                                                      toDuration: CMTime(seconds: tail / wa.speed, preferredTimescale: 600))
+                        }
+                    }
+                    crosses.append(ExportCross(cut: cross.cut, half: cross.half, style: cross.style,
+                                               before: turns[cross.afterIndex].transform, after: turns[cross.afterIndex + 1].transform))
+                }
+                if superseded() { return }
+                if crosses.isEmpty {
+                    composition.removeTrack(crossTrack)
+                } else {
+                    crossComposition = PreviewCross.videoComposition(
+                        turns: turns, crosses: crosses, mainTrack: videoCompositionTrack.trackID, crossTrack: crossTrack.trackID,
+                        duration: cutEnd, cube: model.colorFilterURI.flatMap { ColorFilterStore.shared.cube(for: $0) },
+                        grade: model.colorAdjust)
+                }
+            }
+            if let crossComposition {
+                item.videoComposition = crossComposition
+            } else if let turned = PreviewOrientation.videoComposition(for: turns, track: videoCompositionTrack, duration: cutEnd) {
                 item.videoComposition = turned
             } else if (model.colorFilterURI.flatMap { ColorFilterStore.shared.cube(for: $0) }) != nil || !model.colorAdjust.isNeutral {
                 // Mi kit colour filter + colour adjustments on the preview (the export draws the same). A turned clip
@@ -830,6 +880,109 @@ enum PreviewOrientation {
         composition.renderSize = CGSize(width: render.width.rounded(), height: render.height.rounded())
         composition.frameDuration = CMTime(value: 1, timescale: 30)
         composition.instructions = [instruction]
+        return composition
+    }
+}
+
+
+/// 6 Dec: the preview of two-shot transitions -- every frame upright and filling the frame (as the export does),
+/// blended with the other part's frame from the cross track inside each transition, colour filter + adjustments on top.
+enum PreviewCross {
+    final class Instruction: NSObject, AVVideoCompositionInstructionProtocol {
+        let timeRange: CMTimeRange
+        let enablePostProcessing = false
+        let containsTweening = true
+        let requiredSourceTrackIDs: [NSValue]?
+        let passthroughTrackID = kCMPersistentTrackID_Invalid
+        let mainTrack: CMPersistentTrackID
+        let crossTrack: CMPersistentTrackID
+        let turns: [PreviewOrientation.Segment]
+        let crosses: [ExportCross]
+        let renderSize: CGSize
+        let cube: (size: Int, data: Data)?
+        let grade: ColorAdjustValues
+
+        init(duration: CMTime, mainTrack: CMPersistentTrackID, crossTrack: CMPersistentTrackID, turns: [PreviewOrientation.Segment],
+             crosses: [ExportCross], renderSize: CGSize, cube: (size: Int, data: Data)?, grade: ColorAdjustValues) {
+            timeRange = CMTimeRange(start: .zero, duration: duration)
+            self.mainTrack = mainTrack; self.crossTrack = crossTrack; self.turns = turns; self.crosses = crosses
+            self.renderSize = renderSize; self.cube = cube; self.grade = grade
+            requiredSourceTrackIDs = [NSNumber(value: mainTrack), NSNumber(value: crossTrack)]
+        }
+
+        func picture(_ buffer: CVPixelBuffer, _ transform: CGAffineTransform) -> CIImage {
+            let box = CGRect(origin: .zero, size: renderSize)
+            var image = CIImage(cvPixelBuffer: buffer).oriented(ExportFrameRenderer.orientation(of: transform))
+            image = image.transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
+            let w = image.extent.width, h = image.extent.height
+            guard w > 0, h > 0 else { return image }
+            let fill = max(box.width / w, box.height / h)
+            image = image.transformed(by: CGAffineTransform(scaleX: fill, y: fill))
+                .transformed(by: CGAffineTransform(translationX: (box.width - w * fill) / 2, y: (box.height - h * fill) / 2))
+            if let cube, let filter = MatchMotor.colorFilter(cube: cube) {
+                filter.setValue(image.clampedToExtent(), forKey: kCIInputImageKey)
+                image = filter.outputImage ?? image
+            }
+            return grade.apply(image.cropped(to: box))
+        }
+    }
+
+    final class Compositor: NSObject, AVVideoCompositing {
+        let sourcePixelBufferAttributes: [String: Any]? = [
+            kCVPixelBufferPixelFormatTypeKey as String: [kCVPixelFormatType_32BGRA, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                                         kCVPixelFormatType_420YpCbCr8BiPlanarFullRange],
+        ]
+        let requiredPixelBufferAttributesForRenderContext: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+        ]
+        private let context = CIContext(options: [.cacheIntermediates: false])
+        private let queue = DispatchQueue(label: "cutsell.preview.cross")
+
+        func renderContextChanged(_ newRenderContext: AVVideoCompositionRenderContext) {}
+
+        func startRequest(_ request: AVAsynchronousVideoCompositionRequest) {
+            queue.async { [context] in
+                guard let instruction = request.videoCompositionInstruction as? Instruction,
+                      let output = request.renderContext.newPixelBuffer() else {
+                    request.finish(with: NSError(domain: "CutSellPreview", code: 1))
+                    return
+                }
+                let time = CMTimeGetSeconds(request.compositionTime)
+                let box = CGRect(origin: .zero, size: instruction.renderSize)
+                var image = CIImage(color: .black).cropped(to: box)
+                if let main = request.sourceFrame(byTrackID: instruction.mainTrack) {
+                    let turn = instruction.turns.last { CMTimeGetSeconds($0.start) <= time + 0.0001 } ?? instruction.turns.first
+                    var picture = instruction.picture(main, turn?.transform ?? .identity).composited(over: image)
+                    if let cross = instruction.crosses.first(where: { time >= $0.cut - $0.half && time < $0.cut + $0.half }),
+                       let other = request.sourceFrame(byTrackID: instruction.crossTrack) {
+                        let second = instruction.picture(other, time < cross.cut ? cross.after : cross.before).composited(over: image)
+                        let progress = (time - (cross.cut - cross.half)) / (2 * cross.half)
+                        picture = time < cross.cut
+                            ? MatchMotor.crossFrame(out: picture, next: second, style: cross.style, progress: progress, box: box)
+                            : MatchMotor.crossFrame(out: second, next: picture, style: cross.style, progress: progress, box: box)
+                    }
+                    image = picture
+                }
+                context.render(image, to: output)
+                request.finish(withComposedVideoFrame: output)
+            }
+        }
+
+        func cancelAllPendingVideoCompositionRequests() {}
+    }
+
+    static func videoComposition(turns: [PreviewOrientation.Segment], crosses: [ExportCross], mainTrack: CMPersistentTrackID,
+                                 crossTrack: CMPersistentTrackID, duration: CMTime, cube: (size: Int, data: Data)?,
+                                 grade: ColorAdjustValues) -> AVVideoComposition? {
+        guard let first = turns.first else { return nil }
+        let upright = PreviewOrientation.upright(first.naturalSize, first.transform)
+        guard upright.width > 0, upright.height > 0 else { return nil }
+        let composition = AVMutableVideoComposition()
+        composition.customVideoCompositorClass = Compositor.self
+        composition.renderSize = CGSize(width: upright.width.rounded(), height: upright.height.rounded())
+        composition.frameDuration = CMTime(value: 1, timescale: 30)
+        composition.instructions = [Instruction(duration: duration, mainTrack: mainTrack, crossTrack: crossTrack, turns: turns,
+                                                crosses: crosses, renderSize: composition.renderSize, cube: cube, grade: grade)]
         return composition
     }
 }
