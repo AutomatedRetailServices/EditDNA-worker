@@ -89,4 +89,24 @@ final class MatchMotorTests: XCTestCase {
         let right = MatchMotor.tilt(CGPoint(x: 100, y: 0), v, long: 1920)
         XCTAssertNotEqual(abs(left.x), abs(right.x), accuracy: 0.5)
     }
+
+    /// Her kit font is described like CutSell's own faces (same metrics the catalogue holds for Anton).
+    func testKitFontRegistersWithItsOwnMetrics() throws {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "Anton-Regular", withExtension: "ttf"))
+        let spec = try XCTUnwrap(KitCaptionFonts.register(data: try Data(contentsOf: url), key: "kit:test"))
+        let anton = CaptionFontCatalog.spec(for: "anton")
+        XCTAssertEqual(spec.postScriptName, anton.postScriptName)
+        XCTAssertEqual(spec.renderSize, 96)
+        XCTAssertEqual(spec.unitsPerEm, anton.unitsPerEm)
+        XCTAssertEqual(spec.winAscent, anton.winAscent)
+        XCTAssertEqual(spec.winDescent, anton.winDescent)
+        XCTAssertNil(KitCaptionFonts.register(data: Data("not a font".utf8), key: "kit:bad"))
+        XCTAssertEqual(CaptionFontCatalog.spec(for: "kit:unknown").key, CaptionFontCatalog.defaultKey)
+    }
+
+    func testColorAdjustNeutralLeavesThePicture() {
+        XCTAssertTrue(ColorAdjustValues().isNeutral)
+        var warm = ColorAdjustValues(); warm.temperature = 0.5
+        XCTAssertFalse(warm.isNeutral)
+    }
 }

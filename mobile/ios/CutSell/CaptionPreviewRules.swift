@@ -426,7 +426,8 @@ enum CaptionFontCatalog {
     ]
 
     static func spec(for key: String) -> CaptionFontSpec {
-        all.first { $0.key == key } ?? all[0]
+        if key.hasPrefix("kit:"), let hers = KitCaptionFonts.shared.spec(for: key) { return hers }
+        return all.first { $0.key == key } ?? all[0]
     }
 }
 

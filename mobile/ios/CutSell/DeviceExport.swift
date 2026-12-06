@@ -322,6 +322,7 @@ final class DeviceExport: ObservableObject {
         if let uri = model.colorFilterURI, let link = model.colorFilterLink {
             await ColorFilterStore.shared.load(uri: uri, from: link)      // her colour filter, before the frames
         }
+        await model.loadKitCaptionFont()                                   // her caption font, before the frames
         let plan = ExportFramePlan.make(model: model, timeline: built, fps: fps)
         let renderer = ExportFrameRenderer(size: size, timeline: built, plan: plan, model: model)
 
@@ -949,7 +950,7 @@ struct ExportOverlayLayer: View {
             }
             if model.captionsEnabled {
                 CaptionOverlayView(cue: cues.first { time >= $0.start && time < $0.end }, time: time, preset: model.captionPreset,
-                                   fontKey: model.captionFont, x: model.captionX, y: model.captionY, scale: model.captionScale,
+                                   fontKey: model.captionDrawFont, x: model.captionX, y: model.captionY, scale: model.captionScale,
                                    style: model.captionStyle)
             }
         }

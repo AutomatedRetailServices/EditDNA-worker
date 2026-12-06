@@ -142,7 +142,7 @@ struct EditorV2View: View {
                 if model.captionsEnabled {
                     let cue = playback.captionCue(at: playback.currentTime)
                     CaptionOverlayView(
-                        cue: cue, time: playback.currentTime, preset: model.captionPreset, fontKey: model.captionFont,
+                        cue: cue, time: playback.currentTime, preset: model.captionPreset, fontKey: model.captionDrawFont,
                         x: model.captionX, y: model.captionY, scale: model.captionScale, style: model.captionStyle, editing: nil
                     )
                 }

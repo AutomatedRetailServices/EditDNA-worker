@@ -25,7 +25,7 @@ struct DraftPlaybackView: View {
                             cue: cue,
                             time: playback.currentTime,
                             preset: model.captionPreset,
-                            fontKey: model.captionFont,
+                            fontKey: model.captionDrawFont,
                             x: model.captionX,
                             y: model.captionY,
                             scale: model.captionScale,
@@ -340,6 +340,7 @@ final class DraftPlaybackController: ObservableObject {
         if let uri = model.colorFilterURI, ColorFilterStore.shared.cube(for: uri) == nil, let link = model.colorFilterLink {
             await ColorFilterStore.shared.load(uri: uri, from: link)
         }
+        await model.loadKitCaptionFont()                  // her Mi kit caption font, before the captions are drawn
         EditorDiagnostics.shared.keyframeCount = model.transformKeyframes.count
         EditorDiagnostics.shared.aiKeyframeCount = model.transformKeyframes.filter(\.isAI).count
         let sourceURLs = sourceURLCatalog(sources: model.allSources)

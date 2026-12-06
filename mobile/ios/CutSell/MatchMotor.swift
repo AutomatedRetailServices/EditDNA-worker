@@ -1,5 +1,6 @@
 import CoreImage
 import Foundation
+import CoreText
 import SwiftUI
 
 // MARK: - Match motor (PO 5 Dec 2026): the 8 knobs and transitions, exactly as the server draws them
@@ -192,6 +193,69 @@ final class ColorFilterStore {
     }
 }
 
+/// 6 Dec: HER Mi kit font for the captions (draft `caption_font_file`): downloaded once from the draft's signed
+/// link, registered for this app only, and described like CutSell's own faces so the preview and the phone export
+/// draw it where the server does (server: caption_render.font_spec, size 96, the widest face's width).
+final class KitCaptionFonts: @unchecked Sendable {
+    static let shared = KitCaptionFonts()
+    static let renderSize = 96.0
+    private let lock = NSLock()
+    private var specs: [String: CaptionFontSpec] = [:]
+    private var loading: Set<String> = []
+
+    func spec(for key: String) -> CaptionFontSpec? {
+        lock.lock(); defer { lock.unlock() }
+        return specs[key]
+    }
+
+    /// key = "kit:<file_id>".
+    func load(key: String, from link: URL) async {
+        lock.lock()
+        let busy = specs[key] != nil || loading.contains(key)
+        if !busy { loading.insert(key) }
+        lock.unlock()
+        guard !busy else { return }
+        defer { lock.lock(); loading.remove(key); lock.unlock() }
+        do {
+            let (data, response) = try await URLSession.shared.data(from: link)
+            guard (response as? HTTPURLResponse)?.statusCode == 200, data.count < 5_000_000,
+                  let spec = Self.register(data: data, key: key) else {
+                CutSellDiagnostics.log("kit_font_unreadable", [:])
+                return
+            }
+            lock.lock(); specs[key] = spec; lock.unlock()
+        } catch {
+            CutSellDiagnostics.log("kit_font_download_failed", Retry.fields(error, [:]))
+        }
+    }
+
+    static func register(data: Data, key: String) -> CaptionFontSpec? {
+        guard let provider = CGDataProvider(data: data as CFData), let cg = CGFont(provider),
+              let postScript = cg.postScriptName as String? else { return nil }
+        var error: Unmanaged<CFError>?
+        if !CTFontManagerRegisterGraphicsFont(cg, &error) {
+            let code = error.map { CFErrorGetCode($0.takeRetainedValue()) } ?? 0
+            guard code == CTFontManagerError.alreadyRegistered.rawValue else { return nil }
+        }
+        let ct = CTFontCreateWithGraphicsFont(cg, 1000, nil, nil)
+        let em = Double(CTFontGetUnitsPerEm(ct))
+        let ascent = Double(CTFontGetAscent(ct)) / 1000 * em
+        let descent = Double(CTFontGetDescent(ct)) / 1000 * em
+        let gap = Double(CTFontGetLeading(ct)) / 1000 * em
+        var winAscent = ascent, winDescent = descent
+        if let os2 = CTFontCopyTable(ct, CTFontTableTag(kCTFontTableOS2), []) as Data?, os2.count >= 78 {
+            winAscent = Double(UInt16(os2[74]) << 8 | UInt16(os2[75]))
+            winDescent = Double(UInt16(os2[76]) << 8 | UInt16(os2[77]))
+        }
+        guard em > 0, winAscent + winDescent > 0 else { return nil }
+        let widest = CaptionFontCatalog.all.map(\.charWidth).max() ?? 0.68
+        return CaptionFontSpec(key: key, displayName: (cg.fullName as String?) ?? postScript, fileName: "",
+                               fileExtension: "", postScriptName: postScript, renderSize: renderSize, charWidth: widest,
+                               unitsPerEm: em, ascent: ascent, descent: descent, lineGap: gap,
+                               winAscent: winAscent, winDescent: winDescent)
+    }
+}
+
 /// 6 Dec: colour adjustments of the whole video (draft `color_adjust`; server color_adjust.py, same numbers).
 struct ColorAdjustValues: Equatable {
     var exposure = 0.0, contrast = 0.0, saturation = 0.0, temperature = 0.0, vignette = 0.0
@@ -226,6 +290,26 @@ extension DraftEditorViewModel {
         return ColorAdjustValues(exposure: o["exposure"]?.doubleValue ?? 0, contrast: o["contrast"]?.doubleValue ?? 0,
                                  saturation: o["saturation"]?.doubleValue ?? 0, temperature: o["temperature"]?.doubleValue ?? 0,
                                  vignette: o["vignette"]?.doubleValue ?? 0)
+    }
+
+    /// Her Mi kit caption font ("kit:<file_id>") and its signed link, when the draft has one.
+    var kitCaptionFontKey: String? {
+        guard let id = displayDraft?["caption_font_file"]?["file_id"]?.stringValue, !id.isEmpty else { return nil }
+        return "kit:" + id
+    }
+    var kitCaptionFontLink: URL? {
+        displayDraft?["caption_font_file"]?["preview_url"]?.stringValue.flatMap(URL.init(string:))
+    }
+
+    /// The face the captions are DRAWN in: her kit font once it is on this iPhone, else CutSell's (`captionFont`,
+    /// which stays the value sent back to the server).
+    var captionDrawFont: String {
+        if let key = kitCaptionFontKey, KitCaptionFonts.shared.spec(for: key) != nil { return key }
+        return captionFont
+    }
+
+    func loadKitCaptionFont() async {
+        if let key = kitCaptionFontKey, let link = kitCaptionFontLink { await KitCaptionFonts.shared.load(key: key, from: link) }
     }
 
     /// Mi kit colour filter of this video (draft `color_filter.uri`), and its signed link from the server.

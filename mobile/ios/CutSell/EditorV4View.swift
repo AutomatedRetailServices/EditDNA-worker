@@ -958,7 +958,7 @@ struct EditorV4View: View {
             // With the captions menu open the caption can be dragged and pinched (dashed box);
             // otherwise it looks like the export, and tapping it starts writing on it.
             CaptionOverlayView(
-                cue: cue, time: playback.currentTime, preset: model.captionPreset, fontKey: model.captionFont,
+                cue: cue, time: playback.currentTime, preset: model.captionPreset, fontKey: model.captionDrawFont,
                 x: model.captionX, y: model.captionY, scale: model.captionScale, style: model.captionStyle,
                 editing: menuOpen ? captionEditing(for: cue) : nil
             )
@@ -996,7 +996,7 @@ struct EditorV4View: View {
     }
 
     private func captionEditor(clipID: String, frame: CGSize) -> some View {
-        let spec = CaptionFontCatalog.spec(for: model.captionFont)
+        let spec = CaptionFontCatalog.spec(for: model.captionDrawFont)
         let highlight = Self.highlightColor(model.captionPreset)
         return VStack(spacing: 6) {
             hintPill("Type here · drag · pinch")
