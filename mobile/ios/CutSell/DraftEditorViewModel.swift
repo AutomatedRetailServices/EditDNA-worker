@@ -1895,6 +1895,10 @@ final class DraftEditorViewModel: ObservableObject {
         return "Couldn’t save this change. Please try again."
     }
 
+    /// Match graphics (Figma 3186:212): the server drew a graphic again; show the saved draft.
+    @discardableResult
+    func reloadFromServer() async -> Bool { await reloadDraft() }
+
     private func reloadDraft() async -> Bool {
         do {
             snapshot = try await api.request(

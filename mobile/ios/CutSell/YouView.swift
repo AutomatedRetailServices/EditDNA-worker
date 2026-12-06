@@ -11,7 +11,7 @@ import UserNotifications
 // (586:67), Plan & Usage (586:64) -- each page shows only what CutSell really has (no invented plans or devices).
 
 enum YouPage: String, Identifiable, Hashable {
-    case account, plan, privacy, preferences, language, appearance, connections, help, guide, storage, stats
+    case account, plan, privacy, preferences, language, appearance, connections, help, guide, storage, stats, kit
     var id: String { rawValue }
 }
 
@@ -144,6 +144,7 @@ struct YouView: View {
                     }
                     usageCard.padding(.top, 12)
                     VStack(spacing: 0) {
+                        row("WISparkles", "My kit", "Fonts, sounds, logo, filters and your styles", .kit)   // Figma 3186:533
                         row("WIClock", "Your results", "Videos edited, video time and hours saved", .stats)
                         row("WIAccount", "Account & Security", "Profile, sign-in and devices", .account)
                         row("WIPlanUsage", "Plan & Usage", "Subscription, usage and history", .plan)
@@ -253,7 +254,8 @@ struct YouView: View {
     private func row(_ icon: String, _ title: String, _ detail: String, _ target: YouPage, divider: Bool = true) -> some View {
         Button { page = target } label: {
             HStack(spacing: 12) {
-                Image(icon).renderingMode(.template).resizable().frame(width: 20, height: 20)
+                (UIImage(named: icon) == nil ? Image(systemName: "sparkles") : Image(icon))
+                    .renderingMode(.template).resizable().scaledToFit().frame(width: 20, height: 20)
                     .foregroundStyle(CS.wiInk)
                     .frame(width: 36, height: 36)
                     .background(CS.wiPage, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
@@ -303,6 +305,7 @@ struct YouPagesView: View {
                 case .guide: GuidePage(back: back)
                 case .storage: StoragePage(back: back)
                 case .stats: EditStatsPage(back: back)
+                case .kit: MyKitPage(back: back)
                 }
             }
             .id(current)

@@ -145,6 +145,8 @@ struct DesignScreenshotRoot: View {
         case "you_stats":
             YouPagesView(start: .stats)
                 .task { try? await Task.sleep(nanoseconds: 600_000_000); EditStats.shared.previewSeed(appState.projects) }
+        case "you_kit":
+            YouPagesView(start: .kit)
         case "you_account", "you_prefs", "you_plan", "you_help":
             YouPagesView(start: ["you_account": YouPage.account, "you_prefs": .preferences, "you_plan": .plan,
                                  "you_help": .help][screen] ?? .account)

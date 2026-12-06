@@ -17,6 +17,9 @@ final class MatchChat: ObservableObject {
         var notDone: [String] = []
         var cannot: [String] = []
         var question: String?
+        /// Block 2 (copy a reference): what was copied from its style, and what could not be.
+        var copied: [String] = []
+        var notCopied: [String] = []
     }
 
     enum Message: Identifiable, Equatable {
@@ -38,6 +41,9 @@ final class MatchChat: ObservableObject {
     @Published var messages: [Message] = []
     @Published var working: (step: Step, percent: Int, label: String)?
     @Published var projectID: String?
+    /// Figma 3186:75: "I use this video only as a style reference" (required to send a reference).
+    @Published var referenceConsent = false
+    @Published var savedStyle = false
     /// Build 132 (PO on 131: "no adjunta otro video en referencia ni manda nada"): copying a video out of Photos
     /// (iCloud, 4K) can take a while and failed silently; the chip now shows at once with its progress, and a
     /// failure says so. Send is never a dead button: with nothing to send it says what is missing.
@@ -49,7 +55,7 @@ final class MatchChat: ObservableObject {
 
     var started: Bool { !messages.isEmpty }
     var canSend: Bool {
-        working == nil && loadingVideo == nil && loadingReference == nil
+        working == nil && loadingVideo == nil && loadingReference == nil && (reference == nil || referenceConsent)
             && (!text.trimmingCharacters(in: .whitespaces).isEmpty || (projectID == nil && video != nil))
     }
 
@@ -58,6 +64,7 @@ final class MatchChat: ObservableObject {
         if working != nil { return "I'm still on it, one moment." }
         if loadingVideo != nil || loadingReference != nil { return "Still getting your video from Photos…" }
         if projectID == nil && video == nil { return "Add your video with + first." }
+        if reference != nil && !referenceConsent { return "Tick the box: you use that video only as a style reference." }
         return "Tell me what to change."
     }
 
@@ -95,6 +102,7 @@ final class MatchChat: ObservableObject {
 
     func setReference(_ picked: LocalVideo) async {
         reference = picked
+        referenceConsent = false
         referenceThumb = await CutTracker.firstFrame(of: picked.previewURL ?? picked.url)
     }
 
@@ -132,18 +140,33 @@ final class MatchChat: ObservableObject {
                 try await waitForCut(jobID: submitter.lastJobID)
             }
             guard let projectID else { return }
-            if request.isEmpty {
+            if request.isEmpty && !hasReference {
                 working = nil
                 messages.append(.result(id: UUID(), answer: Answer(done: ["Clean cut: mess-ups, pauses and retakes out"])))
                 return
             }
+            var body: [String: JSONValue] = ["project_id": .string(projectID), "user_id": .string(session.userID),
+                                             "request": .string(request.isEmpty ? "copy the style" : String(request.prefix(300))),
+                                             "has_reference": .bool(hasReference)]
+            if let reference, referenceConsent {
+                // Block 2: the reference goes to THIS project's folder (the small copy is enough to read a style).
+                working = (.reference, 62, "Sending the reference…")
+                let file = reference.previewURL ?? reference.url
+                let uploaded = try await MultipartUploadManager.shared.upload(
+                    fileURL: file, projectID: projectID, session: session,
+                    contentType: reference.contentType.isEmpty ? "video/quicktime" : reference.contentType,
+                    onRetry: { _ in }, onPartsUploaded: {}, clipOrder: nil, progress: { _ in })
+                body["reference_uri"] = .string(uploaded.sourceURI)
+                body["reference_consent"] = .bool(true)
+                body["language_hint"] = .string(L10nState.code)
+                self.reference = nil
+                referenceThumb = nil
+                referenceConsent = false
+            }
             working = (hasReference ? .reference : .graphics, 70, hasReference ? "Reading the reference…" : "Making your changes…")
             struct Submitted: Decodable { let job_id: String }
             let submitted: Submitted = try await APIClient.shared.request(
-                "/v1/match/requests", method: "POST",
-                body: JSONValue.object(["project_id": .string(projectID), "user_id": .string(session.userID),
-                                        "request": .string(String(request.prefix(300))),
-                                        "has_reference": .bool(hasReference)]), timeout: 30)
+                "/v1/match/requests", method: "POST", body: JSONValue.object(body), timeout: 30)
             working = (.graphics, 80, "Making your changes…")
             let answer = try await waitForAnswer(jobID: submitted.job_id)
             working = (.style, 100, "Applying your style…")
@@ -180,17 +203,36 @@ final class MatchChat: ObservableObject {
     }
 
     private func waitForAnswer(jobID: String) async throws -> Answer {
-        for _ in 0..<150 {
+        for _ in 0..<400 {        // a reference takes longer (measuring + Claude looking at it): up to 10 minutes
             let status: JobStatus = try await APIClient.shared.request("/v1/jobs/\(jobID)")
             if status.state == "finished", let result = status.result {
                 func list(_ key: String) -> [String] { result[key]?.arrayValue?.compactMap(\.stringValue) ?? [] }
                 return Answer(done: list("done"), notDone: list("not_done"), cannot: list("cannot"),
-                              question: result["question"]?.stringValue)
+                              question: result["question"]?.stringValue, copied: list("copied"),
+                              notCopied: list("not_copied"))
             }
             if ["failed", "canceled", "stopped"].contains(status.state) { throw MatchError.requestFailed }
             try await Task.sleep(nanoseconds: 1_500_000_000)
         }
         throw MatchError.requestFailed
+    }
+
+    /// Figma 3186:174 "Save as my style": the recipe of this video's Match goes to Mi kit.
+    func saveStyle(appState: AppState) async {
+        guard let projectID, let session = appState.session, !savedStyle else { return }
+        do {
+            struct Saved: Decodable {}
+            let _: Saved = try await APIClient.shared.request(
+                "/v1/kit/styles", method: "POST",
+                body: JSONValue.object(["user_id": .string(session.userID), "project_id": .string(projectID),
+                                        "name": .string("My style \(Date().formatted(.dateTime.month(.abbreviated).day()))")]),
+                timeout: 30)
+            savedStyle = true
+            CutSellDiagnostics.log("match_style_saved", [:])
+        } catch {
+            notice = "I couldn't save the style. Try again in a moment."
+            CutSellDiagnostics.log("match_style_save_failed", Retry.fields(error))
+        }
     }
 
     enum MatchError: Error { case cutFailed, requestFailed }
@@ -300,6 +342,7 @@ struct MatchChatView: View {
         }
         .animation(.easeOut(duration: 0.2), value: typing)
         .task { await assets.ensure() }
+        .onAppear { if let prefill = MatchPrefill.take() { chat.text = prefill } }
         .fullScreenCover(item: $picking) { kind in
             GalleryPickerView(
                 onCancel: { picking = nil },
@@ -491,7 +534,9 @@ struct MatchChatView: View {
             if !answer.done.isEmpty {
                 Button { showWhatIDid.toggle() } label: {
                     HStack {
-                        Text("✓  What I did · \(answer.done.count) change\(answer.done.count == 1 ? "" : "s")")
+                        Text(answer.copied.isEmpty
+                             ? "✓  What I did · \(answer.done.count) change\(answer.done.count == 1 ? "" : "s")"
+                             : "✓  What I copied · \(answer.copied.count) thing\(answer.copied.count == 1 ? "" : "s")")
                             .font(CS.jakarta(14, .bold))
                         Spacer()
                         Image(systemName: showWhatIDid ? "chevron.down" : "chevron.right").font(.system(size: 13, weight: .bold))
@@ -506,14 +551,33 @@ struct MatchChatView: View {
                     .font(CS.jakarta(13, .medium)).foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            let couldnt = answer.cannot + answer.notDone
-            if !couldnt.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(couldnt.count == 1 ? "1 thing I couldn't do yet" : "\(couldnt.count) things I couldn't do yet")
-                        .font(CS.jakarta(12, .bold))
-                    ForEach(couldnt, id: \.self) { Text("• " + $0).font(CS.jakarta(12, .medium)) }
+            let couldnt = answer.notCopied + answer.cannot + answer.notDone
+            if !couldnt.isEmpty || !answer.copied.isEmpty {
+                HStack(alignment: .top, spacing: 8) {
+                    if !couldnt.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(answer.copied.isEmpty
+                                 ? (couldnt.count == 1 ? "1 thing I couldn't do yet" : "\(couldnt.count) things I couldn't do yet")
+                                 : (couldnt.count == 1 ? "1 thing I couldn't copy" : "\(couldnt.count) things I couldn't copy"))
+                                .font(CS.jakarta(12, .bold))
+                            ForEach(couldnt, id: \.self) { Text("• " + $0).font(CS.jakarta(12, .medium)) }
+                        }
+                        .foregroundStyle(.white.opacity(0.9))
+                    }
+                    Spacer(minLength: 0)
+                    if !answer.copied.isEmpty {
+                        // Figma 3186:174: Save as my style (Mi kit)
+                        Button { Task { await chat.saveStyle(appState: appState) } } label: {
+                            Text(chat.savedStyle ? "★  Saved in My kit" : "☆  Save as my style")
+                                .font(CS.jakarta(13, .semibold)).foregroundStyle(CS.accent)
+                                .padding(.horizontal, 14).frame(minHeight: 30)
+                                .background(Capsule().fill(CS.accentSoft))
+                        }
+                        .disabled(chat.savedStyle)
+                        .accessibilityIdentifier("matchSaveStyle")
+                    }
                 }
-                .foregroundStyle(.white.opacity(0.9)).frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             if answer.question == nil {
                 HStack(spacing: 8) {
@@ -556,6 +620,20 @@ struct MatchChatView: View {
                         chip(title: "Reference", detail: MatchChat.clock(reference.duration), thumb: chat.referenceThumb) { chat.reference = nil }
                     }
                 }
+            }
+            if chat.reference != nil {
+                // Figma 3186:75: her promise, required to copy a style (kept with the time on the server).
+                Button { chat.referenceConsent.toggle(); chat.notice = nil } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: chat.referenceConsent ? "checkmark.square.fill" : "square")
+                            .font(.system(size: 18, weight: .semibold)).foregroundStyle(CS.accent)
+                        Text(verbatim: "I use this video only as a style reference")
+                            .font(CS.jakarta(13, .medium)).foregroundStyle(CS.wiInk.opacity(0.85))
+                        Spacer(minLength: 0)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("matchReferenceConsent")
             }
             HStack(alignment: .bottom, spacing: 10) {
                 if !(typing || hasAttachments) {

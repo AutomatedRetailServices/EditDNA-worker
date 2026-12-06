@@ -94,6 +94,8 @@ struct MainTabView: View {
             }
         }
         .animation(.easeOut(duration: 0.25), value: queue.readyToast?.projectID)
+        // Mi kit "Use" a saved style: Match opens with the request filled in.
+        .onReceive(NotificationCenter.default.publisher(for: .openMatchTab)) { _ in select(.match) }
         .overlay(alignment: .bottom) {
             // 23 Oct: a whole Bulk is done -- "Your 10 videos are ready ✨" / "9 ready, 1 needs attention" · View.
             if let text = queue.groupToast, queue.readyToast == nil {

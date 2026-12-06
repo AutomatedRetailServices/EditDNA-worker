@@ -208,7 +208,10 @@ struct OverlayPanelV5: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Rectangle().fill(Color(hex: 0x19345F)).frame(height: 1).padding(.horizontal, 15).padding(.top, 4)
-            if style.matte {
+            if style.graphic != nil {
+                // Match graphic (Figma 3186:212): change its words; the server draws it again.
+                GraphicFieldsEditor(model: model, overlayID: overlayID)
+            } else if style.matte {
                 // Clon in layers (Figma 3173:807): a clone stays where it was recorded.
                 Text(L10n.tr("Position")).font(.system(size: 13, weight: .medium)).foregroundStyle(CS.textSecondaryF)
                     .padding(.leading, 15).padding(.top, 9)
@@ -1132,5 +1135,133 @@ enum MinimalPeaks {
             let peak = (slice.max() ?? 0) / top
             return 0.25 + 0.75 * peak
         }
+    }
+}
+
+
+/// Match motion graphic text (Figma 3186:212): its fields as text boxes, Update draws it again on the server
+/// (POST /v1/match/graphics, no model call), Delete removes the line.
+struct GraphicFieldsEditor: View {
+    @ObservedObject var model: DraftEditorViewModel
+    let overlayID: String
+    @State private var values: [String: String] = [:]
+    @State private var keys: [String] = []
+    @State private var updating = false
+    @State private var problem: String?
+
+    private var item: [String: JSONValue]? {
+        model.mediaOverlays.first { $0["overlay_id"]?.stringValue == overlayID }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L10n.tr("Text")).font(.system(size: 13, weight: .medium)).foregroundStyle(CS.textSecondaryF)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 8) {
+                    ForEach(keys, id: \.self) { key in
+                        HStack(spacing: 10) {
+                            Text(L10n.tr(Self.title(key))).font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(CS.textSecondaryF).frame(width: 56, alignment: .leading)
+                            TextField("", text: Binding(get: { values[key] ?? "" }, set: { values[key] = $0 }))
+                                .font(.system(size: 15, weight: .semibold)).foregroundStyle(CS.textPrimaryF)
+                                .keyboardType(Self.numeric(key) ? .numbersAndPunctuation : .default)
+                                .accessibilityIdentifier("graphicField_\(key)")
+                        }
+                        .padding(.horizontal, 12).frame(height: 40)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0x0A1326)))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0x19345F), lineWidth: 1))
+                    }
+                }
+            }
+            .frame(maxHeight: 92)
+            if let problem {
+                Text(L10n.tr(problem)).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color(hex: 0xFF4D6D))
+            }
+            HStack {
+                Button { Task { await model.removeMediaOverlay(id: overlayID) } } label: {
+                    Text(L10n.tr("🗑  Delete this graphic")).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(hex: 0xFF4D6D))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("graphicDelete")
+                Spacer()
+                Button { Task { await update() } } label: {
+                    Group {
+                        if updating { ProgressView().tint(.white) } else { Text(L10n.tr("Update")) }
+                    }
+                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: 104, height: 34).background(Capsule().fill(CS.accent))
+                }
+                .buttonStyle(.plain)
+                .disabled(updating)
+                .accessibilityIdentifier("graphicUpdate")
+            }
+        }
+        .padding(.horizontal, 15).padding(.top, 9)
+        .onAppear(perform: load)
+        .onChange(of: overlayID) { _, _ in load() }
+    }
+
+    private func load() {
+        let fields = item?["motion_graphic"]?["fields"]?.objectValue ?? [:]
+        keys = fields.keys.filter { $0 != "tx" && $0 != "ty" }.sorted { Self.order($0) < Self.order($1) }
+        values = fields.mapValues { value in
+            if let text = value.stringValue { return text }
+            if let number = value.doubleValue { return number == number.rounded() ? String(Int(number)) : String(number) }
+            if let list = value.arrayValue { return list.compactMap(\.stringValue).joined(separator: ", ") }
+            return ""
+        }
+        problem = nil
+    }
+
+    private func update() async {
+        guard let session = Optional(model.session) else { return }
+        updating = true
+        defer { updating = false }
+        var fields: [String: JSONValue] = [:]
+        for key in keys {
+            let text = (values[key] ?? "").trimmingCharacters(in: .whitespaces)
+            if key == "items" {
+                fields[key] = .array(text.split(separator: ",").map { .string($0.trimmingCharacters(in: .whitespaces)) })
+            } else if Self.numeric(key), let number = Double(text.replacingOccurrences(of: ",", with: "")) {
+                fields[key] = .number(number)
+            } else {
+                fields[key] = .string(text)
+            }
+        }
+        do {
+            struct Submitted: Decodable { let job_id: String }
+            let submitted: Submitted = try await APIClient.shared.request(
+                "/v1/match/graphics", method: "POST",
+                body: JSONValue.object(["project_id": .string(model.project.projectID), "user_id": .string(session.userID),
+                                        "overlay_id": .string(overlayID), "fields": .object(fields)]), timeout: 30)
+            for _ in 0..<120 {
+                let status: JobStatus = try await APIClient.shared.request("/v1/jobs/\(submitted.job_id)")
+                if status.state == "finished" {
+                    let notDone = status.result?["not_done"]?.arrayValue?.compactMap(\.stringValue) ?? []
+                    await model.reloadFromServer()
+                    problem = notDone.first.map { _ in "That text doesn't fit. Try fewer words." }
+                    if problem == nil { load() }
+                    CutSellDiagnostics.log("graphic_updated", ["ok": problem == nil ? "yes" : "no"])
+                    return
+                }
+                if ["failed", "canceled", "stopped"].contains(status.state) { break }
+                try await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+            problem = "Couldn't update the graphic. Try again."
+        } catch {
+            problem = "Couldn't update the graphic. Try again."
+            CutSellDiagnostics.log("graphic_update_failed", Retry.fields(error))
+        }
+    }
+
+    static func numeric(_ key: String) -> Bool { key == "to" || key == "from" }
+    static func order(_ key: String) -> Int {
+        ["price", "text", "title", "name", "to", "label", "sub", "old_price", "role", "handle", "items", "author",
+         "before", "after", "prefix", "suffix", "from"].firstIndex(of: key) ?? 99
+    }
+    static func title(_ key: String) -> String {
+        ["price": "Price", "old_price": "Old price", "label": "Label", "text": "Text", "sub": "Under", "title": "Title",
+         "items": "Items", "to": "Count to", "from": "From", "prefix": "Before", "suffix": "After", "name": "Name",
+         "role": "Role", "handle": "Handle", "author": "Author", "before": "Left", "after": "Right"][key] ?? key.capitalized
     }
 }
