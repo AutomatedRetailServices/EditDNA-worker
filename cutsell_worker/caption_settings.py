@@ -17,8 +17,9 @@ def patch_caption_settings(
     y: float | None = None,
     scale: float | None = None,
     words: int | None = None,
+    animation: str | None = None,
 ) -> dict[str, Any]:
-    if all(value is None for value in (enabled, preset, font, x, y, scale, words)):
+    if all(value is None for value in (enabled, preset, font, x, y, scale, words, animation)):
         raise ValueError("caption settings require enabled, preset, font, x, y and/or scale")
     out = deepcopy(dict(draft))
     if not isinstance(out.get("selected"), list):
@@ -35,6 +36,12 @@ def patch_caption_settings(
         if chosen not in CAPTION_FONTS:
             raise ValueError("caption font must be one of: " + ", ".join(sorted(CAPTION_FONTS)))
         out["caption_font"] = chosen
+        out.pop("caption_font_file", None)     # one of CutSell's fonts replaces her kit font
+    if animation is not None:
+        from .caption_render import CAPTION_ANIMATIONS
+        if str(animation) not in CAPTION_ANIMATIONS:
+            raise ValueError("caption animation must be one of: " + ", ".join(CAPTION_ANIMATIONS))
+        out["caption_animation"] = str(animation)
     if words is not None:
         if words not in (0, 1, 2, 3) or isinstance(words, bool):
             raise ValueError("caption words must be 1, 2 or 3 (0 = default)")

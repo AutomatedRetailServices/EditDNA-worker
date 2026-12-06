@@ -69,7 +69,18 @@ STYLES: dict[str, tuple] = {
               (0.5, _N, "ease_out")),
     "shake": ((-0.5, _N, "ease_out"), (0.0, {"shake": 1.0, "shake_speed": 14}, "ease_in"), (0.5, _N, "ease_in")),
 }
-STYLE_NAMES = tuple(sorted(STYLES)) + ("custom",)
+# 6 Dec (PO "HAZLO TODO"): two-shot transitions -- both parts on screen at once for the transition's length,
+# centred on the cut (the end of one part blends into the start of the next; the edit keeps its length).
+# style -> ffmpeg xfade transition (the iPhone draws the same, MatchMotor.crossFrame).
+CROSS_STYLES = {
+    "crossfade": "fade",
+    # wipe_left: the next part comes in from the right edge, over the first (wipe_right from the left, wipe_up from
+    # the bottom, wipe_down from the top)
+    "wipe_left": "wipeleft", "wipe_right": "wiperight", "wipe_up": "wipeup", "wipe_down": "wipedown",
+    # slide_left: the first part slides out to the left while the next slides in from the right (and so on)
+    "slide_left": "slideleft", "slide_right": "slideright", "slide_up": "slideup", "slide_down": "slidedown",
+}
+STYLE_NAMES = tuple(sorted(STYLES)) + tuple(sorted(CROSS_STYLES)) + ("custom",)
 
 
 @dataclass(frozen=True)
@@ -184,7 +195,7 @@ def effect_track(transitions, windows, clip_ids) -> tuple:
     points: list = []
     last_end = -1e9
     for t in sorted(transitions, key=lambda t: order.index(t.after_clip_id) if t.after_clip_id in order else 1e9):
-        if t.after_clip_id not in order:
+        if t.after_clip_id not in order or t.style in CROSS_STYLES:
             continue
         index = order.index(t.after_clip_id)
         if index + 1 >= len(order):
@@ -227,3 +238,25 @@ def effect_uses(points, index: int) -> bool:
 
 __all__ = ["STYLES", "STYLE_NAMES", "Transition", "transition_from_dict", "transitions_from_dict",
            "transition_to_dict", "effect_track", "compose", "composed_value", "effect_uses", "EXTRA_FIELDS"]
+
+
+def cross_cuts(transitions, windows, clip_ids) -> dict:
+    """Two-shot transitions: {clip_id of the part that STARTS at the cut: (xfade name, seconds)}. Same fitting
+    rules as effect_track (never longer than either part, never overlapping an earlier transition)."""
+    order = list(clip_ids)
+    out: dict = {}
+    last_end = -1e9
+    for t in sorted(transitions, key=lambda t: order.index(t.after_clip_id) if t.after_clip_id in order else 1e9):
+        if t.style not in CROSS_STYLES or t.after_clip_id not in order:
+            continue
+        index = order.index(t.after_clip_id)
+        if index + 1 >= len(order):
+            continue
+        a, b = windows[index], windows[index + 1]
+        duration = min(t.duration, (a.end - a.start) / a.speed, (b.end - b.start) / b.speed)
+        cut = b.timeline_start
+        if duration < 0.1 or cut - duration / 2 < last_end - 1e-9:
+            continue
+        out[order[index + 1]] = (CROSS_STYLES[t.style], round(duration, 3))
+        last_end = cut + duration / 2
+    return out

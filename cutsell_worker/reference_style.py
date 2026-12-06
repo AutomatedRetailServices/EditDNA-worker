@@ -329,6 +329,8 @@ def validate_recipe(raw: Mapping[str, Any]) -> dict:
     if cap.get("words") is not None:
         words = int(_clamp(cap.get("words"), 1, 3, 3))
         captions["words"] = words
+    if str(cap.get("animation") or "") in ("pop", "karaoke", "typewriter", "none"):
+        captions["animation"] = str(cap["animation"])
     out["captions"] = captions
     hook = raw.get("hook")
     if isinstance(hook, Mapping) and str(hook.get("text") or "").strip():
@@ -388,7 +390,7 @@ RECIPE_PROMPT = """You look at frames of a REFERENCE short video a creator likes
 pick how HER video should look to match its STYLE. You never copy its words, people or pictures.
 Answer ONLY JSON:
 {"confidence": 0..1,
- "captions": {"enabled": bool, "preset": PRESETS, "font": FONTS, "y": 0..1 (0 top), "scale": 0.5..2, "words": 1|2|3},
+ "captions": {"enabled": bool, "preset": PRESETS, "font": FONTS, "y": 0..1 (0 top), "scale": 0.5..2, "words": 1|2|3, "animation": none|pop|karaoke|typewriter},
  "hook": {"text": "a NEW short title for HER video topic in the reference's tone (max 8 words) or null", "y": 0..1,
           "scale": 0.5..3, "seconds": 1..6} or null,
  "zoom": {"style": "punch"|"push"|"none", "on": "numbers"|"emphasis"|"every"|"none", "every_seconds": 1.5..20, "scale": 1.05..1.6},
@@ -463,7 +465,7 @@ def recipe_actions(recipe: Mapping[str, Any], summary: Mapping[str, Any]) -> lis
                        [{"type": "tighten_pauses", "max_pause": recipe["pace"]["max_pause"]}]))
     cap = dict(recipe.get("captions") or {})
     cap_action = {"type": "caption_settings",
-                  **{k: v for k, v in cap.items() if k in ("enabled", "preset", "font", "y", "scale", "words")}}
+                  **{k: v for k, v in cap.items() if k in ("enabled", "preset", "font", "y", "scale", "words", "animation")}}
     if len(cap_action) > 1:
         words = cap.get("words")
         label = "the captions" + (f" ({words} word{'s' if words > 1 else ''} at a time)" if words else "")

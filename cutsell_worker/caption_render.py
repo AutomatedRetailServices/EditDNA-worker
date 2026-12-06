@@ -60,6 +60,19 @@ CAPTION_FONTS = {
     "rubik": ("Rubik ExtraBold", 111, 0),
 }
 DEFAULT_CAPTION_FONT = "montserrat"
+#: 6 Dec: HER font from Mi kit is passed as "kit:<family inside the file>" (the export puts the file in the fonts
+#: folder libass reads). Unknown faces are drawn at this size, without asking for a bold cut.
+KIT_FONT_PREFIX = "kit:"
+KIT_FONT_SIZE = 96
+
+
+def font_spec(font: str) -> Tuple[str, int, int]:
+    """(family, size at 1080x1920, bold flag) of a CutSell font key or of her kit font."""
+    text = str(font or "")
+    if text.startswith(KIT_FONT_PREFIX) and text[len(KIT_FONT_PREFIX):].strip():
+        return text[len(KIT_FONT_PREFIX):].strip(), KIT_FONT_SIZE, 0
+    return CAPTION_FONTS.get(text, CAPTION_FONTS[DEFAULT_CAPTION_FONT])
+
 FONTS_DIR = Path(__file__).resolve().parent / "fonts"
 SIDE_MARGIN = 70
 
@@ -113,8 +126,7 @@ def _placement(x: float, y: float, scale: float, font: str) -> Tuple[int, int, i
     symmetric around that point and never crosses a frame edge; long phrases wrap inside the
     column. Near an edge the centre is pulled in just enough for the column to keep a usable
     width, and the vertical centre leaves room for two lines."""
-    key = str(font or "") if str(font or "") in CAPTION_FONTS else DEFAULT_CAPTION_FONT
-    size = max(1, int(round(CAPTION_FONTS[key][1] * scale)))
+    size = max(1, int(round(font_spec(font)[1] * scale)))
     half_min = _MIN_COLUMN // 2 + _EDGE_PAD
     cx = int(round(min(max(float(x) * PLAY_RES_X, half_min), PLAY_RES_X - half_min)))
     half_column = min(cx, PLAY_RES_X - cx) - _EDGE_PAD
@@ -127,7 +139,9 @@ def _placement(x: float, y: float, scale: float, font: str) -> Tuple[int, int, i
 def _fit_size(text: str, size: int, column: int, font: str) -> int:
     """Font size for one cue: the chosen size, or smaller when its longest word alone would
     be wider than the column (a single word cannot wrap)."""
-    key = str(font or "") if str(font or "") in _CHAR_WIDTH else DEFAULT_CAPTION_FONT
+    # her own font: the widest of our faces stands in for its width (a long word shrinks rather than overflow)
+    key = str(font or "") if str(font or "") in _CHAR_WIDTH else (
+        max(_CHAR_WIDTH, key=_CHAR_WIDTH.get) if str(font or "").startswith(KIT_FONT_PREFIX) else DEFAULT_CAPTION_FONT)
     longest = max((len(word) for word in text.split()), default=0)
     if longest == 0:
         return size
@@ -159,6 +173,14 @@ _PRESET_LOOKS = {
 }
 
 CAPTION_PRESETS = frozenset(_PRESET_LOOKS)
+
+# 6 Dec (PO "HAZLO TODO"): how the caption comes on screen. iOS draws the same (CaptionOverlayView).
+#   pop         each phrase grows from 70% to full size in 0.12 s
+#   karaoke     the words already said take the highlight colour and keep it
+#   typewriter  each word appears when it is said (the phrase keeps its place, nothing jumps)
+CAPTION_ANIMATIONS = ("none", "pop", "karaoke", "typewriter")
+POP_FROM, POP_MS = 70, 120
+KARAOKE_COLOUR = "green"        # for looks that have no highlight colour of their own
 
 
 def _ass_colour(rgb_hex: str, alpha: int = 0) -> str:
@@ -200,7 +222,7 @@ def _style_line(look: str, font: str, scale: float = 1.0, margin: int = SIDE_MAR
         # white words stay readable over a bright or busy video.
         outline, back = _ass_colour("000000", 0x40), _ass_colour("000000", 0x26)
         border_style, outline_px, shadow_px = 1, 3, 3
-    family, size, bold = CAPTION_FONTS.get(str(font or ""), CAPTION_FONTS[DEFAULT_CAPTION_FONT])
+    family, size, bold = font_spec(font)
     size = max(1, int(round(size * scale)))
     outline_px = max(1, int(round(outline_px * scale)))
     shadow_px = int(round(shadow_px * scale))
@@ -250,6 +272,7 @@ def build_caption_ass(
     x: object = None,
     y: object = None,
     scale: object = None,
+    animation: str = "none",
 ) -> str:
     """Body of the .ass file for one rendered segment, or "" when nothing is drawable.
 
@@ -275,8 +298,12 @@ def build_caption_ass(
         fitted = _fit_size(text, base_size, column, font)
         fit = fitted if fitted != base_size else None
         words = _usable_words(cue_words[index] if index < len(cue_words or ()) else (), text)
+        pop = f"{{\\fscx{POP_FROM}\\fscy{POP_FROM}\\t(0,{POP_MS},\\fscx100\\fscy100)}}" if animation == "pop" else ""
+        if animation in ("karaoke", "typewriter") and words:
+            events.extend(_word_steps(words, start, end, look, highlight_name, animation, centre, fit))
+            continue
         if look != "highlight" or not words:
-            events.append(_event(start, end, text, look, centre, fit))
+            events.append(_event(start, end, pop + text, look, centre, fit))
             continue
         active = _ass_colour(HIGHLIGHT_COLOURS[highlight_name or DEFAULT_HIGHLIGHT])
         base = _ass_colour(WHITE)
@@ -293,11 +320,37 @@ def build_caption_ass(
                 (f"{{\\1c{active}}}{word}{{\\1c{base}}}" if i == position else word)
                 for i, (_s, _e, word) in enumerate(words)
             ]
-            events.append(_event(step_start, step_end, " ".join(parts), look, centre, fit))
+            events.append(_event(step_start, step_end, (pop if position == 0 else "") + " ".join(parts), look,
+                                 centre, fit))
             cursor = step_end
     if not events:
         return ""
     return _header(look, font, size_scale, margin) + "\n" + "\n".join(events) + "\n"
+
+
+def _word_steps(words, start: float, end: float, look: str, highlight_name, animation: str,
+                centre: Tuple[int, int], fit) -> list[str]:
+    """karaoke / typewriter: one event per spoken word, from that word to the next (the last to the phrase end)."""
+    if look == "highlight":
+        done_colour = _ass_colour(HIGHLIGHT_COLOURS[highlight_name or DEFAULT_HIGHLIGHT])
+    else:
+        done_colour = _ass_colour(HIGHLIGHT_COLOURS[KARAOKE_COLOUR])
+    base_colour = _ass_colour({"plain_yellow": YELLOW, "box_light": INK}.get(look, WHITE))
+    out, cursor = [], start
+    for position, (word_start, _word_end, _word) in enumerate(words):
+        step_start = cursor if position == 0 else max(cursor, min(float(word_start), end))
+        step_end = max(step_start, min(float(words[position + 1][0]), end)) if position + 1 < len(words) else end
+        if step_end - step_start < 0.02:
+            continue
+        said = " ".join(word for _s, _e, word in words[:position + 1])
+        rest = " ".join(word for _s, _e, word in words[position + 1:])
+        if animation == "karaoke":      # said words are a prefix: colour them, then back to the look's colour
+            body = f"{{\\1c{done_colour}}}{said}" + (f"{{\\1c{base_colour}}} {rest}" if rest else "")
+        else:                           # words still to come are a suffix: kept in place, fully transparent
+            body = said + (f"{{\\alpha&HFF&}} {rest}" if rest else "")
+        out.append(_event(step_start, step_end, body, look, centre, fit))
+        cursor = step_end
+    return out
 
 
 def _usable_words(words: Iterable[Tuple[float, float, str]], cue_text: str):

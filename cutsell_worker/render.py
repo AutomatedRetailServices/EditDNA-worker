@@ -468,12 +468,14 @@ def _caption_filter(segment: RenderSegment, part: Path) -> str | None:
             font=str(getattr(segment, "caption_font", "") or ""),
             x=getattr(segment, "caption_x", None), y=getattr(segment, "caption_y", None),
             scale=getattr(segment, "caption_scale", None),
+            animation=str(getattr(segment, "caption_animation", "none") or "none"),
         )
         if body:
             styled = part.with_suffix(".ass")
             styled.write_text(body, encoding="utf-8")
+            fonts = str(getattr(segment, "caption_fonts_dir", None) or FONTS_DIR)   # her font: CutSell's + hers
             return "subtitles='{}':fontsdir='{}'".format(
-                styled.as_posix().replace("'", "\\'"), FONTS_DIR.as_posix().replace("'", "\\'"))
+                styled.as_posix().replace("'", "\\'"), Path(fonts).as_posix().replace("'", "\\'"))
     subtitle = part.with_suffix(".srt")
     subtitle.write_text(
         f"1\n00:00:00,000 --> {_srt_timestamp(segment.duration_sec)}\n{text}\n",
@@ -881,6 +883,86 @@ def _speed_video_filters(segment, *, fps: int) -> list[str]:
     return [f"setpts=(PTS-STARTPTS)/{speed:g}", f"fps={fps}"]
 
 
+def _cross_side_chain(segment: RenderSegment, input_index: int, *, offset: float, width: int, height: int, fps: int,
+                      workdir: Path, tag: str) -> list[str]:
+    """One side of a two-shot transition drawn exactly like the segment itself (framing, keyframes, colour,
+    captions, speed), its clock shifted by `offset` source seconds from the segment's start."""
+    chain = [
+        f"[{input_index}:v]scale={width}:{height}:force_original_aspect_ratio=decrease",
+        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2",
+        "setsar=1",
+        f"fps={fps}",
+    ]
+    chain[0] = _with_orientation(chain[0], f"[{input_index}:v]", segment)
+    chain = _insert_zoom(chain, segment, width=width, height=height)
+    at = next(i for i, item in enumerate(chain) if item.startswith("fps="))
+    chain.insert(at + 1, f"setpts=PTS-STARTPTS+({offset:.6f})/TB")
+    caption = _caption_filter(segment, workdir / f"cross-{tag}.mp4")
+    if caption:
+        chain.append(caption)
+    chain += _speed_video_filters(segment, fps=fps) if segment_speed(segment) != 1.0 else ["setpts=PTS-STARTPTS"]
+    return chain
+
+
+def _joined_label(segments) -> str:
+    """`vout` (every command without a two-shot transition stays byte for byte as before), else `vcat`."""
+    return "vcat" if any(i > 0 and getattr(seg, "cross_in", None) for i, seg in enumerate(segments)) else "vout"
+
+
+def _add_cross_transitions(command: list[str], filters: list[str], segments: tuple[RenderSegment, ...],
+                           base_label: str, input_index: int, *, width: int, height: int, fps: int,
+                           workdir: Path) -> str:
+    """6 Dec: two-shot transitions (xfade) laid over the joined video, centred on each cut that has one. The end
+    of the part before keeps playing into the window and the next part starts early (frame held when the
+    footage has no more): the edit keeps its length, the sound keeps its cut. Returns the final video label."""
+    crosses = [i for i, seg in enumerate(segments) if i > 0 and getattr(seg, "cross_in", None)]
+    if not crosses:
+        return base_label
+    positions = _video_timeline_positions(segments, fps=fps)
+    label = base_label
+    for n, i in enumerate(crosses):
+        name, seconds = segments[i].cross_in
+        a, b = segments[i - 1], segments[i]
+        frame = 1.0 / fps
+        half = max(frame, round(float(seconds) / 2 * fps) / fps)
+        length = 2 * half
+        cut = positions[i]
+        # part before: from `half` before its end to `half` after (as far as the footage goes)
+        sa, sb = segment_speed(a), segment_speed(b)
+        a_from = max(float(a.start), float(a.end) - half * sa)
+        a_to = min(float(probe_media(a.source_path).duration_sec), float(a.end) + half * sa)
+        command += ["-ss", f"{a_from:.3f}", "-to", f"{max(a_to, a_from + frame):.3f}", "-i", a.source_path]
+        chain_a = _cross_side_chain(a, input_index, offset=a_from - float(a.start), width=width, height=height,
+                                    fps=fps, workdir=workdir, tag=f"{n}a")
+        input_index += 1
+        lead_a = max(0.0, half - (float(a.end) - a_from) / sa)          # the part was shorter than half
+        if lead_a > 1e-6:
+            chain_a.append(f"tpad=start_mode=clone:start_duration={lead_a:.6f}")
+        chain_a += [f"tpad=stop_mode=clone:stop_duration={length:.6f}", f"trim=duration={length:.6f}",
+                    "setpts=PTS-STARTPTS", f"format=yuv420p[xa{n}]"]
+        # part after: from `half` before its start (as far as the footage goes) to `half` after
+        b_from = max(0.0, float(b.start) - half * sb)
+        b_to = min(float(b.end), float(b.start) + half * sb)
+        command += ["-ss", f"{b_from:.3f}", "-to", f"{max(b_to, b_from + frame):.3f}", "-i", b.source_path]
+        chain_b = _cross_side_chain(b, input_index, offset=b_from - float(b.start), width=width, height=height,
+                                    fps=fps, workdir=workdir, tag=f"{n}b")
+        input_index += 1
+        lead_b = max(0.0, half - (float(b.start) - b_from) / sb)        # no footage before her start: hold it
+        if lead_b > 1e-6:
+            chain_b.append(f"tpad=start_mode=clone:start_duration={lead_b:.6f}")
+        chain_b += [f"tpad=stop_mode=clone:stop_duration={length:.6f}", f"trim=duration={length:.6f}",
+                    "setpts=PTS-STARTPTS", f"format=yuv420p[xb{n}]"]
+        filters.append(",".join(chain_a))
+        filters.append(",".join(chain_b))
+        start = max(0.0, cut - half)
+        filters.append(f"[xa{n}][xb{n}]xfade=transition={name}:duration={length - frame / 2:.6f}:offset=0,"
+                       f"trim=duration={length:.6f},setpts=PTS-STARTPTS+({start:.6f})/TB[xt{n}]")
+        filters.append(f"[{label}][xt{n}]overlay=eof_action=pass:repeatlast=0:"
+                       f"enable='between(t,{start:.6f},{start + length - frame / 2:.6f})'[xo{n}]")
+        label = f"xo{n}"
+    return label
+
+
 def _concat_render_command(
     segments: tuple[RenderSegment, ...],
     output: Path,
@@ -976,11 +1058,13 @@ def _concat_render_command(
         filters.append(",".join(audio_chain))
     filters.append(
         "".join(f"[v{index}][a{index}]" for index in range(len(segments)))
-        + f"concat=n={len(segments)}:v=1:a=1[vout][aout]"
+        + f"concat=n={len(segments)}:v=1:a=1[{_joined_label(segments)}][aout]"
     )
+    video_out = _add_cross_transitions(command, filters, segments, _joined_label(segments), input_index, width=width, height=height,
+                                       fps=fps, workdir=workdir)
     command += [
         "-filter_complex", ";".join(filters),
-        "-map", "[vout]", "-map", "[aout]",
+        "-map", f"[{video_out}]", "-map", "[aout]",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
         *CANONICAL_OUTPUT_COLOR_METADATA_FLAGS,
         "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
@@ -1368,15 +1452,17 @@ def _concat_render_command_with_audio_windows(
         audio_filters.append(",".join(audio_chain))
 
     video_filters.append(
-        "".join(f"[v{index}]" for index in range(len(segments))) + f"concat=n={len(segments)}:v=1:a=0[vout]"
+        "".join(f"[v{index}]" for index in range(len(segments))) + f"concat=n={len(segments)}:v=1:a=0[{_joined_label(segments)}]"
     )
+    video_out = _add_cross_transitions(command, video_filters, segments, _joined_label(segments), input_index, width=width,
+                                       height=height, fps=fps, workdir=workdir)
     audio_filters.append(
         "".join(f"[a{index}]" for index in range(len(segments)))
         + f"amix=inputs={len(segments)}:duration=longest:dropout_transition=0:normalize=0[aout]"
     )
     command += [
         "-filter_complex", ";".join(video_filters + audio_filters),
-        "-map", "[vout]", "-map", "[aout]",
+        "-map", f"[{video_out}]", "-map", "[aout]",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
         *CANONICAL_OUTPUT_COLOR_METADATA_FLAGS,
         "-c:a", "aac", "-b:a", "160k", "-ar", "48000",

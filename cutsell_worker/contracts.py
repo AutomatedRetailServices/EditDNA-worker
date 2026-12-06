@@ -504,6 +504,10 @@ class DraftTimeline:
     color_filter_uri: str = ""
     # 6 Dec: exposure / contrast / saturation / warmth / vignette for the whole video (color_adjust.py).
     color_adjust: object = None
+    # 6 Dec: HER font from Mi kit for the captions: {uri (this project), family, file_id, name} or None.
+    caption_font_file: object = None
+    # 6 Dec: how captions come on screen: none | pop | karaoke | typewriter (caption_render.CAPTION_ANIMATIONS).
+    caption_animation: str = "none"
 
 
 @dataclass(frozen=True)

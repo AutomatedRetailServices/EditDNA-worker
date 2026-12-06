@@ -484,12 +484,38 @@ def draft_from_dict(payload: dict) -> DraftTimeline:
         caption_words=_caption_words(payload.get("caption_words")),
         color_filter_uri=_color_filter(payload.get("color_filter")),
         color_adjust=_color_adjust_from(payload.get("color_adjust")),
+        caption_font_file=_caption_font_file(payload.get("caption_font_file")),
+        caption_animation=_caption_animation(payload.get("caption_animation")),
     )
 
 
 def _color_adjust_from(raw):
     from .color_adjust import from_dict
     return from_dict(raw)
+
+
+FONT_FILE_SUFFIXES = (".ttf", ".otf")
+
+
+def _caption_animation(raw) -> str:
+    from .caption_render import CAPTION_ANIMATIONS
+    value = str(raw or "none")
+    if value not in CAPTION_ANIMATIONS:
+        raise ValueError("caption_animation must be one of: " + ", ".join(CAPTION_ANIMATIONS))
+    return value
+
+
+def _caption_font_file(raw):
+    """HER caption font: {"uri": "...ttf|otf", "family": name inside the file, "file_id"?, "name"?} or None."""
+    if raw in (None, "", {}):
+        return None
+    if not isinstance(raw, dict) or not str(raw.get("uri") or "").lower().endswith(FONT_FILE_SUFFIXES):
+        raise ValueError("caption_font_file must be {uri: a .ttf or .otf file, family}")
+    family = " ".join(str(raw.get("family") or "").split())[:80]
+    if not family or any(c in family for c in ",{}\\\n"):
+        raise ValueError("caption_font_file needs the font's family name")
+    return {"uri": str(raw["uri"]), "family": family, "file_id": str(raw.get("file_id") or "")[:40],
+            "name": str(raw.get("name") or "")[:40]}
 
 
 def _color_filter(raw) -> str:
@@ -555,11 +581,13 @@ def _json_safe(value: Any) -> Any:
         if isinstance(value, DraftTimeline):
             for key in ("mirror", "rotation", "audio_overlap_enabled", "auto_zoom_enabled", "zoom_keyframes",
                         "user_media_source_ids", "audio_clips", "video_clean_voice", "zoom_removed",
-                        "master_muted", "caption_words", "color_filter_uri"):
+                        "master_muted", "caption_words", "color_filter_uri", "caption_font_file"):
                 if not data.get(key):
                     data.pop(key, None)
             if data.get("video_volume") == 1.0:
                 data.pop("video_volume", None)
+            if data.get("caption_animation") in (None, "none"):
+                data.pop("caption_animation", None)
             if data.get("master_volume") == 1.0:
                 data.pop("master_volume", None)
             if data.get("color_adjust") is not None:

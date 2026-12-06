@@ -173,14 +173,19 @@ class KitIO:
         return download_source(uri, destination)
 
     def copy_into_project(self, uri: str, name: str) -> str:
-        """Her kit file copied into THIS project's storage (the export only reads the project's own files)."""
+        """Her kit file copied into THIS project's storage (the export only reads the project's own files). Pictures
+        go to the project's overlay folder: only there a .png is accepted as a picture on top (overlay_uploads)."""
         from .config import load_runtime_config
         from .mix_job import _prefix
+        from .overlay_uploads import overlay_prefix
         from .storage import parse_s3_uri
         from .timeline_asset_s3 import _client
         bucket, key = parse_s3_uri(uri)
         target = load_runtime_config().s3_bucket
-        new_key = f"{_prefix(self.user_id, self.project_id)}kit/{name}"
+        if Path(name).suffix.lower() in (".png", ".jpg", ".jpeg"):
+            new_key = f"{overlay_prefix(user_id=self.user_id, project_id=self.project_id)}kit/{name}"
+        else:
+            new_key = f"{_prefix(self.user_id, self.project_id)}kit/{name}"
         _client().copy_object(Bucket=target, Key=new_key, CopySource={"Bucket": bucket, "Key": key})
         return f"s3://{target}/{new_key}"
 
@@ -197,6 +202,11 @@ class KitIO:
     def upload(self, local: str, name: str) -> str:
         from .mix_job import _prefix, _put
         return _put(local, f"{_prefix(self.user_id, self.project_id)}kit/{name}", "video/mp4")
+
+    def upload_source(self, local: str, name: str) -> str:
+        """A video Match made from her footage (freeze / reverse), stored as one of this project's sources."""
+        from .mix_job import _prefix, _put
+        return _put(local, f"{_prefix(self.user_id, self.project_id)}match/{name}", "video/mp4")
 
 
 _KIT_IO: Optional[KitIO] = None
@@ -270,6 +280,13 @@ def use_pending_kit(draft: dict, *, user_id: str, project_id: str, io: Optional[
                     parse_cube(Path(local).read_text(encoding="utf-8"))
                     uri = io.copy_into_project(item["uri"], f"{item['file_id']}.cube")
                     draft["color_filter"] = {"uri": uri, "file_id": item["file_id"], "name": item.get("name")}
+                elif kind == "font":
+                    from .kit_store import check_font_file
+                    local = io.download(item["uri"], str(Path(directory) / f"{item['file_id']}{suffix}"))
+                    family = check_font_file(local)
+                    uri = io.copy_into_project(item["uri"], f"{item['file_id']}{suffix}")
+                    draft["caption_font_file"] = {"uri": uri, "family": family, "file_id": item["file_id"],
+                                                  "name": item.get("name") or family}
                 elif kind == "transition":
                     local = io.download(item["uri"], str(Path(directory) / f"{item['file_id']}{suffix}"))
                     matte, seconds = transition_to_matte(local, str(Path(directory) / f"{item['file_id']}-matte.mp4"))
@@ -287,6 +304,93 @@ def use_pending_kit(draft: dict, *, user_id: str, project_id: str, io: Optional[
                                                                                   else "could not be used"))
     draft["media_overlays"] = overlays
     draft["audio_clips"] = audio
+    return draft, done, failed
+
+
+def project_media(sources) -> list:
+    """Her photos and videos of this project, for add_broll (ids, kinds, names, lengths; the links stay here)."""
+    out = []
+    for s in sources or []:
+        if not isinstance(s, dict) or not s.get("uri") or not s.get("source_asset_id"):
+            continue
+        ext = Path(str(s["uri"])).suffix.lower()
+        kind = "photo" if ext in (".jpg", ".jpeg") else "video" if ext in (".mp4", ".mov", ".m4v", ".webm") else None
+        if kind:
+            out.append({"media_id": str(s["source_asset_id"]), "kind": kind, "uri": str(s["uri"]),
+                        "name": str(s.get("original_name") or "")[:60],
+                        "seconds": round(float(s.get("duration_sec") or 0), 2) or None})
+    return out[:40]
+
+
+def _even_scale() -> str:
+    return "scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1,format=yuv420p"
+
+
+def freeze_video(source: str, at: float, seconds: float, destination: str) -> str:
+    """One frame of her video at `at`, held for `seconds`, with a silent sound track."""
+    frame = str(Path(destination).with_suffix(".png"))
+    subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{max(0.0, at):.3f}", "-i", source,
+                    "-frames:v", "1", frame], check=True, capture_output=True, timeout=120)
+    if not Path(frame).exists():
+        raise ValueError("no picture at that moment")
+    subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-loop", "1", "-framerate", "30", "-i", frame,
+                    "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", f"{seconds:.3f}", "-vf", _even_scale(),
+                    "-c:v", "libx264", "-crf", "18", "-r", "30", "-c:a", "aac", "-shortest", "-movflags", "+faststart",
+                    destination], check=True, capture_output=True, timeout=300)
+    return destination
+
+
+def reverse_video(source: str, start: float, end: float, destination: str) -> str:
+    """Her video from `start` to `end`, played backwards, silent."""
+    length = max(0.1, end - start)
+    subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-ss", f"{start:.3f}", "-t", f"{length:.3f}",
+                    "-i", source, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-map", "0:v:0", "-map", "1:a:0",
+                    "-vf", "reverse," + _even_scale(), "-t", f"{length:.3f}", "-c:v", "libx264", "-crf", "18",
+                    "-r", "30", "-c:a", "aac", "-movflags", "+faststart", destination],
+                   check=True, capture_output=True, timeout=600)
+    return destination
+
+
+def make_pending_media(draft: dict, sources: list, *, user_id: str, project_id: str,
+                       io: Optional[KitIO] = None) -> tuple[dict, list, list]:
+    """Freeze frames and backwards parts the actions asked for: made from her own footage, stored as sources of
+    this project. One that cannot be made is taken out again (the part it replaced comes back)."""
+    pending = list(draft.pop(advanced_edit.PENDING_MEDIA, None) or [])
+    if not pending:
+        return draft, [], []
+    io = io or KitIO(user_id, project_id)
+    uris = {str(s.get("source_asset_id")): str(s.get("uri") or "") for s in list(sources or []) + list(
+        draft.get("broll_sources") or []) if isinstance(s, dict)}
+    done, failed, local = [], [], {}
+    with tempfile.TemporaryDirectory(prefix="match-media-") as directory:
+        for n, item in enumerate(pending, start=1):
+            new_id = item["clip_id"]
+            try:
+                sid = item["source_asset_id"]
+                if not uris.get(sid):
+                    raise ValueError("that part's video is not available")
+                if sid not in local:
+                    local[sid] = io.download(uris[sid], str(Path(directory) / f"src-{len(local)}{Path(uris[sid]).suffix or '.mp4'}"))
+                made = str(Path(directory) / f"{new_id}.mp4")
+                if item["kind"] == "freeze":
+                    freeze_video(local[sid], float(item["at"]), float(item["seconds"]), made)
+                else:
+                    reverse_video(local[sid], float(item["start"]), float(item["end"]), made)
+                uri = io.upload_source(made, f"{new_id}.mp4")
+                draft["broll_sources"] = [{**s, "uri": uri} if s.get("source_asset_id") == f"src_{new_id}" else s
+                                          for s in draft.get("broll_sources") or []]
+                done.append(new_id)
+            except Exception as exc:
+                failed.append(f"{item['kind']}: " + (str(exc)[:120] if isinstance(exc, ValueError) else "could not be made"))
+                selected = []
+                for clip in draft.get("selected") or []:
+                    if clip.get("clip_id") != new_id:
+                        selected.append(clip)
+                    elif item.get("replaced"):
+                        selected.append(item["replaced"])
+                draft["selected"] = selected
+                draft["broll_sources"] = [s for s in draft.get("broll_sources") or []
+                                          if s.get("source_asset_id") != f"src_{new_id}"]
     return draft, done, failed
 
 
@@ -315,6 +419,9 @@ def run_match_request(payload: dict, *, call_model: Optional[Callable[[str, str]
             kit = kit_store.load(user_id)
         except Exception:            # no kit (or Redis hiccup): Match works without it
             kit = {}
+    media = project_media(snapshot.get("sources") or [])
+    if media:
+        kit = {**(kit or {}), "media": media}
     copied: list = []
     not_copied: list = []
     reference_not_done: list = []
@@ -396,6 +503,15 @@ def run_match_request(payload: dict, *, call_model: Optional[Callable[[str, str]
             if not used:
                 out["done"] = [d for d in out["done"] if not d.startswith(("Added your", "Colour filter", "Your transition"))]
     out["draft"].pop(advanced_edit.PENDING_KIT, None)
+    if out["draft"].get(advanced_edit.PENDING_MEDIA):
+        made_draft, made, failed = make_pending_media(dict(out["draft"]), list(snapshot.get("sources") or []),
+                                                      user_id=user_id, project_id=project_id, io=io)
+        out["draft"] = made_draft
+        if failed:
+            out["not_done"] += [{"action": "freeze/reverse", "reason": f} for f in failed]
+            if not made:
+                out["done"] = [d for d in out["done"] if not d.startswith(("Freeze frame", "Rewind", "Played a part"))]
+    out["draft"].pop(advanced_edit.PENDING_MEDIA, None)
     if out["done"]:
         saved = store.save_draft_snapshot(user_id=user_id, project_id=project_id, draft=out["draft"],
                                           expected_revision=revision)

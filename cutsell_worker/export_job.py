@@ -130,6 +130,31 @@ def _with_color_filter(plan, uri: str, *, user_id: str, project_id: str, directo
     return tuple(replace(segment, color_lut_path=local) for segment in plan)
 
 
+def _with_caption_font(plan, font_file: dict, *, user_id: str, project_id: str, directory: str):
+    """HER Mi kit font for the captions: only a .ttf / .otf in THIS project, opened before libass reads it, put in a
+    fonts folder next to CutSell's own faces so every other face still works."""
+    from dataclasses import replace
+    from .caption_render import FONTS_DIR, KIT_FONT_PREFIX
+    from .storage import parse_s3_uri
+    from .uploads import scoped_upload_prefix
+    uri = str(font_file.get("uri") or "")
+    _bucket, key = parse_s3_uri(uri)
+    suffix = Path(key).suffix.lower()
+    if not key.startswith(scoped_upload_prefix(user_id=user_id, project_id=project_id)) or suffix not in (".ttf", ".otf"):
+        raise ValueError("caption font is outside this project")
+    fonts = Path(directory) / "caption-fonts"
+    fonts.mkdir(parents=True, exist_ok=True)
+    for face in FONTS_DIR.glob("*.[ot]tf"):
+        target = fonts / face.name
+        if not target.exists():
+            target.symlink_to(face)
+    local = download_source(uri, str(fonts / f"kit-caption-font{suffix}"))
+    from .kit_store import check_font_file
+    family = check_font_file(local)
+    return tuple(replace(segment, caption_font=KIT_FONT_PREFIX + family, caption_fonts_dir=str(fonts))
+                 for segment in plan)
+
+
 def _resolve_sound_effect(clip, *, directory: str, index: int) -> str:
     """An official library sound (sfx_library), from the configured media bucket."""
     try:
@@ -918,6 +943,9 @@ def run_export_job(payload: dict) -> dict:
             plan = build_render_plan(draft, local_paths, clean_paths) if clean_paths else build_render_plan(draft, local_paths)
             if getattr(draft, "color_filter_uri", ""):
                 plan = _with_color_filter(plan, draft.color_filter_uri, user_id=user_id, project_id=project_id,
+                                          directory=directory)
+            if getattr(draft, "caption_font_file", None):
+                plan = _with_caption_font(plan, draft.caption_font_file, user_id=user_id, project_id=project_id,
                                           directory=directory)
             output = str(Path(directory) / "cutsell-export.mp4")
             publish("rendering", 35)

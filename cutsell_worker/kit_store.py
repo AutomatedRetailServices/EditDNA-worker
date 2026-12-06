@@ -219,6 +219,19 @@ def for_claude(kit: dict) -> dict:
             "files": [{"file_id": f["file_id"], "kind": f["kind"], "name": f["name"]} for f in kit.get("files") or []]}
 
 
+def check_font_file(path: str) -> str:
+    """A real TrueType / OpenType font (opened by the font engine, not only named so) -> its family name."""
+    from PIL import ImageFont
+    try:
+        family = ImageFont.truetype(str(path), 40).getname()[0]
+    except Exception:
+        raise ValueError("this font file cannot be read") from None
+    family = " ".join(str(family or "").split())
+    if not family or any(c in family for c in ",{}\\\n"):
+        raise ValueError("this font has no usable name")
+    return family[:80]
+
+
 def parse_cube(text: str) -> tuple[int, list]:
     """A .cube colour filter: (size, rows). Strict: LUT_3D_SIZE 2..65, size^3 rows of 3 numbers 0..1-ish."""
     size, rows = 0, []

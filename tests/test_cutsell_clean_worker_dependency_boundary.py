@@ -20,7 +20,9 @@ ALLOWED_OPTIONAL = {("cutsell_worker/zoom_framing.py", "cv2"),
                     # Match (PO 5 Dec 2026): measuring a reference's camera moves (OpenCV) and reading the
                     # browser's frames / font names (Pillow) for motion graphics -- inside functions, CPU image only.
                     ("cutsell_worker/reference_style.py", "cv2"),
-                    ("cutsell_worker/motion_graphics.py", "PIL")}
+                    ("cutsell_worker/motion_graphics.py", "PIL"),
+                    # Mi kit (6 Dec): opening her font file to check it is a real font and read its family name.
+                    ("cutsell_worker/kit_store.py", "PIL")}
 
 
 def test_clean_worker_does_not_import_legacy_heavy_ml_stack():

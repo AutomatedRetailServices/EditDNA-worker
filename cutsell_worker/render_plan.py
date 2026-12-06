@@ -24,6 +24,7 @@ class RenderSegment:
     audio_volume: float = 1.0
     caption_text: str = ""
     caption_preset: str = "classic"
+    caption_animation: str = "none"
     # D-036: physical-fragment provenance carried through from the DraftClip
     # this segment was built from -- see contracts.py's DraftClip fields and
     # effective_render_fragment_id/effective_parent_semantic_clip_id for the
@@ -108,6 +109,10 @@ class RenderSegment:
     color_lut_path: str | None = None
     # 6 Dec: the whole video's colour adjustments (color_adjust.ColorAdjust), after the colour filter.
     color_adjust: object = None
+    # 6 Dec: folder with CutSell's fonts + HER caption font (export_job._with_caption_font), else FONTS_DIR.
+    caption_fonts_dir: str | None = None
+    # 6 Dec: a two-shot transition INTO this segment from the one before: (ffmpeg xfade name, seconds) or None.
+    cross_in: tuple | None = None
     # Editor v5 (build 17): the cleaned version of this source's sound (same timeline as the
     # source), played instead of the source's own audio. None = the source's own audio.
     clean_audio_path: str | None = None
@@ -184,8 +189,12 @@ def _can_coalesce(left: RenderSegment, right: RenderSegment, *, tolerance_sec: f
         return False  # keyframes belong to their own clip (held at its edges)
     if getattr(left, "clean_audio_path", None) != getattr(right, "clean_audio_path", None):
         return False
-    if (left.caption_preset, left.caption_font, left.caption_x, left.caption_y, left.caption_scale) != (
-            right.caption_preset, right.caption_font, right.caption_x, right.caption_y, right.caption_scale):
+    if getattr(right, "cross_in", None):
+        return False  # a two-shot transition needs the cut
+    if (left.caption_preset, left.caption_font, left.caption_x, left.caption_y, left.caption_scale,
+            getattr(left, "caption_animation", "none")) != (
+            right.caption_preset, right.caption_font, right.caption_x, right.caption_y, right.caption_scale,
+            getattr(right, "caption_animation", "none")):
         return False
     # Different active caption payloads still need independent timing in the current
     # render contract. Empty captions are safe to coalesce and are the common Clean Cut
@@ -386,9 +395,11 @@ def build_render_plan(draft: DraftTimeline, local_paths: Mapping[str, str],
     # the picture moves smoothly across joins; each clip draws its own piece of that track.
     windows = clip_windows(draft.selected)
     track = timeline_track(transform, windows) if transform else ()
-    from .transitions import effect_track
+    from .transitions import cross_cuts, effect_track
     effects = effect_track(tuple(getattr(draft, "transitions", ()) or ()), windows,
                            [clip.clip_id for clip in draft.selected]) if getattr(draft, "transitions", ()) else ()
+    crosses = cross_cuts(tuple(getattr(draft, "transitions", ()) or ()), windows,
+                         [clip.clip_id for clip in draft.selected]) if getattr(draft, "transitions", ()) else {}
     for index, clip in enumerate(draft.selected):
         path = local_paths.get(clip.source_asset_id)
         if not path:
@@ -436,6 +447,7 @@ def build_render_plan(draft: DraftTimeline, local_paths: Mapping[str, str],
             audio_volume=volume,
             caption_text=(str(clip.caption_text or "") if draft.captions_enabled else ""),
             caption_preset=str(draft.caption_preset or "classic"),
+            caption_animation=str(getattr(draft, "caption_animation", "none") or "none"),
             render_fragment_id=getattr(clip, "render_fragment_id", None),
             parent_semantic_clip_id=getattr(clip, "parent_semantic_clip_id", None),
             fragment_index=getattr(clip, "fragment_index", None),
@@ -466,6 +478,7 @@ def build_render_plan(draft: DraftTimeline, local_paths: Mapping[str, str],
             clean_audio_path=_clean_path(clip, draft, clean_audio_paths),
             effect_keyframes=_effect_points(effects, windows[index]),
             color_adjust=getattr(draft, "color_adjust", None),
+            cross_in=crosses.get(clip.clip_id) if index > 0 else None,
         ))
     if not output:
         raise ValueError("draft has no selected clips to render")

@@ -1,0 +1,77 @@
+"""B-roll with her own photos / videos of the project, any layout (6 Dec, PO "HAZLO TODO"), and her kit pictures
+stored where the export accepts a .png."""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from cutsell_worker import advanced_edit as ae
+from cutsell_worker.serde import draft_from_dict
+
+SOURCES = [{"source_asset_id": "src-1", "uri": "s3://media/uploads/u/p1/voice.mov", "original_name": "voice.mov",
+            "duration_sec": 30.0},
+           {"source_asset_id": "src-2", "uri": "s3://media/uploads/u/p1/crema.jpg", "original_name": "crema.jpg"},
+           {"source_asset_id": "src-3", "uri": "s3://media/uploads/u/p1/demo.mp4", "original_name": "demo.mp4",
+            "duration_sec": 4.0},
+           {"source_asset_id": "src-4", "uri": "s3://media/uploads/u/p1/notes.txt"}]
+
+
+def _draft():
+    return {"schema_version": "cutsell.v1", "project_id": "p1", "strategy": "mixed", "diagnostics": {},
+            "selected": [{"clip_id": "a", "source_asset_id": "src-1", "source_order": 0, "start": 0.0, "end": 8.0,
+                          "text": "", "caption_text": "", "words": [], "selected": True}],
+            "alternates": [], "discarded": []}
+
+
+def test_project_media_lists_her_photos_and_videos_only():
+    from cutsell_worker.match_job import project_media
+    media = project_media(SOURCES)
+    assert [(m["media_id"], m["kind"]) for m in media] == [("src-1", "video"), ("src-2", "photo"), ("src-3", "video")]
+
+
+def test_add_broll_photo_and_video_in_any_layout():
+    from cutsell_worker.match_job import project_media
+    kit = {"media": project_media(SOURCES)}
+    out = ae.apply_actions(_draft(), [
+        {"type": "add_broll", "media_id": "src-2", "start": 1, "end": 3},
+        {"type": "add_broll", "media_id": "src-3", "start": 3, "end": 7, "layout": "stacked", "from": 1}],
+        validate=draft_from_dict, kit=kit)
+    assert out.not_done == [], out.not_done
+    photo, video = out.draft["media_overlays"]
+    assert photo["kind"] == "photo" and photo["layout"] == "full" and photo["uri"].endswith("crema.jpg")
+    assert video["layout"] == "stacked" and video["source_start"] == 1.0 and video["source_end"] == 4.0
+    assert video["mute_audio"] is True and video["layer"] > photo["layer"]
+    bad = ae.apply_actions(_draft(), [{"type": "add_broll", "media_id": "src-9", "start": 1, "end": 3},
+                                      {"type": "add_broll", "media_id": "src-2", "start": 1, "end": 3, "layout": "x"},
+                                      {"type": "add_broll", "media_id": "src-3", "start": 1, "end": 3, "from": 3.9}],
+                           kit=kit)
+    assert bad.done == [] and len(bad.not_done) == 3
+
+
+def test_claude_sees_her_media_without_links():
+    from cutsell_worker.match_job import project_media
+    seen = {}
+
+    def model(system, user):
+        seen["user"] = json.loads(user)
+        return json.dumps({"actions": []})
+    ae.handle_request("pon la foto de la crema", _draft(), model, kit={"media": project_media(SOURCES)})
+    assert {m["media_id"] for m in seen["user"]["her_media"]} == {"src-1", "src-2", "src-3"}
+    assert "s3://" not in json.dumps(seen["user"])
+
+
+def test_kit_pictures_go_where_a_png_overlay_is_accepted(monkeypatch):
+    from cutsell_worker import match_job, timeline_asset_s3
+    from cutsell_worker.overlay_uploads import validate_overlay_uri
+    monkeypatch.setenv("S3_BUCKET", "media")
+
+    class Client:
+        def copy_object(self, **kw):
+            self.kw = kw
+    monkeypatch.setattr(timeline_asset_s3, "_client", lambda: Client())
+    io = match_job.KitIO("u", "p1")
+    png = io.copy_into_project("s3://media/kit/logo/l.png", "kit_logo.png")
+    assert validate_overlay_uri(png, user_id="u", project_id="p1")[2] == "photo"
+    cube = io.copy_into_project("s3://media/kit/filter/w.cube", "kit_lut.cube")
+    assert "/overlay-assets/" not in cube

@@ -315,3 +315,72 @@ def test_tighten_pauses_cuts_silences_never_words():
                 assert w["end"] <= p["end"] + 1e-6
     caption = ae.apply_actions(d, [{"type": "caption_settings", "words": 1}], validate=draft_from_dict)
     assert caption.draft["caption_words"] == 1 and draft_from_dict(caption.draft).caption_words == 1
+
+
+# ---- 6 Dec: two-shot transitions (xfade) ---------------------------------------------------------------------
+
+def _two_colour_source(path):
+    # 0..3 s red, 3..6 s blue (a cut at 2 s -> 4 s jumps from red to blue; the handles are red after 2 s and
+    # blue before 4 s, so the crossfade shows both)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=red:s=180x320:r=30:d=3",
+                    "-f", "lavfi", "-i", "color=blue:s=180x320:r=30:d=3", "-f", "lavfi", "-i",
+                    "sine=f=440:d=6", "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-map", "2:a",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)], check=True)
+    return str(path)
+
+
+def _cross_draft(style):
+    return {"schema_version": "cutsell.v1", "project_id": "p1", "strategy": "mixed", "diagnostics": {},
+            "selected": [{"clip_id": "a", "source_asset_id": "s", "source_order": 0, "start": 0.0, "end": 2.0,
+                          "text": "", "caption_text": "", "words": [], "selected": True},
+                         {"clip_id": "b", "source_asset_id": "s", "source_order": 0, "start": 4.0, "end": 6.0,
+                          "text": "", "caption_text": "", "words": [], "selected": True}],
+            "alternates": [], "discarded": [], "captions_enabled": False,
+            "transitions": [{"transition_id": "t1", "after_clip_id": "a", "style": style, "duration": 0.6}]}
+
+
+def _pixel(path, at):
+    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", str(at), "-i", path, "-frames:v", "1", "-vf",
+                          "scale=1:1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+    return raw[0], raw[2]
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg")
+def test_crossfade_shows_both_parts_and_keeps_the_length(tmp_path):
+    from cutsell_worker.render import render_preview
+    from cutsell_worker.render_plan import build_render_plan
+    from cutsell_worker.serde import draft_from_dict
+    from cutsell_worker.transitions import STYLE_NAMES
+    assert "crossfade" in STYLE_NAMES and "wipe_left" in STYLE_NAMES
+    src = _two_colour_source(tmp_path / "s.mp4")
+    plan = build_render_plan(draft_from_dict(_cross_draft("crossfade")), {"s": src})
+    assert plan[1].cross_in == ("fade", 0.6) and plan[0].cross_in is None
+    out = render_preview(plan, str(tmp_path / "out.mp4"), width=180, height=320, fps=30)
+    length = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", out],
+                                  capture_output=True, text=True, check=True).stdout)
+    assert length == pytest.approx(4.0, abs=0.1)                        # the edit keeps its length
+    r, b = _pixel(out, 1.0)
+    assert r > 200 and b < 60                                            # before the window: her part, red
+    r, b = _pixel(out, 2.0)
+    assert 60 < r < 200 and 60 < b < 200                                 # at the cut: both at once
+    r, b = _pixel(out, 3.0)
+    assert b > 200 and r < 60                                            # after the window: blue
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg")
+def test_wipe_and_no_cross_command_unchanged(tmp_path):
+    from cutsell_worker.render import _concat_render_command, render_preview
+    from cutsell_worker.render_plan import build_render_plan
+    from cutsell_worker.serde import draft_from_dict
+    src = _two_colour_source(tmp_path / "s.mp4")
+    plain = _cross_draft("crossfade")
+    plain["transitions"] = []
+    cmd = _concat_render_command(build_render_plan(draft_from_dict(plain), {"s": src}), tmp_path / "o.mp4",
+                                 width=180, height=320, fps=30, workdir=tmp_path)
+    assert "[vout]" in " ".join(cmd) and "xfade" not in " ".join(cmd)
+    plan = build_render_plan(draft_from_dict(_cross_draft("wipe_left")), {"s": src})
+    out = render_preview(plan, str(tmp_path / "w.mp4"), width=180, height=320, fps=30)
+    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", "2.0", "-i", out, "-frames:v", "1", "-vf",
+                          "scale=2:1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+    left, right = raw[0:3], raw[3:6]
+    assert left != right                                                  # half one part, half the other

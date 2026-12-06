@@ -332,6 +332,15 @@ def _hydrate_snapshot_assets(snapshot: dict[str, Any]) -> dict[str, Any]:
                     str(color["uri"]), user_id=user_id, project_id=project_id, suffix=".cube")}
             except Exception:
                 draft["color_filter"] = {k: v for k, v in color.items() if k != "preview_url"}
+        # Her Mi kit caption font: a short link for the iPhone to draw the captions in it.
+        font_file = draft.get("caption_font_file")
+        if isinstance(font_file, dict) and font_file.get("uri"):
+            try:
+                draft["caption_font_file"] = {**font_file, "preview_url": _sign_project_file(
+                    str(font_file["uri"]), user_id=user_id, project_id=project_id,
+                    suffix="." + str(font_file["uri"]).rsplit(".", 1)[-1])}
+            except Exception:
+                draft["caption_font_file"] = {k: v for k, v in font_file.items() if k != "preview_url"}
         out["draft"] = draft
     return out
 
@@ -628,9 +637,10 @@ def _source_available(uri: str) -> bool:
 def _strip_signed_links(draft: dict[str, Any]) -> dict[str, Any]:
     """Signed links are added when a draft is read; they expire, so they are never stored."""
     out = dict(draft)
-    color = out.get("color_filter")
-    if isinstance(color, dict) and "preview_url" in color:
-        out["color_filter"] = {k: v for k, v in color.items() if k != "preview_url"}
+    for field_name in ("color_filter", "caption_font_file"):
+        signed = out.get(field_name)
+        if isinstance(signed, dict) and "preview_url" in signed:
+            out[field_name] = {k: v for k, v in signed.items() if k != "preview_url"}
     for key, field in (("media_overlays", "preview_url"), ("broll_sources", "playback_url"),
                        ("broll_sources", "playback_expires_in")):
         items = out.get(key)

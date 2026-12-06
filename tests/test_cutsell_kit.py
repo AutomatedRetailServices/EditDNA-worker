@@ -98,7 +98,7 @@ def test_apply_style_and_kit_files_through_the_catalogue():
     assert d["caption_preset"] == "yellow" and d["caption_words"] == 1 and d["transitions"]
     assert [p["kind"] for p in d[ae.PENDING_KIT]] == ["logo", "sound", "filter", "transition"]
     bad = ae.apply_actions(_draft(), [{"type": "apply_style", "style_id": "nope"},
-                                      {"type": "use_kit_file", "file_id": "kit_font"},
+                                      {"type": "caption_settings", "font": "kit:kit_logo"},
                                       {"type": "use_kit_file", "file_id": "stolen"}], kit=KIT)
     assert bad.done == [] and len(bad.not_done) == 3
 
@@ -127,6 +127,8 @@ class FakeIO:
             subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i",
                             "color=red@0.5:s=320x568:d=1,format=yuva444p10le", "-c:v", "prores_ks",
                             "-profile:v", "4444", destination], check=True)
+        elif name.endswith(".ttf"):
+            shutil.copy(FONTS / "Anton-Regular.ttf", destination)      # a real font file stands in for hers
         else:
             Path(destination).write_bytes(b"x")
         return destination
@@ -202,3 +204,116 @@ def test_color_filter_reaches_the_render(tmp_path):
                           ",".join(c for c in chain if not c.startswith("[")) + ",format=rgb24", "-frames:v", "1",
                           "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
     assert out[0] > 200 and out[1] < 40 and out[2] < 40
+
+
+FONTS = Path(__file__).resolve().parents[1] / "cutsell_worker" / "fonts"
+
+
+def test_her_font_in_the_captions_through_the_catalogue():
+    out = ae.apply_actions(_draft(), [{"type": "caption_settings", "font": "kit:kit_font", "preset": "yellow"}],
+                           validate=draft_from_dict, kit=KIT)
+    assert out.not_done == [], out.not_done
+    assert [p["kind"] for p in out.draft[ae.PENDING_KIT]] == ["font"] and out.draft["caption_preset"] == "yellow"
+    same = ae.apply_actions(_draft(), [{"type": "use_kit_file", "file_id": "kit_font"}], kit=KIT)
+    assert same.not_done == [] and same.draft[ae.PENDING_KIT][0]["kind"] == "font"
+    # one of CutSell's fonts afterwards replaces hers
+    mine = {**_draft(), "caption_font_file": {"uri": "s3://media/uploads/u/p1/kit/kit_font.ttf", "family": "Anton"}}
+    back = ae.apply_actions(mine, [{"type": "caption_settings", "font": "poppins"}], validate=draft_from_dict, kit=KIT)
+    assert "caption_font_file" not in back.draft and back.draft["caption_font"] == "poppins"
+
+
+def test_caption_font_file_round_trips_and_is_checked():
+    from cutsell_worker.serde import result_to_dict  # noqa: F401  (the serializer used for stored drafts)
+    from cutsell_worker.serde import _json_safe
+    d = {**_draft(), "caption_font_file": {"uri": "s3://media/uploads/u/p1/kit/f.otf", "family": "Brand Sans",
+                                           "file_id": "kit_font", "name": "Brand"}}
+    parsed = draft_from_dict(d)
+    assert parsed.caption_font_file["family"] == "Brand Sans"
+    assert _json_safe(parsed)["caption_font_file"]["uri"].endswith(".otf")
+    assert "caption_font_file" not in _json_safe(draft_from_dict(_draft()))
+    for bad in ({"uri": "s3://m/x.png", "family": "A"}, {"uri": "s3://m/x.ttf", "family": ""},
+                {"uri": "s3://m/x.ttf", "family": "A,B"}, "x"):
+        with pytest.raises(ValueError):
+            draft_from_dict({**_draft(), "caption_font_file": bad})
+
+
+def test_font_file_must_really_be_a_font(tmp_path):
+    assert kit_store.check_font_file(str(FONTS / "Anton-Regular.ttf")) == "Anton"
+    assert kit_store.check_font_file(str(FONTS / "Inter-Bold.otf")) == "Inter"
+    fake = tmp_path / "fake.ttf"
+    fake.write_bytes(b"not a font at all")
+    with pytest.raises(ValueError):
+        kit_store.check_font_file(str(fake))
+
+
+def test_match_job_puts_her_font_on_the_captions(tmp_path):
+    from cutsell_worker.match_job import run_match_request
+
+    class Store:
+        saved = []
+
+        def get_draft_snapshot(self, **_):
+            return {"draft": _draft(), "revision": 1}
+
+        def save_draft_snapshot(self, *, draft, expected_revision, **_):
+            self.saved.append(draft)
+            return {"revision": expected_revision + 1}
+
+    model = lambda s, u: json.dumps({"actions": [{"type": "caption_settings", "font": "kit:kit_font"}]})  # noqa: E731
+    store = Store()
+    out = run_match_request({"user_id": "u", "project_id": "p1", "request": "subtítulos con mi letra"},
+                            call_model=model, store=store, kit=KIT, io=FakeIO(tmp_path))
+    assert out["not_done"] == [], out["not_done"]
+    font = store.saved[-1]["caption_font_file"]
+    assert font["family"] == "Anton" and font["uri"] == "s3://media/uploads/u/p1/kit/kit_font.ttf"
+    assert draft_from_dict(store.saved[-1]).caption_font_file["family"] == "Anton"
+
+
+def test_caption_ass_uses_her_font():
+    from cutsell_worker.caption_render import build_caption_ass, font_spec
+    assert font_spec("kit:Brand Sans") == ("Brand Sans", 96, 0)
+    assert font_spec("kit:") == font_spec("montserrat")
+    body = build_caption_ass([(0.0, 1.0, "Hola chicas")], [], preset="classic", duration_sec=1.0, font="kit:Brand Sans")
+    assert "Style: Caption,Brand Sans,96," in body
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg")
+def test_her_font_reaches_the_rendered_captions(tmp_path, monkeypatch):
+    """Her font is drawn: a face only in her kit folder (renamed copy) gives the same pixels as that face drawn from
+    CutSell's folder, and different pixels from the default face."""
+    from types import SimpleNamespace
+    from cutsell_worker import export_job, render
+
+    def fake_download(uri, destination):
+        shutil.copy(FONTS / "Pacifico_400Regular.ttf", destination)
+        return destination
+    monkeypatch.setattr(export_job, "download_source", fake_download)
+    monkeypatch.setattr("cutsell_worker.uploads.scoped_upload_prefix", lambda **_: "uploads/u/p1/")
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True)
+    class Seg:
+        caption_font: str = "montserrat"
+        caption_fonts_dir: str | None = None
+    (out,) = export_job._with_caption_font((Seg(),), {"uri": "s3://media/uploads/u/p1/kit/f.ttf"}, user_id="u",
+                                           project_id="p1", directory=str(tmp_path))
+    assert out.caption_font == "kit:Pacifico" and (Path(out.caption_fonts_dir) / "Anton-Regular.ttf").exists()
+    with pytest.raises(ValueError):
+        export_job._with_caption_font((Seg(),), {"uri": "s3://media/uploads/OTHER/p9/kit/f.ttf"}, user_id="u",
+                                      project_id="p1", directory=str(tmp_path))
+
+    def frame(font, fonts_dir):
+        part = tmp_path / f"part-{abs(hash((font, fonts_dir)))}.mp4"
+        seg = SimpleNamespace(caption_text="Hola chicas", caption_preset="classic", duration_sec=1.0,
+                              caption_cues=((0.0, 1.0, "Hola chicas"),), caption_cue_words=(), caption_font=font,
+                              caption_x=None, caption_y=None, caption_scale=None, caption_fonts_dir=fonts_dir,
+                              captions_enabled=True)
+        flt = render._caption_filter(seg, part) if hasattr(render, "_caption_filter") else None
+        assert flt and "subtitles=" in flt
+        return subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "color=black:s=1080x1920:d=0.5",
+                               "-vf", flt + ",scale=270:480,format=gray", "-frames:v", "1", "-f", "rawvideo", "-"],
+                              capture_output=True, check=True).stdout
+    hers = frame(out.caption_font, out.caption_fonts_dir)
+    ours = frame("kit:Pacifico", str(FONTS))
+    default = frame("montserrat", None)
+    assert sum(hers) > 0 and hers == ours and hers != default

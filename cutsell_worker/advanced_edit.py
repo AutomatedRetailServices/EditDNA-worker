@@ -45,8 +45,10 @@ ACTIONS: dict[str, str] = {
     "set_speed": "Speed of one part or all. {clip_id | all: true, speed: 0.5|1|1.5|2|3}",
     "clip_audio": "Mute or set the volume of one part's own sound. {clip_id, muted?: bool, volume?: 0..2}",
     "fix_caption": "Replace the caption text of one part (fix a misheard word). {clip_id, text}",
-    "caption_settings": ("Captions look. {enabled?: bool, preset?: one of PRESETS, font?: one of FONTS, "
-                         "x?: 0..1, y?: 0..1 (0 top), scale?: 0.5..2, words?: 1|2|3 words on screen at a time}"),
+    "caption_settings": ("Captions look. {enabled?: bool, preset?: one of PRESETS, font?: one of FONTS or kit:<file_id> of HER font, "
+                         "x?: 0..1, y?: 0..1 (0 top), scale?: 0.5..2, words?: 1|2|3 words on screen at a time, "
+                         "animation?: none|pop (each phrase pops in)|karaoke (said words light up)|typewriter (words "
+                         "appear as they are said)}"),
     "add_text": "Text on top of the video. {text, start: timeline s, end: timeline s, x?: 0..1, y?: 0..1, scale?: 0.5..3}",
     "update_text": "Change a text on top. {overlay_id, text?, start?, end?, x?, y?, scale?}",
     "remove_text": "Remove a text on top. {overlay_id}",
@@ -68,7 +70,7 @@ ACTIONS: dict[str, str] = {
                "slow push = 0 (1) -> 1 (1.2, ease_in_out); bounce zoom = curve bounce."),
     "remove_camera": "Remove a camera move added before. {group}",
     "add_transition": ("Transition on a cut (no time is added). {after_clip_id | at: timeline s (nearest cut), "
-                       "style: TRANSITIONS, duration?: 0.1..1 (default 0.4), keys?: (style custom only) "
+                       "style: TRANSITIONS (crossfade / wipe_* / slide_* show both parts at once; the others move her picture), duration?: 0.1..1 (default 0.4), keys?: (style custom only) "
                        "[{at: -0.5..0.5 of the duration, knob values like camera, curve?}] starting and ending with "
                        "no knob values}"),
     "remove_transition": "Remove a transition. {transition_id | all: true}",
@@ -83,7 +85,7 @@ ACTIONS: dict[str, str] = {
     "use_kit_file": ("Use a file from HER kit. logo/sticker: picture on top {file_id, start, end, x?: 0..1, y?: 0..1, "
                      "width?: 0.1..1}; sound: {file_id, at, volume?}; music: {file_id, start?, volume?: 0..2 (0.3 under a "
                      "voice)}; filter: colour filter for the whole video {file_id}; transition: her transition video on "
-                     "a cut {file_id, after_clip_id | at}; font: use it in a graphic with font kit:<file_id>"),
+                     "a cut {file_id, after_clip_id | at}; font: her font for the captions {file_id} (in a graphic: font kit:<file_id>)"),
     "remove_filter": "Remove the colour filter. {}",
     "color": ("Colour of the whole video (values add up to what is there; give only what changes). {exposure?: -1..1 "
               "(stops), contrast?: -1..1, saturation?: -1..1 (-1 = black and white), temperature?: -1..1 (cool..warm), "
@@ -93,6 +95,14 @@ ACTIONS: dict[str, str] = {
                        "clip_id?: only this part} (0.15 = very fast TikTok pace, 0.35 = natural, 0.6 = calm)"),
     "speed_ramp": ("Speed that changes gradually inside one part (a ramp). {clip_id, from: 0.5|1|1.5|2|3, "
                    "to: 0.5|1|1.5|2|3} The part is split at pauses between words, each piece one step faster."),
+    "add_broll": ("Show one of HER photos / videos of this project (her_media) over the edit while her voice goes on. "
+                  "{media_id, start: timeline s, end: timeline s, layout?: full (default) | top | bottom | left | right "
+                  "| stacked (her video top half, the media bottom half) | side_by_side (her video left, media right), "
+                  "from?: s inside her video to start at, sound?: false}"),
+    "freeze": ("Freeze frame: the picture stops for some seconds (silent), then the video goes on. {at: timeline s, "
+               "seconds: 0.3..5} It is placed at the nearest pause between words."),
+    "reverse": ("Play one part backwards (silent while it rewinds). {clip_id, rewind?: true = play the part, then the "
+                "same part backwards after it} The part can be at most 10 s."),
 }
 
 
@@ -176,8 +186,10 @@ def summary(draft: Mapping[str, Any]) -> dict:
                          for t in draft.get("text_overlays") or [] if isinstance(t, dict)],
         "look": {"captions_enabled": draft.get("captions_enabled", True),
                  "caption_preset": draft.get("caption_preset", "classic"),
-                 "caption_font": draft.get("caption_font", "montserrat"),
+                 "caption_font": ("kit:" + str((draft.get("caption_font_file") or {}).get("file_id") or "")
+                                  if draft.get("caption_font_file") else draft.get("caption_font", "montserrat")),
                  "caption_words": draft.get("caption_words") or 3,
+                 "caption_animation": draft.get("caption_animation") or "none",
                  "auto_zoom_enabled": draft.get("auto_zoom_enabled", False),
                  "rotation": draft.get("rotation", 0), "mirror": draft.get("mirror", False),
                  "video_volume": draft.get("video_volume", 1.0),
@@ -302,12 +314,26 @@ def _apply_one(draft: dict, action: Mapping[str, Any], kit: Mapping[str, Any] | 
         preset, font = action.get("preset"), action.get("font")
         if preset is not None and str(preset) not in CAPTION_PRESETS:
             raise ActionError(f"caption style '{preset}' does not exist")
-        if font is not None and str(font) not in CAPTION_FONTS:
+        kit_font = None
+        if font is not None and str(font).startswith("kit:"):
+            kit_font = str(font)[4:]                     # her own font: copied into the project by the worker
+            font = None
+        elif font is not None and str(font) not in CAPTION_FONTS:
             raise ActionError(f"font '{font}' is not available yet")
-        kwargs = {k: action.get(k) for k in ("enabled", "preset", "font", "x", "y", "scale", "words")
+        kwargs = {k: action.get(k) for k in ("enabled", "preset", "x", "y", "scale", "words", "animation")
                   if action.get(k) is not None}
+        if font is not None:
+            kwargs["font"] = font
         if "enabled" in kwargs and not isinstance(kwargs["enabled"], bool):
             raise ActionError("enabled must be true or false")
+        if kit_font is not None:
+            if _kit_file(kit, kit_font).get("kind") != "font":
+                raise ActionError(f"{kit_font} is not a font")
+            out, line = _use_kit_file(draft, {"file_id": kit_font}, kit)
+            try:
+                return (patch_caption_settings(out, **kwargs) if kwargs else out), line
+            except ValueError as exc:
+                raise ActionError(str(exc)) from None
         try:
             return patch_caption_settings(draft, **kwargs), "Changed the captions"
         except ValueError as exc:
@@ -417,6 +443,12 @@ def _apply_one(draft: dict, action: Mapping[str, Any], kit: Mapping[str, Any] | 
         return out, "Removed a transition"
     if kind == "speed_ramp":
         return _speed_ramp(draft, action)
+    if kind == "add_broll":
+        return _add_broll(draft, action, kit)
+    if kind == "freeze":
+        return _freeze(draft, action)
+    if kind == "reverse":
+        return _reverse(draft, action)
     if kind == "tighten_pauses":
         return _tighten_pauses(draft, action)
     if kind in ("add_graphic", "update_graphic", "remove_graphic"):
@@ -670,12 +702,119 @@ def _use_kit_file(draft: dict, action: Mapping[str, Any], kit) -> tuple[dict, st
         item.update(cut=round(cut, 3))
         line = f"Your transition \"{f.get('name')}\" on a cut"
     elif kind == "font":
-        raise ActionError("her fonts go in graphics for now (font kit:<file_id>); captions keep CutSell's fonts")
+        line = f"Captions in your font \"{f.get('name')}\""
     else:                                                    # pragma: no cover
         raise ActionError(f"kit file kind {kind} cannot be used here")
     out = deepcopy(draft)
     out[PENDING_KIT] = list(out.get(PENDING_KIT) or []) + [item]
     return out, line
+
+
+BROLL_LAYOUTS = ("full", "top", "bottom", "left", "right", "stacked", "side_by_side")
+
+
+def _add_broll(draft: dict, action: Mapping[str, Any], kit) -> tuple[dict, str]:
+    """Her own photo / video of this project as a picture over the edit (Editor v5 overlay, any layout)."""
+    media_id = str(action.get("media_id") or "")
+    media = next((m for m in (kit or {}).get("media") or [] if m.get("media_id") == media_id), None)
+    if media is None:
+        raise ActionError(f"{media_id or '?'} is not one of her photos or videos in this project")
+    start, end = _edit_window(draft, action)
+    layout = str(action.get("layout") or "full")
+    if layout not in BROLL_LAYOUTS:
+        raise ActionError("layout must be one of " + ", ".join(BROLL_LAYOUTS))
+    out = deepcopy(draft)
+    overlays = [o for o in out.get("media_overlays") or [] if isinstance(o, dict)]
+    overlay_id = _new_id("match-broll", [str(o.get("overlay_id")) for o in overlays])
+    layer = max([int(o.get("layer") or 0) for o in overlays] + [0]) + 1
+    item = {"overlay_id": overlay_id, "kind": media["kind"], "uri": media["uri"], "start": start, "end": end,
+            "x": 0.5, "y": 0.5, "width": 1.0, "layer": layer, "layout": layout, "edge": "sharp"}
+    if media["kind"] == "video":
+        seconds = float(media.get("seconds") or 0) or None
+        source_start = _num(action, "from", 0.0, max(0.0, (seconds or 3600) - 0.2), 0.0)
+        if seconds is not None and seconds - source_start < 0.2:
+            raise ActionError("that moment is past the end of her video")
+        item.update(source_start=round(source_start, 3),
+                    source_end=round(min(seconds, source_start + (end - start)), 3) if seconds else None,
+                    mute_audio=action.get("sound") is not True)
+    overlays.append(item)
+    out["media_overlays"] = overlays
+    return out, f"Added your {media['kind']} \"{media.get('name') or media_id}\" ({layout.replace('_', ' ')})"
+
+
+PENDING_MEDIA = "_pending_media"   # freeze / reverse videos the worker makes (match_job.make_pending_media)
+MAX_REVERSE_SECONDS = 10.0
+
+
+def _media_clip(draft: dict, kind: str, seconds: float) -> tuple[dict, dict]:
+    """A new full-screen clip whose video the worker makes from her own footage, and its source entry."""
+    ids = [str(c.get("clip_id")) for c in draft.get("selected") or [] if isinstance(c, dict)]
+    clip_id = _new_id(f"match-{kind}", ids)
+    source = {"source_asset_id": f"src_{clip_id}", "original_name": f"{clip_id}.mp4", "uri": "",
+              "duration_sec": round(seconds, 3)}
+    order = max([float(c.get("source_order") or 0) for c in draft.get("selected") or [] if isinstance(c, dict)] + [0]) + 1
+    clip = {"clip_id": clip_id, "source_asset_id": source["source_asset_id"], "source_order": order, "start": 0.0,
+            "end": round(seconds, 3), "text": "", "caption_text": "", "words": [], "selected": True,
+            "audio_muted": False, "audio_volume": 1.0}
+    return clip, source
+
+
+def _freeze(draft: dict, action: Mapping[str, Any]) -> tuple[dict, str]:
+    seconds = _num(action, "seconds", 0.3, 5.0, 1.0)
+    at = _num(action, "at", 0.0, duration(draft))
+    clip, source_time = to_source(draft, at)
+    start, end = float(clip["start"]), float(clip["end"])
+    # the nearest spot that does not cut a word: a clip edge or the middle of a pause between two words
+    spots = [start, end] + [(a[1] + b[0]) / 2 for a, b in zip(_word_times(clip), _word_times(clip)[1:]) if b[0] >= a[1]]
+    if not clip.get("words") and (clip.get("text") or "").strip() == "":
+        spots.append(source_time)
+    spot = min(spots, key=lambda v: abs(v - source_time))
+    out = deepcopy(draft)
+    selected = list(out["selected"])
+    position = next(i for i, c in enumerate(selected) if c.get("clip_id") == clip.get("clip_id"))
+    frame_at = spot
+    if spot - start > 0.05 and end - spot > 0.05:
+        try:
+            out = split_clip(out, str(clip["clip_id"]), split_time=spot)
+        except DraftEditError as exc:
+            raise ActionError(f"cannot freeze there: {exc}") from None
+        selected = list(out["selected"])
+        position += 1                                   # after the left piece
+    elif end - spot <= 0.05:
+        position += 1                                   # after the whole part (last frame)
+        frame_at = max(start, end - 0.04)
+    new_clip, source = _media_clip(out, "freeze", seconds)
+    selected.insert(position, new_clip)
+    out["selected"] = selected
+    out["broll_sources"] = list(out.get("broll_sources") or []) + [source]
+    out[PENDING_MEDIA] = list(out.get(PENDING_MEDIA) or []) + [
+        {"kind": "freeze", "clip_id": new_clip["clip_id"], "source_asset_id": str(clip["source_asset_id"]),
+         "at": round(frame_at, 3), "seconds": round(seconds, 3)}]
+    return out, f"Freeze frame for {seconds:g} s"
+
+
+def _reverse(draft: dict, action: Mapping[str, Any]) -> tuple[dict, str]:
+    clip_id = _clip_id(draft, action)
+    out = deepcopy(draft)
+    selected = list(out["selected"])
+    position = next(i for i, c in enumerate(selected) if c.get("clip_id") == clip_id)
+    clip = selected[position]
+    start, end = float(clip["start"]), float(clip["end"])
+    if end - start > MAX_REVERSE_SECONDS:
+        raise ActionError(f"a part played backwards can be at most {MAX_REVERSE_SECONDS:g} s (split it first)")
+    rewind = action.get("rewind") is True
+    new_clip, source = _media_clip(out, "reverse", end - start)
+    new_clip["speed"] = clip.get("speed", 1.0)
+    if rewind:
+        selected.insert(position + 1, new_clip)
+    else:
+        selected[position] = new_clip
+    out["selected"] = selected
+    out["broll_sources"] = list(out.get("broll_sources") or []) + [source]
+    out[PENDING_MEDIA] = list(out.get(PENDING_MEDIA) or []) + [
+        {"kind": "reverse", "clip_id": new_clip["clip_id"], "source_asset_id": str(clip["source_asset_id"]),
+         "start": round(start, 3), "end": round(end, 3), "replaced": None if rewind else clip}]
+    return out, ("Rewind after a part" if rewind else "Played a part backwards")
 
 
 MAX_PAUSE_CUTS = 60
@@ -824,6 +963,8 @@ Rules:
 - If something she asks is not in the list, put a short plain sentence in "cannot" and do the rest.
 - "her_kit" (if present) has her own rules, saved styles and files: follow her rules in every request unless she
   asks otherwise; use her files and styles by their ids when she mentions them ("my logo", "my style").
+- "her_media" (if present) are the photos and videos she uploaded to THIS project: show them with add_broll by
+  media_id ("put my product photo when I say the price").
 - If the request is unclear (e.g. "remove the bad part" with several candidates), return no actions and put
   ONE short question with options in "question".
 """
@@ -868,6 +1009,9 @@ def plan_request(request: str, draft: Mapping[str, Any], call_model: Callable[[s
     if kit:
         from .kit_store import for_claude
         payload["her_kit"] = for_claude(dict(kit))
+        if kit.get("media"):
+            payload["her_media"] = [{k: m.get(k) for k in ("media_id", "kind", "name", "seconds")}
+                                    for m in kit["media"]][:40]
     user = json.dumps(payload, ensure_ascii=False)
     return parse_reply(call_model(system_prompt(), user))
 
