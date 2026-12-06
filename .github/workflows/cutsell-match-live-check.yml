@@ -1,0 +1,28 @@
+name: CutSell Match live check (on request)
+
+# PO OK 5 Dec 2026 (about 0.10 USD a run): the deployed worker image draws two graphics with its Chromium and
+# asks the real Claude for a reference's style recipe and one written request. Prints a JSON summary only.
+on:
+  push:
+    branches: [match-live-check/request]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: '3.11'
+      - name: Install Modal
+        run: pip install modal==1.6.3
+      - name: Run the live check in Modal
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: modal run tools/match_live_check.py
