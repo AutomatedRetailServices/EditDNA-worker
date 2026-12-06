@@ -48,6 +48,7 @@ def claude_vision_call(usage: dict, model: Optional[str] = None) -> Callable[[st
     """(system, content blocks with images) -> text, adding to the same usage dict."""
     from .mix_engine import call_anthropic, cost_usd, model_name
     chosen = model or usage.get("model") or model_name()
+    usage["model"] = chosen
 
     def call(system: str, content: list) -> str:
         body = {"model": chosen, "max_tokens": 1500, "system": system,

@@ -169,3 +169,8 @@ def test_api_requires_consent_and_scope(monkeypatch):
                                     json={**body, "reference_consent": True}).status_code == 422  # not her project
     monkeypatch.setattr(api, "validate_product_source_uri", lambda *a, **k: ("b", "k"))
     assert TestClient(api.app).post("/v1/match/requests", json={**body, "reference_consent": True}).status_code == 202
+
+
+def test_a_reference_never_turns_her_captions_off():
+    r = rs.validate_recipe({"captions": {"enabled": False, "preset": "yellow"}})
+    assert "enabled" not in r["captions"] and r["captions"]["preset"] == "yellow"

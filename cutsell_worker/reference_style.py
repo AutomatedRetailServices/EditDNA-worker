@@ -309,7 +309,9 @@ def validate_recipe(raw: Mapping[str, Any]) -> dict:
     pace = raw.get("pace") or {}
     out["pace"] = {"max_pause": _clamp(pace.get("max_pause"), *PACE_RANGE, None) if pace.get("max_pause") is not None else None}
     cap = raw.get("captions") or {}
-    captions: dict = {"enabled": cap.get("enabled") if isinstance(cap.get("enabled"), bool) else True}
+    # A reference never turns HER captions off (live check 5 Dec: a reference without captions did): captions
+    # sell, so a reference only changes how they look.
+    captions: dict = {}
     if cap.get("preset") is not None:
         if str(cap["preset"]) in CAPTION_PRESETS:
             captions["preset"] = str(cap["preset"])
