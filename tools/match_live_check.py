@@ -12,9 +12,11 @@ import modal
 from modal_cutsell_worker import image, secret
 
 app = modal.App("cutsell-match-live-check")
+# The container imports this script, which imports the worker module: ship both.
+check_image = image.add_local_python_source("modal_cutsell_worker", "tools")
 
 
-@app.function(image=image, secrets=[secret], timeout=900, cpu=2.0, memory=4096)
+@app.function(image=check_image, secrets=[secret], timeout=900, cpu=2.0, memory=4096)
 def check() -> dict:
     import subprocess
     import tempfile

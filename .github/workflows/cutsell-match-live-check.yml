@@ -25,4 +25,4 @@ jobs:
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-        run: modal run tools/match_live_check.py
+        run: PYTHONPATH=. modal run -m tools.match_live_check
