@@ -53,6 +53,8 @@ struct CaptionOverlayView: View {
     let scale: Double
     /// 30 Oct (PO): the look from the Fonts / Style sheet (draft.caption_style); nil = the preset's own look.
     var style: TextLook? = nil
+    /// 6 Dec: draft `caption_animation` (none | pop | karaoke | typewriter), as caption_render.py draws it.
+    var animation: String = "none"
     /// Set while the Captions panel is open: the caption can be tapped (to
     /// fix its words), dragged and pinched (position and size for the whole video).
     var editing: CaptionEditing? = nil
@@ -111,6 +113,9 @@ struct CaptionOverlayView: View {
         let verticalPadding = boxPadding + max(0, (lineHeight - naturalHeight) / 2)
         let font = Font.custom(spec.postScriptName, fixedSize: CGFloat(max(1, em)))
         let active = look.kind == .highlight ? cue.activeWordIndex(at: time) : nil
+        let said = ["karaoke", "typewriter"].contains(animation) && !cue.words.isEmpty ? cue.activeWordIndex(at: time) : nil
+        // pop: 70% -> 100% in 0.12 s from the phrase start (ASS \t is linear)
+        let pop = animation == "pop" ? 0.7 + 0.3 * min(1, max(0, (time - cue.start) / 0.12)) : 1.0
 
         let styledPad: CGFloat = {
             guard let style, style.bgColor != nil, style.bgOpacity > 0 else { return 0 }
@@ -124,8 +129,9 @@ struct CaptionOverlayView: View {
                     .padding(.vertical, CGFloat(max(0, (lineHeight - naturalHeight) / 2)))
             } else {
                 CaptionGlyphs(
-                    words: colouredText(cue, look: look, activeIndex: active),
-                    plain: Text(cue.text),
+                    words: said.map { animatedText(cue, look: look, said: $0, colour: true) }
+                        ?? colouredText(cue, look: look, activeIndex: active),
+                    plain: said.map { animatedText(cue, look: look, said: $0, colour: false) } ?? Text(cue.text),
                     font: font,
                     outline: CGFloat(isBox ? 0 : CaptionLook.outline * safeScale * unitY),
                     shadow: CGFloat(isBox ? 0 : CaptionLook.shadow * safeScale * unitY),
@@ -138,6 +144,7 @@ struct CaptionOverlayView: View {
                 .background(look.boxHex.map { Color(captionHex: $0) } ?? Color.clear)
             }
         }
+        .scaleEffect(CGFloat(pop))
         .overlay {
             if editing != nil {
                 // Shows the caption can be moved and resized.
@@ -172,6 +179,22 @@ struct CaptionOverlayView: View {
             }
         ))
         .position(x: CGFloat(placement.centerX * unitX), y: CGFloat(placement.centerY * unitY))
+    }
+
+    /// karaoke: the said words (a prefix) in the highlight colour; typewriter: the words still to come (a suffix)
+    /// kept in place but invisible. `colour` false = the shape for the outline / shadow copies.
+    private func animatedText(_ cue: CaptionPreviewCue, look: CaptionLook, said index: Int, colour: Bool) -> Text {
+        let head = cue.words.prefix(index + 1).joined(separator: " ")
+        let tail = cue.words.dropFirst(index + 1).joined(separator: " ")
+        let base = Color(captionHex: look.textHex)
+        if animation == "typewriter" {
+            let shown = colour ? Text(head).foregroundColor(base) : Text(head)
+            return tail.isEmpty ? shown : shown + Text(" " + tail).foregroundColor(.clear)
+        }
+        guard colour else { return Text(cue.words.joined(separator: " ")) }
+        let done = Color(captionHex: look.highlightHex ?? CaptionLook.highlightGreen)
+        return tail.isEmpty ? Text(head).foregroundColor(done)
+            : Text(head).foregroundColor(done) + Text(" " + tail).foregroundColor(base)
     }
 
     private func colouredText(_ cue: CaptionPreviewCue, look: CaptionLook, activeIndex: Int?) -> Text {

@@ -951,7 +951,7 @@ struct ExportOverlayLayer: View {
             if model.captionsEnabled {
                 CaptionOverlayView(cue: cues.first { time >= $0.start && time < $0.end }, time: time, preset: model.captionPreset,
                                    fontKey: model.captionDrawFont, x: model.captionX, y: model.captionY, scale: model.captionScale,
-                                   style: model.captionStyle)
+                                   style: model.captionStyle, animation: model.captionAnimation)
             }
         }
         .frame(width: frame.width, height: frame.height)

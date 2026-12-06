@@ -292,6 +292,12 @@ extension DraftEditorViewModel {
                                  vignette: o["vignette"]?.doubleValue ?? 0)
     }
 
+    /// How captions come on screen (draft `caption_animation`; server caption_render.CAPTION_ANIMATIONS).
+    var captionAnimation: String {
+        let value = displayDraft?["caption_animation"]?.stringValue ?? "none"
+        return ["pop", "karaoke", "typewriter"].contains(value) ? value : "none"
+    }
+
     /// Her Mi kit caption font ("kit:<file_id>") and its signed link, when the draft has one.
     var kitCaptionFontKey: String? {
         guard let id = displayDraft?["caption_font_file"]?["file_id"]?.stringValue, !id.isEmpty else { return nil }

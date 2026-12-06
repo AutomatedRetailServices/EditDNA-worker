@@ -959,7 +959,7 @@ struct EditorV4View: View {
             // otherwise it looks like the export, and tapping it starts writing on it.
             CaptionOverlayView(
                 cue: cue, time: playback.currentTime, preset: model.captionPreset, fontKey: model.captionDrawFont,
-                x: model.captionX, y: model.captionY, scale: model.captionScale, style: model.captionStyle,
+                x: model.captionX, y: model.captionY, scale: model.captionScale, style: model.captionStyle, animation: model.captionAnimation,
                 editing: menuOpen ? captionEditing(for: cue) : nil
             )
             if !menuOpen, let cue {

@@ -30,6 +30,7 @@ struct DraftPlaybackView: View {
                             y: model.captionY,
                             scale: model.captionScale,
                             style: model.captionStyle,
+                            animation: model.captionAnimation,
                             editing: editing(for: cue)
                         )
                     }
