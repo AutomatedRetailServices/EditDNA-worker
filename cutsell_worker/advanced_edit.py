@@ -85,6 +85,10 @@ ACTIONS: dict[str, str] = {
                      "voice)}; filter: colour filter for the whole video {file_id}; transition: her transition video on "
                      "a cut {file_id, after_clip_id | at}; font: use it in a graphic with font kit:<file_id>"),
     "remove_filter": "Remove the colour filter. {}",
+    "color": ("Colour of the whole video (values add up to what is there; give only what changes). {exposure?: -1..1 "
+              "(stops), contrast?: -1..1, saturation?: -1..1 (-1 = black and white), temperature?: -1..1 (cool..warm), "
+              "vignette?: 0..1} Small numbers look natural: 0.1-0.3."),
+    "reset_color": "Back to the colour as recorded (removes colour adjustments). {}",
     "tighten_pauses": ("Faster pace: cut the silences between words down to a maximum. {max_pause: 0.1..1.0 s, "
                        "clip_id?: only this part} (0.15 = very fast TikTok pace, 0.35 = natural, 0.6 = calm)"),
     "speed_ramp": ("Speed that changes gradually inside one part (a ramp). {clip_id, from: 0.5|1|1.5|2|3, "
@@ -180,6 +184,7 @@ def summary(draft: Mapping[str, Any]) -> dict:
                  "clean_voice": draft.get("video_clean_voice", False)},
         "transitions": [{k: t.get(k) for k in ("transition_id", "after_clip_id", "style", "duration")}
                         for t in draft.get("transitions") or [] if isinstance(t, dict)],
+        "color_adjust": draft.get("color_adjust") or {},
         "graphics": [{"overlay_id": o.get("overlay_id"), "template": o["motion_graphic"].get("template"),
                       "fields": o["motion_graphic"].get("fields"), "start": o.get("start"), "end": o.get("end")}
                      for o in _graphics(draft)],
@@ -420,6 +425,32 @@ def _apply_one(draft: dict, action: Mapping[str, Any], kit: Mapping[str, Any] | 
         return _apply_style(draft, action, kit)
     if kind == "use_kit_file":
         return _use_kit_file(draft, action, kit)
+    if kind == "color":
+        from .color_adjust import KEYS, RANGES, from_dict, to_dict
+        current = dict(draft.get("color_adjust") or {})
+        changed = False
+        for key in KEYS:
+            if action.get(key) is not None:
+                current[key] = _num(action, key, *RANGES[key])
+                changed = True
+        if not changed:
+            raise ActionError("say which colour setting to change")
+        out = deepcopy(draft)
+        try:
+            adjust = from_dict(current)
+        except ValueError as exc:
+            raise ActionError(str(exc)) from None
+        if adjust is None:
+            out.pop("color_adjust", None)
+        else:
+            out["color_adjust"] = to_dict(adjust)
+        return out, "Changed the colour"
+    if kind == "reset_color":
+        if not draft.get("color_adjust"):
+            raise ActionError("the colour is already as recorded")
+        out = deepcopy(draft)
+        out.pop("color_adjust", None)
+        return out, "Colour back to as recorded"
     if kind == "remove_filter":
         if not draft.get("color_filter"):
             raise ActionError("there is no colour filter")

@@ -106,6 +106,8 @@ class RenderSegment:
     effect_keyframes: tuple = ()
     # Mi kit (5 Dec): local path of her colour filter (.cube), drawn on the video picture (not on graphics).
     color_lut_path: str | None = None
+    # 6 Dec: the whole video's colour adjustments (color_adjust.ColorAdjust), after the colour filter.
+    color_adjust: object = None
     # Editor v5 (build 17): the cleaned version of this source's sound (same timeline as the
     # source), played instead of the source's own audio. None = the source's own audio.
     clean_audio_path: str | None = None
@@ -463,6 +465,7 @@ def build_render_plan(draft: DraftTimeline, local_paths: Mapping[str, str],
             ),
             clean_audio_path=_clean_path(clip, draft, clean_audio_paths),
             effect_keyframes=_effect_points(effects, windows[index]),
+            color_adjust=getattr(draft, "color_adjust", None),
         ))
     if not output:
         raise ValueError("draft has no selected clips to render")

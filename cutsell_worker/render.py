@@ -764,6 +764,8 @@ def _insert_zoom(video_chain: list[str], segment: RenderSegment, *, width: int, 
                 # Mi kit colour filter: on her picture, after the framing, before the captions.
                 safe = str(lut).replace("\\", "/").replace(":", "\\:").replace("'", "")
                 zoom = list(zoom) + [f"lut3d=file='{safe}':interp=tetrahedral"]
+            from .color_adjust import ffmpeg_filters
+            zoom = list(zoom) + ffmpeg_filters(getattr(segment, "color_adjust", None))
             return video_chain[: index + 1] + zoom + video_chain[index + 1:] if zoom else video_chain
     return video_chain
 

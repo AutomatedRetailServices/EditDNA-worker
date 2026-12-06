@@ -483,7 +483,13 @@ def draft_from_dict(payload: dict) -> DraftTimeline:
         transitions=transitions_from_dict(payload.get("transitions")),
         caption_words=_caption_words(payload.get("caption_words")),
         color_filter_uri=_color_filter(payload.get("color_filter")),
+        color_adjust=_color_adjust_from(payload.get("color_adjust")),
     )
+
+
+def _color_adjust_from(raw):
+    from .color_adjust import from_dict
+    return from_dict(raw)
 
 
 def _color_filter(raw) -> str:
@@ -556,6 +562,11 @@ def _json_safe(value: Any) -> Any:
                 data.pop("video_volume", None)
             if data.get("master_volume") == 1.0:
                 data.pop("master_volume", None)
+            if data.get("color_adjust") is not None:
+                from .color_adjust import to_dict as _adjust_dict
+                data["color_adjust"] = _adjust_dict(value.color_adjust)
+            else:
+                data.pop("color_adjust", None)
             if data.get("color_filter_uri"):
                 data["color_filter"] = {"uri": data.pop("color_filter_uri")}
             if data.get("transitions"):

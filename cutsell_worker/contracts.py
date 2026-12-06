@@ -502,6 +502,8 @@ class DraftTimeline:
     caption_words: int = 0
     # Mi kit (5 Dec): her colour filter (.cube) for the whole video, a file in THIS project's storage. "" = none.
     color_filter_uri: str = ""
+    # 6 Dec: exposure / contrast / saturation / warmth / vignette for the whole video (color_adjust.py).
+    color_adjust: object = None
 
 
 @dataclass(frozen=True)
