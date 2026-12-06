@@ -272,6 +272,7 @@ struct MyKitPage: View {
                 .padding(12)
                 .background(CS.accentSoft.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .wiCard(shadow: false)
     }
@@ -327,6 +328,7 @@ struct MyKitPage: View {
                 .background(CS.accentSoft.opacity(0.55), in: RoundedRectangle(cornerRadius: 12))
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .wiCard(shadow: false)
     }
@@ -364,6 +366,7 @@ struct MyKitPage: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .wiCard(shadow: false)
     }
