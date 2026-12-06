@@ -55,7 +55,7 @@ image = (
     )
     # Match motion graphics (PO 5 Dec): a headless Chromium draws the animated graphics frame by frame
     # (cutsell_worker.motion_graphics; no network inside the page). CPU only, no licence.
-    .pip_install("playwright==1.63.0")
+    .pip_install("playwright==1.63.0", "Pillow==11.3.0")
     .run_commands("playwright install --with-deps chromium")
     .env({
         "CUTSELL_ENGINE": "simple",
