@@ -681,6 +681,8 @@ struct ExportFramePlan {
     let cues: [CaptionPreviewCue]
     /// Mi kit colour filter (.cube table) on her picture, nil = none.
     var cube: (size: Int, data: Data)? = nil
+    /// Colour adjustments of the whole video (draft color_adjust).
+    var grade = ColorAdjustValues()
 
     @MainActor
     static func make(model: DraftEditorViewModel, timeline: ExportTimeline, fps: Int) -> ExportFramePlan {
@@ -719,6 +721,7 @@ struct ExportFramePlan {
         }
         var plan = ExportFramePlan(fps: fps, frames: frames, cues: cues)
         if let uri = model.colorFilterURI { plan.cube = ColorFilterStore.shared.cube(for: uri) }
+        plan.grade = model.colorAdjust
         return plan
     }
 
@@ -760,6 +763,7 @@ final class ExportFrameRenderer: @unchecked Sendable {
                 filter.setValue(picture, forKey: kCIInputImageKey)
                 picture = filter.outputImage?.cropped(to: extent) ?? picture
             }
+            picture = plan.grade.apply(picture)
             image = picture.composited(over: image)
         }
         if !params.layerKey.isEmpty, let layer = layer(for: params, time: time) {

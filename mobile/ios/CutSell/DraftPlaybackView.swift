@@ -200,6 +200,7 @@ final class DraftPlaybackController: ObservableObject {
         parts.append("master|\(model.masterVolume)|\(model.masterMuted)")
         // Mi kit colour filter: which one, and whether its table is on this iPhone yet.
         if let uri = model.colorFilterURI { parts.append("lut|\(uri)|\(ColorFilterStore.shared.cube(for: uri) != nil)") }
+        if !model.colorAdjust.isNeutral { parts.append("grade|\(model.colorAdjust.signature)") }
         for overlay in model.overlaysOnScreen where overlay.kind == .video && !overlay.style.muted {
             parts.append("ova|\(overlay.id)|\(overlay.start)|\(overlay.end)|\(overlay.sourceStart)|\(overlay.style.volume)")
         }
@@ -538,14 +539,18 @@ final class DraftPlaybackController: ObservableObject {
             let item = AVPlayerItem(asset: composition)
             if let turned = PreviewOrientation.videoComposition(for: turns, track: videoCompositionTrack, duration: cutEnd) {
                 item.videoComposition = turned
-            } else if let uri = model.colorFilterURI, let cube = ColorFilterStore.shared.cube(for: uri) {
-                // Mi kit colour filter on the preview (the export draws the same table). A turned clip keeps its
-                // own composition; the filter then shows only in the export.
+            } else if (model.colorFilterURI.flatMap { ColorFilterStore.shared.cube(for: $0) }) != nil || !model.colorAdjust.isNeutral {
+                // Mi kit colour filter + colour adjustments on the preview (the export draws the same). A turned clip
+                // keeps its own composition; the colour then shows only in the export.
+                let cube = model.colorFilterURI.flatMap { ColorFilterStore.shared.cube(for: $0) }
+                let grade = model.colorAdjust
                 item.videoComposition = try? await AVMutableVideoComposition.videoComposition(with: composition) { request in
-                    guard let filter = MatchMotor.colorFilter(cube: cube) else { request.finish(with: request.sourceImage, context: nil); return }
-                    filter.setValue(request.sourceImage.clampedToExtent(), forKey: kCIInputImageKey)
-                    let out = filter.outputImage?.cropped(to: request.sourceImage.extent) ?? request.sourceImage
-                    request.finish(with: out, context: nil)
+                    var out = request.sourceImage
+                    if let cube, let filter = MatchMotor.colorFilter(cube: cube) {
+                        filter.setValue(out.clampedToExtent(), forKey: kCIInputImageKey)
+                        out = filter.outputImage?.cropped(to: request.sourceImage.extent) ?? out
+                    }
+                    request.finish(with: grade.apply(out), context: nil)
                 }
             }
             // Sped-up / slowed clips keep the voice's pitch (no chipmunk), like the export's atempo.

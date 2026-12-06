@@ -192,7 +192,42 @@ final class ColorFilterStore {
     }
 }
 
+/// 6 Dec: colour adjustments of the whole video (draft `color_adjust`; server color_adjust.py, same numbers).
+struct ColorAdjustValues: Equatable {
+    var exposure = 0.0, contrast = 0.0, saturation = 0.0, temperature = 0.0, vignette = 0.0
+    var isNeutral: Bool { [exposure, contrast, saturation, temperature, vignette].allSatisfy { abs($0) < 1e-4 } }
+    var signature: String { "\(exposure)|\(contrast)|\(saturation)|\(temperature)|\(vignette)" }
+
+    /// Per channel v: ((v x 2^exposure x warmth) - 0.5) x (1 + contrast) + 0.5, then saturation, then vignette.
+    func apply(_ image: CIImage) -> CIImage {
+        guard !isNeutral else { return image }
+        let extent = image.extent
+        let k = pow(2, exposure), c = 1 + contrast
+        let r = k * (1 + 0.12 * temperature) * c, g = k * c, b = k * (1 - 0.12 * temperature) * c
+        let bias = 0.5 - 0.5 * c
+        var out = image.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: r, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: g, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: b, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
+            "inputBiasVector": CIVector(x: bias, y: bias, z: bias, w: 0)]).applyingFilter("CIColorClamp")
+        if abs(saturation) >= 1e-4 {
+            out = out.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: max(0, 1 + saturation)])
+        }
+        if vignette >= 1e-4 {
+            out = out.applyingFilter("CIVignette", parameters: [kCIInputIntensityKey: vignette * 1.6,
+                                                                kCIInputRadiusKey: 1.6])
+        }
+        return out.cropped(to: extent)
+    }
+}
+
 extension DraftEditorViewModel {
+    var colorAdjust: ColorAdjustValues {
+        let o = displayDraft?["color_adjust"]?.objectValue ?? [:]
+        return ColorAdjustValues(exposure: o["exposure"]?.doubleValue ?? 0, contrast: o["contrast"]?.doubleValue ?? 0,
+                                 saturation: o["saturation"]?.doubleValue ?? 0, temperature: o["temperature"]?.doubleValue ?? 0,
+                                 vignette: o["vignette"]?.doubleValue ?? 0)
+    }
+
     /// Mi kit colour filter of this video (draft `color_filter.uri`), and its signed link from the server.
     var colorFilterURI: String? { displayDraft?["color_filter"]?["uri"]?.stringValue }
     var colorFilterLink: URL? { displayDraft?["color_filter"]?["preview_url"]?.stringValue.flatMap(URL.init(string:)) }
