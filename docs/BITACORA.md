@@ -1701,4 +1701,4 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - 5 dic (noche), PO "ok" a: diseños Figma de Match/Mi kit, subir servidor y worker, gasto de pruebas reales, build. (La pregunta de borrar referencias a las 24 h queda SIN activar: borrar en R2 es irreversible y el "ok" fue a una lista; se vuelve a preguntar.)
   - En vivo: Render commit `9ed6642a` (API: /v1/match con referencia, /v1/match/graphics, /v1/kit) y worker de Modal (Chromium + Pillow). Prueba en vivo en Modal (workflow cutsell-match-live-check, rama match-live-check/request): 2 gráficos dibujados; referencia sintética medida (2 cortes, 1 zoom de golpe, flash y blur) y receta de Claude real (copió subtítulos, 2 zooms, 2 flashes); un pedido real (Claude preguntó en qué corte poner el whip). Costo ~0.03 USD.
   - Arreglos por la prueba en vivo: faltaba Pillow en la imagen del worker; una referencia sin subtítulos apagaba los de ella (ahora nunca los apaga).
-  - App: pantallas de los Figma 3186:75/174/212/533/642/820 hechas; build 133 a TestFlight.
+  - App: pantallas de los Figma 3186:75/174/212/533/642/820 hechas; build 132 en TestFlight (VALID, run 47591343061).

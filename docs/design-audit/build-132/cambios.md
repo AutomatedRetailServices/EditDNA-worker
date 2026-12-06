@@ -1,4 +1,4 @@
-# Assessment de diseño · Build 133 (5 dic) · Match completo
+# Assessment de diseño · Build 132 (5 dic) · Match completo
 
 - **Rama:** `feature/shop-board` · servidor `feat/simple-engine-v1` (commit `9ed6642a`, en vivo: Render + worker de Modal con Chromium y Pillow) · pruebas de la app pasan (run 47589362828) · prueba en vivo en Modal OK (gráficos + receta de referencia con Claude real + un pedido, ~0.03 USD).
 
