@@ -323,8 +323,11 @@ final class DeviceExport: ObservableObject {
             await ColorFilterStore.shared.load(uri: uri, from: link)      // her colour filter, before the frames
         }
         await model.loadKitCaptionFont()                                   // her caption font, before the frames
-        let plan = ExportFramePlan.make(model: model, timeline: built, fps: fps)
-        let renderer = ExportFrameRenderer(size: size, timeline: built, plan: plan, model: model)
+        await model.loadGreenScreen()                                      // her background photo, before the frames
+        var plan = ExportFramePlan.make(model: model, timeline: built, fps: fps)
+        let backdrop = model.greenScreenBackdrop(box: CGRect(origin: .zero, size: size))
+        plan.greenScreen = backdrop != nil
+        let renderer = ExportFrameRenderer(size: size, timeline: built, plan: plan, model: model, backdrop: backdrop)
 
         let videoComposition = AVMutableVideoComposition()
         videoComposition.customVideoCompositorClass = ExportCompositor.self
@@ -747,6 +750,8 @@ struct ExportFramePlan {
     var cube: (size: Int, data: Data)? = nil
     /// Colour adjustments of the whole video (draft color_adjust).
     var grade = ColorAdjustValues()
+    /// Green screen: her backdrop in a unit box (scaled to the export size by the renderer), nil = her own.
+    var greenScreen = false
 
     @MainActor
     static func make(model: DraftEditorViewModel, timeline: ExportTimeline, fps: Int) -> ExportFramePlan {
@@ -812,8 +817,10 @@ final class ExportFrameRenderer: @unchecked Sendable {
     private var generators: [String: AVAssetImageGenerator] = [:]
     private var photos: [String: UIImage] = [:]
 
-    init(size: CGSize, timeline: ExportTimeline, plan: ExportFramePlan, model: DraftEditorViewModel) {
-        self.size = size; self.timeline = timeline; self.plan = plan; self.model = model
+    private let backdrop: CIImage?
+
+    init(size: CGSize, timeline: ExportTimeline, plan: ExportFramePlan, model: DraftEditorViewModel, backdrop: CIImage? = nil) {
+        self.size = size; self.timeline = timeline; self.plan = plan; self.model = model; self.backdrop = backdrop
     }
 
     func render(time: Double, source: CVPixelBuffer?, cross crossSource: CVPixelBuffer? = nil, into output: CVPixelBuffer) {
@@ -841,6 +848,7 @@ final class ExportFrameRenderer: @unchecked Sendable {
                     ? MatchMotor.crossFrame(out: picture, next: other, style: cross.style, progress: progress, box: frame)
                     : MatchMotor.crossFrame(out: other, next: picture, style: cross.style, progress: progress, box: frame)
             }
+            if let backdrop { picture = GreenScreen.apply(picture, backdrop: backdrop, box: frame) }
             image = picture.composited(over: image)
         }
         if !params.layerKey.isEmpty, let layer = layer(for: params, time: time) {

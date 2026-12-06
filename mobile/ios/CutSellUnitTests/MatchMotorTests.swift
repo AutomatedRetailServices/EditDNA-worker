@@ -141,4 +141,17 @@ final class MatchMotorTests: XCTestCase {
         XCTAssertEqual(pixel(slide, x: 0, y: 1).0, 255)
         XCTAssertEqual(pixel(slide, x: 3, y: 1).1, 255)
     }
+
+    /// Green screen: a colour backdrop fills the box; with no person found the picture stays hers.
+    func testGreenScreenBackdropAndNoPerson() {
+        let box = CGRect(x: 0, y: 0, width: 64, height: 64)
+        let backdrop = GreenScreen.backdrop(photo: nil, colorHex: "00FF00", box: box)
+        XCTAssertEqual(backdrop?.extent, box)
+        XCTAssertNil(GreenScreen.backdrop(photo: nil, colorHex: "zz", box: box))
+        let photo = CIImage(color: CIColor(red: 1, green: 0, blue: 0)).cropped(to: CGRect(x: 0, y: 0, width: 32, height: 16))
+        XCTAssertEqual(GreenScreen.backdrop(photo: photo, colorHex: nil, box: box)?.extent, box)
+        let plain = CIImage(color: CIColor(red: 0, green: 0, blue: 1)).cropped(to: box)
+        let out = GreenScreen.apply(plain, backdrop: backdrop!, box: box)
+        XCTAssertEqual(out.extent, box)
+    }
 }

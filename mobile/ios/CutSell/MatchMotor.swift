@@ -1,6 +1,7 @@
 import CoreImage
 import Foundation
 import CoreText
+import Vision
 import SwiftUI
 
 // MARK: - Match motor (PO 5 Dec 2026): the 8 knobs and transitions, exactly as the server draws them
@@ -316,6 +317,65 @@ final class KitCaptionFonts: @unchecked Sendable {
     }
 }
 
+/// 6 Dec: green screen (draft `background`): she is cut out with Apple's person segmentation (free, on the iPhone)
+/// and drawn over her photo or a colour. Only the iPhone draws this (preview and phone export).
+enum GreenScreen {
+    /// The background filling `box`: her photo (aspect fill) or a colour.
+    static func backdrop(photo: CIImage?, colorHex: String?, box: CGRect) -> CIImage? {
+        if let photo, photo.extent.width > 0, photo.extent.height > 0 {
+            let fill = max(box.width / photo.extent.width, box.height / photo.extent.height)
+            let scaled = photo.transformed(by: CGAffineTransform(translationX: -photo.extent.minX, y: -photo.extent.minY))
+                .transformed(by: CGAffineTransform(scaleX: fill, y: fill))
+            return scaled.transformed(by: CGAffineTransform(translationX: box.minX + (box.width - scaled.extent.width) / 2,
+                                                            y: box.minY + (box.height - scaled.extent.height) / 2))
+                .cropped(to: box)
+        }
+        guard let hex = colorHex, let value = UInt32(hex, radix: 16) else { return nil }
+        let colour = CIColor(red: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
+                             blue: CGFloat(value & 0xFF) / 255)
+        return CIImage(color: colour).cropped(to: box)
+    }
+
+    /// Her (the person in `picture`) over `backdrop`. The picture is returned unchanged when no person is found.
+    static func apply(_ picture: CIImage, backdrop: CIImage, box: CGRect,
+                      quality: VNGeneratePersonSegmentationRequest.QualityLevel = .balanced) -> CIImage {
+        let request = VNGeneratePersonSegmentationRequest()
+        request.qualityLevel = quality
+        request.outputPixelFormat = kCVPixelFormatType_OneComponent8
+        let handler = VNImageRequestHandler(ciImage: picture.cropped(to: box), options: [:])
+        guard (try? handler.perform([request])) != nil, let buffer = request.results?.first?.pixelBuffer else { return picture }
+        var mask = CIImage(cvPixelBuffer: buffer)
+        mask = mask.transformed(by: CGAffineTransform(scaleX: box.width / mask.extent.width, y: box.height / mask.extent.height))
+            .transformed(by: CGAffineTransform(translationX: box.minX, y: box.minY))
+        return picture.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: backdrop,
+                                                                     kCIInputMaskImageKey: mask]).cropped(to: box)
+    }
+}
+
+/// Her background photos on this iPhone, downloaded once from the draft's signed link.
+final class BackgroundStore: @unchecked Sendable {
+    static let shared = BackgroundStore()
+    private let lock = NSLock()
+    private var images: [String: CIImage] = [:]
+
+    func image(for uri: String) -> CIImage? { lock.lock(); defer { lock.unlock() }; return images[uri] }
+
+    func load(uri: String, from link: URL) async {
+        guard image(for: uri) == nil else { return }
+        do {
+            let (data, response) = try await URLSession.shared.data(from: link)
+            guard (response as? HTTPURLResponse)?.statusCode == 200, data.count < 30_000_000,
+                  let image = CIImage(data: data, options: [.applyOrientationProperty: true]) else {
+                CutSellDiagnostics.log("background_unreadable", [:])
+                return
+            }
+            lock.lock(); images[uri] = image; lock.unlock()
+        } catch {
+            CutSellDiagnostics.log("background_download_failed", Retry.fields(error, [:]))
+        }
+    }
+}
+
 /// 6 Dec: colour adjustments of the whole video (draft `color_adjust`; server color_adjust.py, same numbers).
 struct ColorAdjustValues: Equatable {
     var exposure = 0.0, contrast = 0.0, saturation = 0.0, temperature = 0.0, vignette = 0.0
@@ -350,6 +410,22 @@ extension DraftEditorViewModel {
         return ColorAdjustValues(exposure: o["exposure"]?.doubleValue ?? 0, contrast: o["contrast"]?.doubleValue ?? 0,
                                  saturation: o["saturation"]?.doubleValue ?? 0, temperature: o["temperature"]?.doubleValue ?? 0,
                                  vignette: o["vignette"]?.doubleValue ?? 0)
+    }
+
+    /// Green screen (draft `background`): the backdrop in a `box`, once her photo is on this iPhone; nil = her own.
+    func greenScreenBackdrop(box: CGRect) -> CIImage? {
+        guard let bg = displayDraft?["background"]?.objectValue else { return nil }
+        if bg["kind"]?.stringValue == "color" { return GreenScreen.backdrop(photo: nil, colorHex: bg["color"]?.stringValue, box: box) }
+        guard let uri = bg["uri"]?.stringValue, let photo = BackgroundStore.shared.image(for: uri) else { return nil }
+        return GreenScreen.backdrop(photo: photo, colorHex: nil, box: box)
+    }
+
+    var hasGreenScreen: Bool { displayDraft?["background"]?.objectValue != nil }
+
+    func loadGreenScreen() async {
+        guard let bg = displayDraft?["background"]?.objectValue, let uri = bg["uri"]?.stringValue,
+              let link = bg["preview_url"]?.stringValue.flatMap(URL.init(string:)) else { return }
+        await BackgroundStore.shared.load(uri: uri, from: link)
     }
 
     /// How captions come on screen (draft `caption_animation`; server caption_render.CAPTION_ANIMATIONS).
