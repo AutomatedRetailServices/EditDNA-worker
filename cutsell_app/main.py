@@ -332,6 +332,14 @@ def _hydrate_snapshot_assets(snapshot: dict[str, Any]) -> dict[str, Any]:
                     str(color["uri"]), user_id=user_id, project_id=project_id, suffix=".cube")}
             except Exception:
                 draft["color_filter"] = {k: v for k, v in color.items() if k != "preview_url"}
+        # Green screen: a short link to her background photo (the iPhone cuts her out and draws it behind).
+        background = draft.get("background")
+        if isinstance(background, dict) and background.get("uri"):
+            try:
+                draft["background"] = {**background, "preview_url": create_presigned_overlay_download(
+                    str(background["uri"]), user_id=user_id, project_id=project_id)["url"]}
+            except Exception:
+                draft["background"] = {k: v for k, v in background.items() if k != "preview_url"}
         # Her Mi kit caption font: a short link for the iPhone to draw the captions in it.
         font_file = draft.get("caption_font_file")
         if isinstance(font_file, dict) and font_file.get("uri"):
@@ -637,7 +645,7 @@ def _source_available(uri: str) -> bool:
 def _strip_signed_links(draft: dict[str, Any]) -> dict[str, Any]:
     """Signed links are added when a draft is read; they expire, so they are never stored."""
     out = dict(draft)
-    for field_name in ("color_filter", "caption_font_file"):
+    for field_name in ("color_filter", "caption_font_file", "background"):
         signed = out.get(field_name)
         if isinstance(signed, dict) and "preview_url" in signed:
             out[field_name] = {k: v for k, v in signed.items() if k != "preview_url"}

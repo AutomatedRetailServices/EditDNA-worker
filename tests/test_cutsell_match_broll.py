@@ -75,3 +75,23 @@ def test_kit_pictures_go_where_a_png_overlay_is_accepted(monkeypatch):
     assert validate_overlay_uri(png, user_id="u", project_id="p1")[2] == "photo"
     cube = io.copy_into_project("s3://media/kit/filter/w.cube", "kit_lut.cube")
     assert "/overlay-assets/" not in cube
+
+
+def test_green_screen_photo_or_color_and_back():
+    from cutsell_worker.match_job import project_media
+    from cutsell_worker.serde import _json_safe
+    kit = {"media": project_media(SOURCES)}
+    out = ae.apply_actions(_draft(), [{"type": "green_screen", "media_id": "src-2"}], validate=draft_from_dict, kit=kit)
+    assert out.not_done == [] and out.draft["background"]["uri"].endswith("crema.jpg")
+    assert _json_safe(draft_from_dict(out.draft))["background"]["kind"] == "photo"
+    color = ae.apply_actions(_draft(), [{"type": "green_screen", "color": "#00ff88"}], validate=draft_from_dict)
+    assert color.draft["background"] == {"kind": "color", "color": "00FF88"}
+    back = ae.apply_actions(color.draft, [{"type": "remove_green_screen"}], validate=draft_from_dict)
+    assert "background" not in back.draft
+    bad = ae.apply_actions(_draft(), [{"type": "green_screen", "media_id": "src-3"},     # a video, not a photo
+                                      {"type": "green_screen", "color": "green"}], kit=kit)
+    assert bad.done == []
+    for raw in ({"kind": "photo", "uri": "s3://m/x.png"}, {"kind": "color", "color": "zz0000"}, {"kind": "video"}):
+        with pytest.raises(ValueError):
+            draft_from_dict({**_draft(), "background": raw})
+    assert "background" not in _json_safe(draft_from_dict(_draft()))

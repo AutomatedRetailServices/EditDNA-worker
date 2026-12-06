@@ -1,6 +1,7 @@
 """JSON-safe serialization helpers for RQ/API boundaries."""
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, fields
 from enum import Enum
 from typing import Any
@@ -486,6 +487,7 @@ def draft_from_dict(payload: dict) -> DraftTimeline:
         color_adjust=_color_adjust_from(payload.get("color_adjust")),
         caption_font_file=_caption_font_file(payload.get("caption_font_file")),
         caption_animation=_caption_animation(payload.get("caption_animation")),
+        background=_background(payload.get("background")),
     )
 
 
@@ -495,6 +497,20 @@ def _color_adjust_from(raw):
 
 
 FONT_FILE_SUFFIXES = (".ttf", ".otf")
+
+
+def _background(raw):
+    """Green screen: {"kind": "photo", "uri": ".jpg"} or {"kind": "color", "color": "RRGGBB"}, or None."""
+    if raw in (None, "", {}):
+        return None
+    if not isinstance(raw, dict):
+        raise ValueError("background must be an object")
+    kind = str(raw.get("kind") or "")
+    if kind == "photo" and str(raw.get("uri") or "").lower().endswith((".jpg", ".jpeg")):
+        return {"kind": "photo", "uri": str(raw["uri"]), "media_id": str(raw.get("media_id") or "")[:120]}
+    if kind == "color" and re.fullmatch(r"[0-9A-Fa-f]{6}", str(raw.get("color") or "")):
+        return {"kind": "color", "color": str(raw["color"]).upper()}
+    raise ValueError("background must be {kind: photo, uri: a .jpg} or {kind: color, color: RRGGBB}")
 
 
 def _caption_animation(raw) -> str:
@@ -581,7 +597,7 @@ def _json_safe(value: Any) -> Any:
         if isinstance(value, DraftTimeline):
             for key in ("mirror", "rotation", "audio_overlap_enabled", "auto_zoom_enabled", "zoom_keyframes",
                         "user_media_source_ids", "audio_clips", "video_clean_voice", "zoom_removed",
-                        "master_muted", "caption_words", "color_filter_uri", "caption_font_file"):
+                        "master_muted", "caption_words", "color_filter_uri", "caption_font_file", "background"):
                 if not data.get(key):
                     data.pop(key, None)
             if data.get("video_volume") == 1.0:

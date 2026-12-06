@@ -99,6 +99,9 @@ ACTIONS: dict[str, str] = {
                   "{media_id, start: timeline s, end: timeline s, layout?: full (default) | top | bottom | left | right "
                   "| stacked (her video top half, the media bottom half) | side_by_side (her video left, media right), "
                   "from?: s inside her video to start at, sound?: false}"),
+    "green_screen": ("New background behind her for the whole video (she is cut out on the iPhone, like a green "
+                     "screen). {media_id: one of her_media photos} or {color: RRGGBB}"),
+    "remove_green_screen": "Back to her own background. {}",
     "freeze": ("Freeze frame: the picture stops for some seconds (silent), then the video goes on. {at: timeline s, "
                "seconds: 0.3..5} It is placed at the nearest pause between words."),
     "reverse": ("Play one part backwards (silent while it rewinds). {clip_id, rewind?: true = play the part, then the "
@@ -197,6 +200,7 @@ def summary(draft: Mapping[str, Any]) -> dict:
         "transitions": [{k: t.get(k) for k in ("transition_id", "after_clip_id", "style", "duration")}
                         for t in draft.get("transitions") or [] if isinstance(t, dict)],
         "color_adjust": draft.get("color_adjust") or {},
+        "background": {k: v for k, v in (draft.get("background") or {}).items() if k != "uri"} or None,
         "graphics": [{"overlay_id": o.get("overlay_id"), "template": o["motion_graphic"].get("template"),
                       "fields": o["motion_graphic"].get("fields"), "start": o.get("start"), "end": o.get("end")}
                      for o in _graphics(draft)],
@@ -445,6 +449,25 @@ def _apply_one(draft: dict, action: Mapping[str, Any], kit: Mapping[str, Any] | 
         return _speed_ramp(draft, action)
     if kind == "add_broll":
         return _add_broll(draft, action, kit)
+    if kind == "green_screen":
+        out = deepcopy(draft)
+        if action.get("media_id"):
+            media = next((m for m in (kit or {}).get("media") or [] if m.get("media_id") == action.get("media_id")), None)
+            if media is None or media.get("kind") != "photo":
+                raise ActionError("the background must be one of her photos in this project (or a color)")
+            out["background"] = {"kind": "photo", "uri": media["uri"], "media_id": media["media_id"]}
+            return out, f"New background: your photo \"{media.get('name') or media['media_id']}\""
+        color = str(action.get("color") or "").lstrip("#")
+        if not re.fullmatch(r"[0-9A-Fa-f]{6}", color):
+            raise ActionError("say media_id (one of her photos) or color RRGGBB")
+        out["background"] = {"kind": "color", "color": color.upper()}
+        return out, f"New background: color #{color.upper()}"
+    if kind == "remove_green_screen":
+        if not draft.get("background"):
+            raise ActionError("there is no new background")
+        out = deepcopy(draft)
+        out.pop("background", None)
+        return out, "Back to your own background"
     if kind == "freeze":
         return _freeze(draft, action)
     if kind == "reverse":

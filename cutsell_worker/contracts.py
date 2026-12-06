@@ -508,6 +508,9 @@ class DraftTimeline:
     caption_font_file: object = None
     # 6 Dec: how captions come on screen: none | pop | karaoke | typewriter (caption_render.CAPTION_ANIMATIONS).
     caption_animation: str = "none"
+    # 6 Dec (green screen): a new background behind her, cut out on the iPhone (Apple Vision person segmentation):
+    # {"kind": "photo", "uri": a JPEG of this project, "media_id"} or {"kind": "color", "color": "RRGGBB"}; None = hers.
+    background: object = None
 
 
 @dataclass(frozen=True)
