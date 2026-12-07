@@ -164,6 +164,13 @@ enum SellyKey {
         let picture = frame.cropped(to: CGRect(x: e.minX, y: e.minY, width: half, height: e.height))
         let matte = frame.cropped(to: CGRect(x: e.minX + half, y: e.minY, width: half, height: e.height))
             .transformed(by: CGAffineTransform(translationX: -half, y: 0))
+            // the cut-out leaves a faint haze (about 12-24 %) where the old video had glass panels: below 25 % is
+            // background, the rest is stretched back to 0-100 %
+            .applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: 1 / 0.7, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: 1 / 0.7, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: 1 / 0.7, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
+                "inputBiasVector": CIVector(x: -0.25 / 0.7, y: -0.25 / 0.7, z: -0.25 / 0.7, w: 0)])
+            .applyingFilter("CIColorClamp")
         let box = picture.extent
         return picture.applyingFilter("CIBlendWithMask", parameters: [
             kCIInputBackgroundImageKey: CIImage.empty().cropped(to: box), kCIInputMaskImageKey: matte]).cropped(to: box)
