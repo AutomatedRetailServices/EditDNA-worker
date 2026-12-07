@@ -39,12 +39,13 @@ final class DesignAssetStore: ObservableObject {
     func url(_ name: String) -> URL? { local[name] }
 
     /// 7 Dec (PO on build 135: Selly "en sombra, frizado, con transparencias" on the blue): the Selly videos and
-    /// stills now come with a real cut-out made once (picture | matte side by side: `<name>_alpha.mp4`; a
-    /// transparent PNG: `<name>_cut.png`). The app uses them when they are on the iPhone, else the colour key.
+    /// stills now come with a real cut-out made once (picture | matte side by side: `<name>_alpha2.mp4`; a
+    /// transparent PNG: `<name>_cut2.png`; v2 of 7 Dec: arm, products and labels kept whole, no floor glow). The app uses them when they are on the iPhone, else the colour key.
     func sellyURL(_ name: String) -> URL? {
         let base = (name as NSString).deletingPathExtension
-        if name.hasSuffix(".mp4"), let alpha = local[base + "_alpha.mp4"] { return alpha }
-        if name.hasSuffix(".png"), let cut = local[base + "_cut.png"] { return cut }
+        if name.hasSuffix(".mp4"), let alpha = local[base + "_alpha2.mp4"] { return alpha }
+        // the Green screen card is a whole scene (Selly in front of the green screen and the beach): no cut-out
+        if name.hasSuffix(".png"), name != CreateWithMode.greenScreen.cardFile, let cut = local[base + "_cut2.png"] { return cut }
         return local[name]
     }
 
@@ -164,13 +165,6 @@ enum SellyKey {
         let picture = frame.cropped(to: CGRect(x: e.minX, y: e.minY, width: half, height: e.height))
         let matte = frame.cropped(to: CGRect(x: e.minX + half, y: e.minY, width: half, height: e.height))
             .transformed(by: CGAffineTransform(translationX: -half, y: 0))
-            // the cut-out leaves a faint haze (about 12-24 %) where the old video had glass panels: below 25 % is
-            // background, the rest is stretched back to 0-100 %
-            .applyingFilter("CIColorMatrix", parameters: [
-                "inputRVector": CIVector(x: 1 / 0.7, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: 1 / 0.7, z: 0, w: 0),
-                "inputBVector": CIVector(x: 0, y: 0, z: 1 / 0.7, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
-                "inputBiasVector": CIVector(x: -0.25 / 0.7, y: -0.25 / 0.7, z: -0.25 / 0.7, w: 0)])
-            .applyingFilter("CIColorClamp")
         let box = picture.extent
         return picture.applyingFilter("CIBlendWithMask", parameters: [
             kCIInputBackgroundImageKey: CIImage.empty().cropped(to: box), kCIInputMaskImageKey: matte]).cropped(to: box)
@@ -178,7 +172,7 @@ enum SellyKey {
 
     /// A still (card or first frame) keyed the same way.
     static func keyedImage(_ url: URL, maxWidth: CGFloat = 900, neutralShadows: Bool = false) -> UIImage? {
-        if url.lastPathComponent.hasSuffix("_cut.png") { return UIImage(contentsOfFile: url.path) }   // already transparent
+        if url.lastPathComponent.hasSuffix("_cut2.png") { return UIImage(contentsOfFile: url.path) }   // already transparent
         guard var image = CIImage(contentsOf: url) else { return nil }
         let scale = min(1, maxWidth / image.extent.width)
         if scale < 1 { image = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) }
@@ -363,7 +357,7 @@ struct SellyVideo: UIViewRepresentable {
             guard output.hasNewPixelBuffer(forItemTime: time),
                   let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) else { return }
             var image = CIImage(cvPixelBuffer: buffer)
-            if current?.lastPathComponent.hasSuffix("_alpha.mp4") == true {
+            if current?.lastPathComponent.hasSuffix("_alpha2.mp4") == true {
                 image = SellyKey.matted(image)                     // the real cut-out, no colour key
                 let scale = min(1, targetWidth / image.extent.width)
                 if scale < 1 { image = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) }
@@ -659,6 +653,13 @@ struct HomeV2View: View {
                 SellyVideo(url: url, loopSeconds: pick.loop, poster: assets.sellyURL(still), skipIntro: pick.skipIntro)
                     .id("\(file)-\(pick.skipIntro)")
                     .transition(.opacity)
+            } else if still == CreateWithMode.greenScreen.cardFile, let url = assets.url(still),
+                      let image = UIImage(contentsOfFile: url.path) {
+                // Green screen has no Selly video yet: its card as it is, rounded (keying it would cut the scene).
+                Image(uiImage: image).resizable().scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .padding(.horizontal, 28)
+                    .id(still)
             } else if let url = assets.sellyURL(still) {
                 SellyStill(url: url).id(still)
             }
