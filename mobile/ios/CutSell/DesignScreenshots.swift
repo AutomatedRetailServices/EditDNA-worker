@@ -255,6 +255,12 @@ struct DesignScreenshotRoot: View {
             CreateWithMenu(selected: .create) { _ in }
         case "match":
             MatchChatView(selectTab: { _ in })
+        case "green_screen":
+            GreenScreenStartView(onContinue: {}, onClose: {})
+        case "product_questions":
+            ProductQuestionsSheet(onDone: { _ in }, product: KitProduct(name: "Glow Serum", price: "$29", benefit: "Hidrata e ilumina"))
+        case "shot_list":
+            ShotListSheet(onRecord: {}, onNeverAgain: {})
         case "match_old":
             MatchComingSoonView(selectTab: { _ in })
         case "mix_progress", "mix_results":
