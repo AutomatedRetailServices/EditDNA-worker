@@ -71,7 +71,7 @@ struct SplashCartView: View {
                     .resizable().interpolation(.high).scaledToFit()
                     .frame(width: 236)
                 HStack(spacing: 10) {
-                    ForEach(Array([0x8C4DFF, 0x6661FF, 0x2E7BFF].enumerated()), id: \.offset) { i, hex in
+                    ForEach(Array([0x1B46FA, 0x1F5BFB, 0x2E7BFF].enumerated()), id: \.offset) { i, hex in
                         Circle().fill(Color(fixed: UInt32(hex))).frame(width: 9, height: 9)
                             .scaleEffect(dots ? 1.35 : 0.85)
                             .animation(reduceMotion ? nil : .easeInOut(duration: 0.45).repeatForever().delay(Double(i) * 0.15), value: dots)

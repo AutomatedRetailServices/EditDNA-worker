@@ -762,7 +762,7 @@ struct EditorV4View: View {
     }
 
     private static let borderGradient = LinearGradient(
-        colors: [CS.cyan, Color(hex: 0x7C3AED), Color(hex: 0xFF21D7)], startPoint: .bottomLeading, endPoint: .topTrailing
+        colors: [CS.cyan, Color(hex: 0x1B46FA), Color(hex: 0xFF21D7)], startPoint: .bottomLeading, endPoint: .topTrailing
     )
 
     private func videoStack(size: CGSize) -> some View {
@@ -1106,8 +1106,8 @@ struct EditorV4View: View {
                 Group {
                     if playback.isPlaying {
                         HStack(spacing: 5) {
-                            RoundedRectangle(cornerRadius: 1).stroke(Color(hex: 0x7A5CFF), lineWidth: 2).frame(width: 5, height: 16)
-                            RoundedRectangle(cornerRadius: 1).stroke(Color(hex: 0x7A5CFF), lineWidth: 2).frame(width: 5, height: 16)
+                            RoundedRectangle(cornerRadius: 1).stroke(Color(hex: 0x1B46FA), lineWidth: 2).frame(width: 5, height: 16)
+                            RoundedRectangle(cornerRadius: 1).stroke(Color(hex: 0x1B46FA), lineWidth: 2).frame(width: 5, height: 16)
                         }
                     } else {
                         Image("Ed4CtlPlay").resizable().frame(width: 24, height: 24)
@@ -1172,7 +1172,7 @@ struct EditorV4View: View {
     /// ‹ › : the white line jumps to the previous / next ◇ (CapCut).
     private func arrow(_ symbol: String, _ label: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color(hex: 0x7A5CFF))
+            Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color(hex: 0x1B46FA))
                 .frame(width: 24, height: 36).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1202,7 +1202,7 @@ struct EditorV4View: View {
                     Text(L10n.tr(curve.title)).font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(curve == current ? Color.white : CS.textPrimaryF)
                         .padding(.horizontal, 9).frame(height: 24)
-                        .background(Capsule().fill(curve == current ? Color(hex: 0x7A5CFF) : Color.white.opacity(0.08)))
+                        .background(Capsule().fill(curve == current ? Color(hex: 0x1B46FA) : Color.white.opacity(0.08)))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("keyCurve_\(curve.rawValue)")
@@ -1479,7 +1479,9 @@ struct EditorV4View: View {
         switch kind {
         case .overlayAdd:
             OverlayAddPanelV5(onPhoto: { openGallery(photos: true) }, onVideo: { openGallery(photos: false) },
-                              onClose: { closeCard() })
+                              onBackground: { openCard(.background) }, onClose: { closeCard() })
+        case .background:
+            BackgroundPanelV5(model: model, onClose: { closeCard() })
         case .overlay(let id):
             OverlayPanelV5(model: model, overlayID: id, onClose: { closeCard() })
         case .volume:
@@ -1562,7 +1564,7 @@ struct EditorV4View: View {
         case .voiceRecord, .voiceReview, .micPermission: return .voiceOver
         case .none:
             switch card {
-            case .overlayAdd, .overlay: return .overlay
+            case .overlayAdd, .overlay, .background: return .overlay
             case .voice: return .voiceOver
             case .audio, .sound: return .audio
             case .volume: return .volume
@@ -2102,7 +2104,7 @@ struct ExportQualityMenu: View {
     @Binding var settings: ExportSettings
     let info: ExportSourceInfo
     private static let gradient = LinearGradient(
-        colors: [CS.cyan, Color(hex: 0x1769FF), Color(hex: 0x7C3AED), Color(hex: 0xFF21D7)],
+        colors: [CS.cyan, Color(hex: 0x1769FF), Color(hex: 0x1B46FA), Color(hex: 0xFF21D7)],
         startPoint: .leading, endPoint: .trailing
     )
     private var can4K: Bool { info.shortSide >= 2152 }
@@ -2273,7 +2275,7 @@ private struct ToastPillV4: View {
         .padding(.horizontal, 16)
         .frame(minHeight: 40)
         .background(Color(hex: 0x040812, opacity: 0.97), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0x7C3AED, opacity: 0.8), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0x1B46FA, opacity: 0.8), lineWidth: 1))
         .padding(.horizontal, 10)
         .accessibilityIdentifier("editorToast")
     }

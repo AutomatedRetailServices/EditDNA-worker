@@ -50,13 +50,18 @@ final class MatchChat: ObservableObject {
     @Published var loadingVideo: Int?
     @Published var loadingReference: Int?
     @Published var notice: String?
+    /// 7 Dec (PO, Figma 3202:303): a 2nd video attached after the first was cut was silently ignored. Now she is
+    /// asked: edit the new one (a new chat) or add it to the video she is editing (as B-roll).
+    @Published var askSecondVideo = false
+    /// "Add it to my video": goes with the next request (uploaded to this project, offered as her media).
+    @Published var addedVideo: LocalVideo?
 
     let submitter = CutSubmitter()
 
     var started: Bool { !messages.isEmpty }
     var canSend: Bool {
         working == nil && loadingVideo == nil && loadingReference == nil && (reference == nil || referenceConsent)
-            && (!text.trimmingCharacters(in: .whitespaces).isEmpty || (projectID == nil && video != nil))
+            && (!text.trimmingCharacters(in: .whitespaces).isEmpty || (projectID == nil && video != nil) || addedVideo != nil)
     }
 
     /// Why Send cannot go yet (shown above the box when it is tapped anyway).
@@ -84,6 +89,7 @@ final class MatchChat: ObservableObject {
                 }
             })
             if asReference { await setReference(picked) } else { await setVideo(picked) }
+            if !asReference, projectID != nil { askSecondVideo = true }
             CutSellDiagnostics.log("match_attach_done", ["kind": asReference ? "reference" : "video"])
         } catch {
             CutSellDiagnostics.log("match_attach_failed", Retry.fields(error, ["kind": asReference ? "reference" : "video"]))
@@ -106,6 +112,37 @@ final class MatchChat: ObservableObject {
         referenceThumb = await CutTracker.firstFrame(of: picked.previewURL ?? picked.url)
     }
 
+    /// "+ New" (Figma 3202:263): a new chat. The video made here stays in History (⟲).
+    func startNew() {
+        guard working == nil else { return }
+        messages = []; projectID = nil; video = nil; videoThumb = nil; reference = nil; referenceThumb = nil
+        referenceConsent = false; savedStyle = false; text = ""; notice = nil; addedVideo = nil; askSecondVideo = false
+        CutSellDiagnostics.log("match_new_chat", [:])
+    }
+
+    /// "Edit this new video": a new chat with only this video, cut right away.
+    func editNewVideo(appState: AppState) async {
+        let keep = video, thumb = videoThumb
+        startNew()
+        video = keep; videoThumb = thumb
+        CutSellDiagnostics.log("match_second_video", ["choice": "edit_new"])
+        await send(appState: appState)
+    }
+
+    /// "Add it to my video": the new video goes with the next request as her media (B-roll).
+    func addToMyVideo(appState: AppState) async {
+        addedVideo = video
+        video = nil; videoThumb = nil; askSecondVideo = false
+        CutSellDiagnostics.log("match_second_video", ["choice": "add"])
+        if text.trimmingCharacters(in: .whitespaces).isEmpty { text = "Add my new video as B-roll where it fits best" }
+        await send(appState: appState)
+    }
+
+    func cancelSecondVideo() {
+        video = nil; videoThumb = nil; askSecondVideo = false
+        CutSellDiagnostics.log("match_second_video", ["choice": "cancel"])
+    }
+
     static func clock(_ seconds: Double) -> String {
         let s = Int(seconds.rounded())
         return String(format: "%d:%02d", s / 60, s % 60)
@@ -122,7 +159,8 @@ final class MatchChat: ObservableObject {
         let request = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasReference = reference != nil
         messages.append(.user(id: UUID(), text: request,
-                              video: projectID == nil ? video.map { "Video " + Self.clock($0.duration) } : nil,
+                              video: projectID == nil ? video.map { "Video " + Self.clock($0.duration) }
+                                  : addedVideo.map { "New video " + Self.clock($0.duration) },
                               reference: reference.map { "Reference " + Self.clock($0.duration) }))
         text = ""
         do {
@@ -162,6 +200,18 @@ final class MatchChat: ObservableObject {
                 self.reference = nil
                 referenceThumb = nil
                 referenceConsent = false
+            }
+            if let added = addedVideo {
+                // 7 Dec: the 2nd video goes to THIS project's folder and is offered to the edit as her media.
+                working = (.graphics, 64, "Sending your new video…")
+                let file = added.url
+                let uploaded = try await MultipartUploadManager.shared.upload(
+                    fileURL: file, projectID: projectID, session: session,
+                    contentType: added.contentType.isEmpty ? "video/quicktime" : added.contentType,
+                    onRetry: { _ in }, onPartsUploaded: {}, clipOrder: nil, progress: { _ in })
+                body["added_video_uri"] = .string(uploaded.sourceURI)
+                body["added_video_seconds"] = .number(added.duration)
+                addedVideo = nil
             }
             working = (hasReference ? .reference : .graphics, 70, hasReference ? "Reading the reference…" : "Making your changes…")
             struct Submitted: Decodable { let job_id: String }
@@ -316,7 +366,7 @@ struct MatchChatView: View {
 
     enum PickKind: String, Identifiable { case video, reference; var id: String { rawValue } }
 
-    static let top = Color(fixed: 0x7C4DFF)
+    static let top = Color(fixed: 0x1B46FA)
     static let bottom = Color(fixed: 0xBACEFF)
 
     var body: some View {
@@ -360,6 +410,9 @@ struct MatchChatView: View {
             NavigationStack { DraftEditorView(project: project) }
         }
         .sheet(isPresented: $showHistory) { history.presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $chat.askSecondVideo, onDismiss: { if chat.video != nil, chat.projectID != nil { chat.cancelSecondVideo() } }) {
+            secondVideoSheet.presentationDetents([.height(350)]).presentationCornerRadius(28)
+        }
         .confirmationDialog("Add", isPresented: $showAddMenu) {
             Button("Your video") { pickAfterMenu(.video) }
             Button("A style you love (reference)") { pickAfterMenu(.reference) }
@@ -380,6 +433,16 @@ struct MatchChatView: View {
             if chat.started {
                 Text(verbatim: "Selly").font(CS.jakarta(17, .bold)).foregroundStyle(.white)
                 Spacer()
+            }
+            if chat.started {
+                // Figma 3202:263: "+ New" starts another chat (84×40, white, blue letters).
+                Button { chat.startNew() } label: {
+                    Text(verbatim: "+ New").font(CS.jakarta(14, .heavy)).foregroundStyle(CS.accent)
+                        .frame(width: 84, height: 40).background(Capsule().fill(.white))
+                }
+                .disabled(chat.working != nil)
+                .accessibilityIdentifier("matchNewChat")
+                .padding(.trailing, 10)
             }
             glassButton("clock.arrow.circlepath", label: "History") { showHistory = true }
         }
@@ -591,6 +654,52 @@ struct MatchChatView: View {
                 }
             }
         }
+    }
+
+    /// Figma 3202:303 "What should I do with it?".
+    private var secondVideoSheet: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                Group {
+                    if let thumb = chat.videoThumb { Image(uiImage: thumb).resizable().scaledToFill() } else { Color(fixed: 0x22232F) }
+                }
+                .frame(width: 56, height: 72).clipShape(RoundedRectangle(cornerRadius: 10))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(verbatim: "New video · " + MatchChat.clock(chat.video?.duration ?? 0))
+                        .font(CS.jakarta(15, .heavy)).foregroundStyle(Color(fixed: 0x0B1020))
+                    Text(verbatim: "What should I do with it?").font(CS.jakarta(13, .medium)).foregroundStyle(Color(fixed: 0x6B7385))
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 34)
+            secondVideoOption("Edit this new video", "Selly cuts it. Your last video stays in History.", primary: true,
+                              id: "matchSecondEdit") { Task { await chat.editNewVideo(appState: appState) } }
+                .padding(.top, 18)
+            secondVideoOption("Add it to my video", "As B-roll or another part of the video you're editing.", primary: false,
+                              id: "matchSecondAdd") { Task { await chat.addToMyVideo(appState: appState) } }
+                .padding(.top, 12)
+            Button { chat.cancelSecondVideo() } label: {
+                Text(verbatim: "Cancel").font(CS.jakarta(14, .bold)).foregroundStyle(Color(fixed: 0x6B7385)).frame(maxWidth: .infinity)
+            }
+            .padding(.top, 22).accessibilityIdentifier("matchSecondCancel")
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 24)
+        .background(Color.white.ignoresSafeArea())
+    }
+
+    private func secondVideoOption(_ title: String, _ detail: String, primary: Bool, id: String,
+                                   action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: title).font(CS.jakarta(16, .heavy)).foregroundStyle(primary ? .white : Color(fixed: 0x0B1020))
+                Text(verbatim: detail).font(CS.jakarta(12, .medium))
+                    .foregroundStyle(primary ? Color.white.opacity(0.85) : Color(fixed: 0x6B7385))
+            }
+            .padding(.horizontal, 18).frame(maxWidth: .infinity, minHeight: 70, alignment: .leading)
+            .background(primary ? Color(fixed: 0x1B46FA) : Color(fixed: 0xF2F5FF), in: RoundedRectangle(cornerRadius: 18))
+        }
+        .buttonStyle(.plain).accessibilityIdentifier(id)
     }
 
     private var currentProject: Project? {

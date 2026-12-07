@@ -404,7 +404,7 @@ struct CreateCameraView: View {
                 } label: {
                     Text(L10n.tr("OK")).font(CS.inter(15, .bold)).foregroundStyle(.white)
                         .frame(maxWidth: .infinity).frame(height: 48)
-                        .background(Color(fixed: 0x7A5CFF), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .background(Color(fixed: 0x1B46FA), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("autoPauseNoticeOK")
@@ -576,12 +576,12 @@ struct CreateCameraView: View {
             VStack(spacing: 4) {
                 Image(systemName: system)
                     .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(on ? Color(fixed: 0x7A5CFF) : .white)
+                    .foregroundStyle(on ? Color(fixed: 0x1B46FA) : .white)
                     .frame(width: 36, height: 36)
                 Text(L10n.tr(title))
                     .font(CS.inter(13, .semibold))
                     .lineLimit(1).minimumScaleFactor(0.7)
-                    .foregroundStyle(on ? Color(fixed: 0x7A5CFF) : .white)
+                    .foregroundStyle(on ? Color(fixed: 0x1B46FA) : .white)
             }
             .frame(width: 62)
         }
@@ -691,7 +691,7 @@ struct CreateCameraView: View {
                                 Capsule().fill(part.color).shadow(color: part.color.opacity(0.35), radius: 6)
                             } else if isSelected {
                                 Capsule().fill(CS.accentGradient)
-                                    .shadow(color: Color(hex: 0x7A5CFF, opacity: 0.28), radius: 6)
+                                    .shadow(color: Color(hex: 0x1B46FA, opacity: 0.28), radius: 6)
                             }
                         }
                 }
@@ -713,7 +713,7 @@ struct CreateCameraView: View {
                     Circle().fill(part.color).frame(width: 90, height: 90).shadow(color: part.color.opacity(0.45), radius: 9)
                 } else {
                     Circle().fill(CS.accentGradient).frame(width: 90, height: 90)
-                        .shadow(color: Color(hex: 0x7A5CFF, opacity: 0.45), radius: 9)
+                        .shadow(color: Color(hex: 0x1B46FA, opacity: 0.45), radius: 9)
                 }
                 Circle().fill(CS.background).frame(width: 78, height: 78)
                 if camera.isRecording && inBrollCamera {

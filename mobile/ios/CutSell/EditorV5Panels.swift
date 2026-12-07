@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 
 /// The tornasol gradient of the brand (#19E6FF → #1769FF → #7C3AED → #FF21D7).
 enum Tornasol {
-    static let colors = [Color(hex: 0x19E6FF), Color(hex: 0x1769FF), Color(hex: 0x7C3AED), Color(hex: 0xFF21D7)]
+    static let colors = [Color(hex: 0x19E6FF), Color(hex: 0x1769FF), Color(hex: 0x1B46FA), Color(hex: 0xFF21D7)]
     static let horizontal = LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
     static func horizontal(opacity: Double) -> LinearGradient {
         LinearGradient(colors: colors.map { $0.opacity(opacity) }, startPoint: .leading, endPoint: .trailing)
@@ -26,6 +26,8 @@ enum EditorPanelKind: Equatable {
     case voice(String)
     case sound(String)
     case audio
+    /// Green screen (6 Dec, Figma 3201:885): Off / Your photo / Color.
+    case background
 
     /// Card height (Figma); the video gets smaller by this much.
     func height(isVideoOverlay: Bool = true) -> CGFloat {
@@ -37,6 +39,7 @@ enum EditorPanelKind: Equatable {
         case .voice: return 176   // Figma 1128:272
         case .sound: return 124
         case .audio: return 230
+        case .background: return 250
         }
     }
 }
@@ -104,7 +107,7 @@ struct PillButtonV5: View {
             .foregroundStyle(destructive ? Color(hex: 0xFF4D6D) : (isOn ? Color(fixed: 0xFFFFFF) : CS.wiInk))
             .padding(.horizontal, 14)
             .frame(height: 36)
-            .background(isOn ? Color(hex: 0x7A5CFF) : Color(hex: 0x0A1326), in: RoundedRectangle(cornerRadius: 18))
+            .background(isOn ? Color(hex: 0x1B46FA) : Color(hex: 0x0A1326), in: RoundedRectangle(cornerRadius: 18))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -165,6 +168,8 @@ struct GradientSliderV5: View {
 struct OverlayAddPanelV5: View {
     let onPhoto: () -> Void
     let onVideo: () -> Void
+    /// Green screen (6 Dec): the Background panel.
+    var onBackground: (() -> Void)?
     let onClose: () -> Void
 
     var body: some View {
@@ -172,6 +177,9 @@ struct OverlayAddPanelV5: View {
             HStack(spacing: 16) {
                 choice("Photo", icon: "Ed5Photo", action: onPhoto).accessibilityIdentifier("overlayAddPhoto")
                 choice("Video", icon: "Ed5Video", action: onVideo).accessibilityIdentifier("overlayAddVideo")
+                if let onBackground {
+                    choice("Background", icon: "Ed5Photo", action: onBackground).accessibilityIdentifier("overlayAddBackground")
+                }
             }
             .padding(.top, 6)
         }
@@ -458,7 +466,7 @@ struct CleanUpRowV5: View {
                             .font(.system(size: 12)).foregroundStyle(CS.textSecondaryF).lineLimit(1).minimumScaleFactor(0.8)
                     }
                 }
-                .toggleStyle(SwitchToggleStyle(tint: Color(hex: 0x7A5CFF)))
+                .toggleStyle(SwitchToggleStyle(tint: Color(hex: 0x1B46FA)))
                 .accessibilityIdentifier("cleanUpToggle")
             }
             if let progress {
@@ -497,7 +505,7 @@ struct SpeedPanelV5: View {
                     } label: {
                         Text(ClipSpeed.label(speed)).font(.system(size: 15, weight: .medium)).foregroundStyle(chosen ? Color.white : CS.wiInk)
                             .frame(maxWidth: .infinity).frame(height: 42)
-                            .background(chosen ? Color(hex: 0x7A5CFF) : Color(hex: 0x0A1326), in: RoundedRectangle(cornerRadius: 12))
+                            .background(chosen ? Color(hex: 0x1B46FA) : Color(hex: 0x0A1326), in: RoundedRectangle(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
                     .disabled(clipID == nil)
@@ -909,7 +917,7 @@ struct VoiceOverSheetV5: View {
                     Button { tapMic() } label: {
                         ZStack {
                             Circle().strokeBorder(Tornasol.angular, lineWidth: 3).frame(width: 84, height: 84)
-                                .shadow(color: Color(hex: 0x7A5CFF, opacity: 0.6), radius: isRecording && !recorder.isPaused ? 12 : 6)
+                                .shadow(color: Color(hex: 0x1B46FA, opacity: 0.6), radius: isRecording && !recorder.isPaused ? 12 : 6)
                             Image("Ed4VoiceMicBig").resizable().frame(width: 84, height: 84)
                             if isRecording && !recorder.isPaused {
                                 Circle().stroke(Color(hex: 0xFF3861), lineWidth: 2).frame(width: 92, height: 92)

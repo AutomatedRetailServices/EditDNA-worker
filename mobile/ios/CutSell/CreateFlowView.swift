@@ -559,7 +559,8 @@ struct CreateFlowView: View {
     @MainActor
     private func work(_ current: CreateJob) async throws {
         submitter.promoting = current.promoting
-        defer { submitter.promoting = nil }
+        submitter.greenScreen = current.greenScreen
+        defer { submitter.promoting = nil; submitter.greenScreen = nil }
         do {
             switch current.source {
             case .recorded(let video):
@@ -629,7 +630,8 @@ struct CreateFlowView: View {
                             CutSellDiagnostics.log("clip_cut_failed", Retry.fields(error, ["source_order": String(index), "of": String(count)]))
                             markFailed(item, error: error,
                                        retryJob: CreateJob(mode: .single, source: .library([asset]), style: current.style,
-                                                           brollAssetIDs: current.brollAssetIDs, promoting: current.promoting))
+                                                           brollAssetIDs: current.brollAssetIDs, promoting: current.promoting,
+                                                           greenScreen: current.greenScreen))
                         }
                         startedInJob = index + 1
                     }
@@ -721,6 +723,8 @@ struct CreateJob: Identifiable {
     var promoting: PromotingChoice.Pick? = PromotingChoice.current
     /// Batch and Plan (3 Dec): once every video is cut, the notice opens Plan my week with them chosen.
     var planAfter = false
+    /// Green screen mode (6 Dec): the background she picked before choosing the video.
+    var greenScreen: GreenScreenChoice.Pick? = GreenScreenChoice.current
 }
 
 /// The gallery sheet and the mode it opens in (Single / Bulk / Combine).

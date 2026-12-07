@@ -69,6 +69,8 @@ final class CutSubmitter: ObservableObject {
     /// 23 Oct (PO): what she is promoting ("What are you promoting?"), sent in each source's metadata and used to place
     /// the new project in that product right away. nil = Detect for me / not asked.
     var promoting: PromotingChoice.Pick?
+    /// Green screen mode (6 Dec): kept for the new project; the editor puts it in the draft when it opens.
+    var greenScreen: GreenScreenChoice.Pick?
 
     /// The Bulk tag + the chosen brand / product.
     private var tags: [String: String]? {
@@ -217,6 +219,7 @@ final class CutSubmitter: ObservableObject {
                 CutSellDiagnostics.log("project_created", ["seconds": String(format: "%.1f", Date().timeIntervalSince(createStarted))])
                 createdProjectID = project.projectID
                 PromotingChoice.place(projectID: project.projectID, pick: promoting, session: session)
+                GreenScreenChoice.place(projectID: project.projectID, pick: greenScreen)
                 ActiveUploads.shared.insert(project.projectID)
                 currentProjectID = project.projectID
                 projectID = project.projectID

@@ -13,13 +13,13 @@ struct CloneBetaTag: View {
             .tracking(0.4)
             .foregroundStyle(Color(fixed: 0xFFFFFF))
             .padding(.horizontal, size * 0.55).padding(.vertical, size * 0.22)
-            .background(Color(fixed: 0x7A5CFF), in: RoundedRectangle(cornerRadius: size * 0.45, style: .continuous))
+            .background(Color(fixed: 0x1B46FA), in: RoundedRectangle(cornerRadius: size * 0.45, style: .continuous))
             .accessibilityLabel(L10n.tr("Beta"))
     }
 }
 
 private enum CloneColor {
-    static let blue = Color(fixed: 0x7A5CFF)
+    static let blue = Color(fixed: 0x1B46FA)
     static let ink = Color(fixed: 0x0B1020)
     static let gray = Color(fixed: 0x6B7385)
     static let line = Color(fixed: 0xE6E9EF)
@@ -362,7 +362,7 @@ struct CloneFlowView: View {
             ZStack {
                 Circle().fill(Color(hex: 0x45474F)).frame(width: 104, height: 104)
                 Circle().fill(CS.accentGradient).frame(width: 90, height: 90)
-                    .shadow(color: Color(hex: 0x7A5CFF, opacity: 0.45), radius: 9)
+                    .shadow(color: Color(hex: 0x1B46FA, opacity: 0.45), radius: 9)
                 Circle().fill(CS.background).frame(width: 78, height: 78)
                 if model.recording {
                     RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0xFF2E5E)).frame(width: 32, height: 32)

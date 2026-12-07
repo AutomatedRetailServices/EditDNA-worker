@@ -35,7 +35,7 @@ struct EditorV2View: View {
             controlsRow
                 .padding(.top, 8)
             Rectangle()
-                .fill(LinearGradient(colors: [Color(hex: 0x1769FF, opacity: 0.28), Color(hex: 0x7C3AED, opacity: 0.34), Color(hex: 0x19E6FF, opacity: 0.28)],
+                .fill(LinearGradient(colors: [Color(hex: 0x1769FF, opacity: 0.28), Color(hex: 0x1B46FA, opacity: 0.34), Color(hex: 0x19E6FF, opacity: 0.28)],
                                      startPoint: .leading, endPoint: .trailing))
                 .frame(height: 1)
                 .padding(.top, 8)
@@ -149,7 +149,7 @@ struct EditorV2View: View {
                 if !playback.isPlaying && !playback.isBuilding {
                     Image("EdPlayIcon").resizable().frame(width: 44, height: 44)
                         .background(Color(hex: 0x091226), in: RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0x8C4DFF, opacity: 0.9), lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0x1B46FA, opacity: 0.9), lineWidth: 1))
                         .opacity(playback.currentTime < 0.05 ? 1 : 0)
                 }
                 if playback.isBuilding {
@@ -161,7 +161,7 @@ struct EditorV2View: View {
             .background(Color(hex: 0x050711), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(LinearGradient(colors: [CS.cyan, Color(hex: 0x7C3AED), Color(hex: 0xFF21D7)], startPoint: .bottomLeading, endPoint: .topTrailing), lineWidth: 1.5)
+                    .stroke(LinearGradient(colors: [CS.cyan, Color(hex: 0x1B46FA), Color(hex: 0xFF21D7)], startPoint: .bottomLeading, endPoint: .topTrailing), lineWidth: 1.5)
             )
             .contentShape(Rectangle())
             .onTapGesture { playback.togglePlayback() }
@@ -207,10 +207,10 @@ struct EditorV2View: View {
             if image == "EdPause" {
                 Image(systemName: "pause.fill")
                     .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Color(hex: 0x7A5CFF))
+                    .foregroundStyle(Color(hex: 0x1B46FA))
                     .frame(width: 32, height: 32)
                     .background(Color(hex: 0x0A1326), in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(hex: 0x7A5CFF), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(hex: 0x1B46FA), lineWidth: 1))
                     .frame(width: 44, height: 44)
             } else {
                 Image(image).resizable().frame(width: 44, height: 44)
@@ -844,7 +844,7 @@ private struct ToastPill: View {
         .frame(minHeight: 42)
         .frame(maxWidth: .infinity)
         .background(Color(hex: 0x040812, opacity: 0.97), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0x7C3AED, opacity: 0.8), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0x1B46FA, opacity: 0.8), lineWidth: 1))
         .padding(.horizontal, 10)
         .accessibilityIdentifier("editorToast")
     }

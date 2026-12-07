@@ -292,7 +292,7 @@ struct HomeBackdrop: View {
         ZStack {
             LinearGradient(colors: [Color(fixed: 0xE7EEFF), Color(fixed: 0xF5F8FF), Color(fixed: 0xFFFFFF)],
                            startPoint: .top, endPoint: .bottom)
-            Circle().fill(Color(fixed: 0x7A5CFF, opacity: 0.16)).frame(width: 300, height: 300)
+            Circle().fill(Color(fixed: 0x1B46FA, opacity: 0.16)).frame(width: 300, height: 300)
                 .blur(radius: 80).offset(x: 150, y: -300)
             Circle().fill(Color(fixed: 0x4A5BFF, opacity: 0.12)).frame(width: 260, height: 260)
                 .blur(radius: 80).offset(x: -160, y: -120)
@@ -315,7 +315,7 @@ struct EditorBackdrop: View {
                         .blur(radius: 60).position(x: w * 0.08, y: h * 0.22)
                     Circle().fill(Color(fixed: 0xB9C8FF, opacity: 0.65)).frame(width: 260, height: 240)
                         .blur(radius: 60).position(x: w * 0.95, y: h * 0.12)
-                    Circle().fill(Color(fixed: 0xD9C2FF, opacity: 0.55)).frame(width: 240, height: 220)
+                    Circle().fill(Color(fixed: 0xC2D3FF, opacity: 0.55)).frame(width: 240, height: 220)
                         .blur(radius: 60).position(x: w * 0.85, y: h * 0.62)
                     Circle().fill(Color(fixed: 0xFFB3D9, opacity: 0.40)).frame(width: 220, height: 200)
                         .blur(radius: 60).position(x: w * 0.12, y: h * 0.85)
@@ -371,7 +371,7 @@ struct HomeLogoHero: View {
                 .blur(radius: 40).offset(x: -80, y: -10 + CGFloat(sin(t / 1.3) * 6))
             Circle().fill(Color(fixed: 0xB9C8FF, opacity: 0.6)).frame(width: 180, height: 170)
                 .blur(radius: 40).offset(x: 90, y: -40 + CGFloat(cos(t / 1.5) * 6))
-            Circle().fill(Color(fixed: 0xD9C2FF, opacity: 0.5)).frame(width: 150, height: 140)
+            Circle().fill(Color(fixed: 0xC2D3FF, opacity: 0.5)).frame(width: 150, height: 140)
                 .blur(radius: 40).offset(x: 10, y: 50 + CGFloat(sin(t / 1.7) * 6))
 
             // The floor shadow shrinks while the bag is up.
@@ -494,7 +494,7 @@ struct Puff3D<S: Shape>: ViewModifier {
         case .ink: return (Color(fixed: 0x2A3045), Color(fixed: 0x0B1020), Color(fixed: 0x000000), Color(fixed: 0x0D1433, opacity: 0.25))
         case .blue: return (Color(fixed: 0x2F7BFF), Color(fixed: 0x6A45E8), Color(fixed: 0x0636B8), Color(fixed: 0x6A45E8, opacity: 0.35))
         case .pink: return (Color(fixed: 0xFF7DBA), Color(fixed: 0xB83DFF), Color(fixed: 0x7E1FCC), Color(fixed: 0xB83DFF, opacity: 0.30))
-        case .white: return (Color(fixed: 0xFFFFFF), Color(fixed: 0xECE7FF), Color(fixed: 0xD3DDF5), Color(fixed: 0x7A5CFF, opacity: 0.16))
+        case .white: return (Color(fixed: 0xFFFFFF), Color(fixed: 0xE3EAFF), Color(fixed: 0xD3DDF5), Color(fixed: 0x1B46FA, opacity: 0.16))
         }
     }
 

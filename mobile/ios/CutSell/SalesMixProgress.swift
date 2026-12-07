@@ -120,14 +120,14 @@ struct MixProgressView: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color(fixed: 0xE6E1F7))
-                    Capsule().fill(LinearGradient(colors: [Color(fixed: 0x8C4DFF), Color(fixed: 0x2E7AFF)], startPoint: .leading, endPoint: .trailing))
+                    Capsule().fill(LinearGradient(colors: [Color(fixed: 0x1B46FA), Color(fixed: 0x2E7AFF)], startPoint: .leading, endPoint: .trailing))
                         .frame(width: max(10, geo.size.width * fraction))
                 }
             }
             .frame(height: 10)
             .animation(.easeOut(duration: 0.4), value: fraction)
             HStack {
-                Text(L10n.tr("\(readyCount) of \(total) ready")).font(CS.inter(13, .bold)).foregroundStyle(Color(fixed: 0x7A5CFF))
+                Text(L10n.tr("\(readyCount) of \(total) ready")).font(CS.inter(13, .bold)).foregroundStyle(Color(fixed: 0x1B46FA))
                     .accessibilityIdentifier("mixProgressCount")
                 Spacer()
                 // About 20 s per video still to make (Sales Mix videos are made a few at a time).
@@ -139,7 +139,7 @@ struct MixProgressView: View {
 
     private func nowMixing(_ video: MixVideo) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(L10n.tr("NOW MIXING · VIDEO \(video.n)")).font(CS.inter(11, .heavy)).foregroundStyle(Color(fixed: 0x7A5CFF))
+            Text(L10n.tr("NOW MIXING · VIDEO \(video.n)")).font(CS.inter(11, .heavy)).foregroundStyle(Color(fixed: 0x1B46FA))
             HStack(spacing: 0) {
                 ForEach(Array(Self.chain(video.code).enumerated()), id: \.offset) { index, part in
                     if index > 0 {
@@ -167,14 +167,14 @@ struct MixProgressView: View {
                     .overlay(alignment: .topTrailing) {
                         Text("✓").font(CS.inter(11, .bold)).foregroundStyle(.white)
                             .frame(width: 20, height: 20)
-                            .background(Color(fixed: 0x7A5CFF), in: Circle())
+                            .background(Color(fixed: 0x1B46FA), in: Circle())
                             .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
                             .padding(6)
                     }
             } else if isNow {
                 Color(fixed: 0xF4F1FF).clipShape(shape)
-                    .overlay(shape.stroke(LinearGradient(colors: [Color(fixed: 0x8C4DFF), Color(fixed: 0x2E7AFF)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2))
-                    .overlay { Text(L10n.tr("Mixing…")).font(CS.inter(11, .bold)).foregroundStyle(Color(fixed: 0x7A5CFF)) }
+                    .overlay(shape.stroke(LinearGradient(colors: [Color(fixed: 0x1B46FA), Color(fixed: 0x2E7AFF)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2))
+                    .overlay { Text(L10n.tr("Mixing…")).font(CS.inter(11, .bold)).foregroundStyle(Color(fixed: 0x1B46FA)) }
             } else {
                 Color(fixed: 0xF6F5FC).clipShape(shape)
                     .overlay(shape.stroke(Color(fixed: 0xC9CBD8), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
@@ -229,7 +229,7 @@ struct MixProgressView: View {
                 Button(action: onLeave) {
                     Text(L10n.tr("Save all \(total) to Edits")).font(CS.inter(14, .heavy)).foregroundStyle(.white)
                         .frame(maxWidth: .infinity).frame(height: 50)
-                        .background(Capsule().fill(LinearGradient(colors: [Color(fixed: 0x8C4DFF), Color(fixed: 0x2E7AFF)], startPoint: .leading, endPoint: .trailing)))
+                        .background(Capsule().fill(LinearGradient(colors: [Color(fixed: 0x1B46FA), Color(fixed: 0x2E7AFF)], startPoint: .leading, endPoint: .trailing)))
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 36)
@@ -273,7 +273,7 @@ struct MixProgressView: View {
     private func header<Content: View>(height: CGFloat, @ViewBuilder content: () -> Content) -> some View {
         content()
             .frame(maxWidth: .infinity, minHeight: height, alignment: .topLeading)
-            .background(LinearGradient(colors: [Color(fixed: 0x8C4DFF), Color(fixed: 0x2E7AFF)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            .background(LinearGradient(colors: [Color(fixed: 0x1B46FA), Color(fixed: 0x2E7AFF)], startPoint: .topLeading, endPoint: .bottomTrailing)
                 .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 36, bottomTrailingRadius: 36)))
     }
 }

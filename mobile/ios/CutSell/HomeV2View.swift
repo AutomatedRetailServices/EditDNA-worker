@@ -168,7 +168,7 @@ struct SellyBubble: View {
             .overlay(alignment: .bottomLeading) {
                 Triangle().fill(Color.white).frame(width: 14, height: 10).offset(x: 18, y: 8)
             }
-            .shadow(color: Color(fixed: 0x261A73, opacity: 0.25), radius: 8, y: 3)
+            .shadow(color: Color(fixed: 0x0E1F6B, opacity: 0.25), radius: 8, y: 3)
     }
 
     private struct Triangle: Shape {
@@ -347,7 +347,7 @@ struct SellyVideo: UIViewRepresentable {
 
 /// The seven modes of the Create menu (Figma "Create with v8").
 enum CreateWithMode: String, CaseIterable, Identifiable {
-    case create, broll, salesMix, voiceover, weekPlan, shopBoard, clon
+    case create, broll, salesMix, voiceover, weekPlan, shopBoard, clon, greenScreen
     var id: String { rawValue }
 
     var title: String {
@@ -359,6 +359,7 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
         case .weekPlan: return "Batch and Plan"   // v9 (3 Dec): Week Plan -> Batch and Plan
         case .shopBoard: return "Shop board"
         case .clon: return "Clone"                // v9: in English
+        case .greenScreen: return "Green screen"  // 6 Dec (PO)
         }
     }
 
@@ -371,13 +372,14 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
         case .weekPlan: return "Spread videos across the week"
         case .shopBoard: return "Collage posts for TikTok Shop"
         case .clon: return "Record yourself up to 4 times"
+        case .greenScreen: return "Put any background behind you"
         }
     }
 
     var tag: String? {
         switch self {
         // v9 (3 Dec, ADHD review): only two tags that mean something -- NEW and BETA; Voiceover says SOON (dimmed card).
-        case .salesMix: return "NEW"
+        case .salesMix, .greenScreen: return "NEW"
         case .voiceover: return "SOON"
         case .clon: return "BETA"
         default: return nil
@@ -400,6 +402,7 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
         case .salesMix: return "card_salesmix.png"
         case .weekPlan: return "card_weekplan.png"
         case .shopBoard: return "card_shopboard.png"
+        case .greenScreen: return "card_greenscreen.png"
         default: return "card_\(rawValue).png"
         }
     }
@@ -409,7 +412,8 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
     }
 
     /// v9 (3 Dec): the small cards under Clean Cut, in alphabetical order; Voiceover (not ready) last.
-    static let menuGrid: [CreateWithMode] = [.broll, .weekPlan, .clon, .salesMix, .shopBoard, .voiceover]
+    /// 6 Dec (PO, Figma 3199:101): one per line, Green screen (NEW) in alphabetical order after Clone.
+    static let menuGrid: [CreateWithMode] = [.broll, .weekPlan, .clon, .greenScreen, .salesMix, .shopBoard, .voiceover]
 
     /// Card color while the image is not on this iPhone yet.
     var cardTint: Color {
@@ -422,8 +426,15 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
         case .weekPlan: return Color(fixed: 0xE4EEFF)
         case .shopBoard: return Color(fixed: 0xFFEDE6)
         case .clon: return Color(fixed: 0xE4ECFF)
+        case .greenScreen: return Color(fixed: 0xDBF7E3)
         }
     }
+}
+
+/// The step after the Green screen background screen (the camera or the gallery).
+struct GreenScreenStep: Identifiable {
+    let id = UUID()
+    let run: () -> Void
 }
 
 /// Shared between the tab bar and the home: tapping Create again opens the menu.
@@ -431,7 +442,10 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
 final class CreateMenuState: ObservableObject {
     static let shared = CreateMenuState()
     @Published var showMenu = false
-    @Published var mode: CreateWithMode = .create
+    @Published var mode: CreateWithMode = .create {
+        // Green screen (6 Dec): her background only travels with videos chosen in that mode.
+        didSet { if mode != .greenScreen { GreenScreenChoice.current = nil } }
+    }
     /// 2 Dec (PO): Record in Clon mode opens the CutSell camera straight into Clon (read once by the camera).
     var cloneNext = false
     /// A mode was picked in the menu (Home then shows that mode; the chip shows only then, PO 30 Nov).
@@ -465,6 +479,8 @@ struct HomeV2View: View {
     @ObservedObject private var account = AccountProfile.shared
     @EnvironmentObject private var appState: AppState
     @State private var voiceOverSoon = false
+    /// Green screen (6 Dec, Figma 3201:837): the background screen, then this step (the gallery or the camera).
+    @State private var greenScreenNext: GreenScreenStep?
     private var modeChosen: Bool { menu.modeChosen }
     /// 2 Dec (PO): while no mode is picked, Home plays a little show (see `runIdleShow`).
     @State private var idle: IdleStep = .sellyIntro
@@ -497,7 +513,7 @@ struct HomeV2View: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("homeModeChip")
-                        Text(L10n.tr(menu.mode.homePhrase)).font(CS.inter(12, .medium)).foregroundStyle(Color(fixed: 0xF0ECFF))
+                        Text(L10n.tr(menu.mode.homePhrase)).font(CS.inter(12, .medium)).foregroundStyle(Color(fixed: 0xEEF2FF))
                             .multilineTextAlignment(.center)
                     }
                     .padding(.bottom, 14)
@@ -517,8 +533,15 @@ struct HomeV2View: View {
                 withAnimation(.easeOut(duration: 0.25)) { menu.mode = mode; menu.modeChosen = true }
                 menu.showMenu = false
             }
-            .presentationDetents([.large])
+            .presentationDetents([.height(680)])      // 6 Dec: the list fits without scrolling (Figma 3199:101)
             .presentationDragIndicator(.visible)
+        }
+        .fullScreenCover(item: $greenScreenNext) { step in
+            GreenScreenStartView(onContinue: {
+                greenScreenNext = nil
+                // After the cover has gone (the gallery / camera is presented by the screen under Home).
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { step.run() }
+            }, onClose: { greenScreenNext = nil })
         }
         .alert(L10n.tr("Voiceover"), isPresented: $voiceOverSoon) {
             Button(L10n.tr("OK"), role: .cancel) {}
@@ -680,6 +703,10 @@ struct HomeV2View: View {
             startButton("Make a board", id: "homeMakeBoard", action: onShopBoard)
         case .voiceover:
             cameraButtons(record: { voiceOverSoon = true }, upload: { voiceOverSoon = true })
+        case .greenScreen:
+            // 6 Dec (PO): she picks the background first, then records or chooses her video.
+            cameraButtons(record: { askPromoting(.record) { greenScreenNext = GreenScreenStep(run: onRecord) } },
+                          upload: { askPromoting(.upload(.single)) { greenScreenNext = GreenScreenStep { onUpload(.single) } } })
         case .clon:
             // 2 Dec (PO): Clon is made only with the CutSell camera, so no Upload.
             cameraButtons(record: { askPromoting(.record) { CreateMenuState.shared.cloneNext = true; onRecord() } }, upload: nil)
@@ -689,23 +716,34 @@ struct HomeV2View: View {
         }
     }
 
-    /// Record (red dot) and Upload (arrow in a gradient square), like the iPhone camera (Figma "Inicio v15").
+    /// Record and Upload pills (6 Dec, PO, Figma 3192:99 "ELEGIDA": the pills from before, 100×34, lower on the
+    /// screen). Record: pink #FFE6EE with a red dot; Upload: light blue #E8F0FF with the cart icon's blue arrow.
     private func cameraButtons(record: @escaping () -> Void, upload: (() -> Void)?) -> some View {
-        HStack(spacing: 56) {
-            roundButton(title: "Record", id: "hubRecord", action: record) {
-                Circle().fill(Color(fixed: 0xF23468)).frame(width: 50, height: 50)
+        HStack(spacing: 12) {
+            pill(title: "Record", id: "hubRecord", background: 0xFFE6EE, ink: 0xF23468, action: record) {
+                Circle().fill(Color(fixed: 0xF23468)).frame(width: 10, height: 10)
             }
             if let upload {
-            roundButton(title: "Upload", id: "hubMode_single", action: upload) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(LinearGradient(colors: [Color(fixed: 0x2E7AFF), Color(fixed: 0x8C4DFF)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: 34, height: 34)
-                    Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
+                pill(title: "Upload", id: "hubMode_single", background: 0xE8F0FF, ink: 0x1B46FA, action: upload) {
+                    Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold)).foregroundStyle(Color(fixed: 0x1B46FA))
                 }
             }
-            }
         }
+        .padding(.top, 72)
+    }
+
+    private func pill<Icon: View>(title: String, id: String, background: UInt32, ink: UInt32,
+                                  action: @escaping () -> Void, @ViewBuilder icon: () -> Icon) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                icon().frame(width: 14, height: 14)
+                Text(L10n.tr(title)).font(CS.inter(14, .bold)).foregroundStyle(Color(fixed: ink))
+            }
+            .frame(width: 100, height: 34)
+            .background(Color(fixed: background), in: Capsule())
+        }
+        .buttonStyle(BubblePress())
+        .accessibilityIdentifier(id)
     }
 
     private func roundButton<Inner: View>(title: String, id: String, action: @escaping () -> Void,
@@ -714,7 +752,7 @@ struct HomeV2View: View {
             VStack(spacing: 8) {
                 ZStack {
                     Circle().fill(.white).frame(width: 66, height: 66)
-                        .shadow(color: Color(fixed: 0x261A73, opacity: 0.25), radius: 10, y: 4)
+                        .shadow(color: Color(fixed: 0x0E1F6B, opacity: 0.25), radius: 10, y: 4)
                     inner()
                 }
                 Text(L10n.tr(title)).font(CS.inter(12, .semibold)).foregroundStyle(.white)
@@ -740,23 +778,27 @@ struct HomeV2View: View {
     }
 }
 
-/// Brand gradient (#8C4DFF → #6661FF → #2E7BFF → #D0E5FF) with faint product shapes (guitar, heels, bags, $,
-/// sunglasses, sneakers, SALE tags), drawn with system symbols so no picture is shipped.
+/// Brand gradient (#0B23A8 → #1B46FA → #2E7AFF → #D1E5FF) with faint product shapes (guitar, heels, bags, $,
+/// sunglasses, sneakers, lipstick, camera, SALE tags), drawn with system symbols (lipstick: our own shape).
 struct HomeV2Backdrop: View {
     private let shapes: [(String, CGFloat, CGFloat, CGFloat, Double)] = [
         ("dollarsign", 0.18, 0.12, 58, -12), ("guitars", 0.86, 0.30, 70, 18), ("tag", 0.12, 0.34, 60, -24),
         ("handbag", 0.16, 0.62, 76, 8), ("eyeglasses", 0.84, 0.56, 66, -10), ("shoe", 0.70, 0.78, 72, 6),
         ("dollarsign", 0.88, 0.86, 64, 14), ("bag", 0.28, 0.88, 60, -8), ("tag", 0.62, 0.10, 52, 20),
+        ("camera", 0.30, 0.45, 60, -6),                                    // 6 Dec (PO): camera and lipstick too
     ]
+    /// Lipstick has no system symbol: drawn here (Figma 3192:99, 54 pt at 50 % / 36 %).
+    private let lipstick: (CGFloat, CGFloat, CGFloat, Double) = (0.50, 0.36, 54, 12)
 
     var body: some View {
         GeometryReader { geo in
             ZStack {
+                // 6 Dec (PO, Figma 3192:99 "ELEGIDA"): deep blue → the cart icon's blue → blue → soft light blue.
                 LinearGradient(stops: [
-                    .init(color: Color(fixed: 0x8C4DFF), location: 0),
-                    .init(color: Color(fixed: 0x6661FF), location: 0.42),
-                    .init(color: Color(fixed: 0x2E7BFF), location: 0.78),
-                    .init(color: Color(fixed: 0xD0E5FF), location: 1),
+                    .init(color: Color(fixed: 0x0B23A8), location: 0),
+                    .init(color: Color(fixed: 0x1B46FA), location: 0.40),
+                    .init(color: Color(fixed: 0x2E7AFF), location: 0.75),
+                    .init(color: Color(fixed: 0xD1E5FF), location: 1),
                 ], startPoint: .top, endPoint: .bottom)
                 ForEach(Array(shapes.enumerated()), id: \.offset) { _, shape in
                     Image(systemName: shape.0)
@@ -765,10 +807,28 @@ struct HomeV2Backdrop: View {
                         .rotationEffect(.degrees(shape.4))
                         .position(x: geo.size.width * shape.1, y: geo.size.height * shape.2)
                 }
+                LipstickShape()
+                    .stroke(Color.white.opacity(0.07), style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
+                    .frame(width: lipstick.2, height: lipstick.2)
+                    .rotationEffect(.degrees(lipstick.3))
+                    .position(x: geo.size.width * lipstick.0, y: geo.size.height * lipstick.1)
             }
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
+    }
+}
+
+/// Outline lipstick (base, sleeve, slanted tip) in a 24×24 box, like the Figma icon.
+struct LipstickShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let k = min(rect.width, rect.height) / 24
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * k, y: rect.minY + y * k) }
+        var path = Path()
+        path.addRoundedRect(in: CGRect(origin: p(8, 13), size: CGSize(width: 8 * k, height: 8 * k)), cornerSize: CGSize(width: k, height: k))
+        path.move(to: p(9, 13)); path.addLine(to: p(9, 8)); path.addLine(to: p(15, 8)); path.addLine(to: p(15, 13))
+        path.move(to: p(10, 8)); path.addLine(to: p(10, 5)); path.addLine(to: p(14, 3)); path.addLine(to: p(14, 8))
+        return path
     }
 }
 
@@ -785,22 +845,28 @@ struct CreateWithMenu: View {
     private let grid = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
     private static let ink = Color(fixed: 0x0A0F21)
     private static let gray = Color(fixed: 0x6B7385)
-    private static let purple = Color(fixed: 0x7A5CFF)
+    private static let purple = Color(fixed: 0x1B46FA)
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(L10n.tr("Create with")).font(CS.jakarta(22, .heavy)).foregroundStyle(Self.ink)
-                Text(L10n.tr("Pick a mode. Selly edits your videos.")).font(CS.jakarta(13, .medium)).foregroundStyle(Self.gray)
-                heroCard(.create).padding(.top, 10)
-                LazyVGrid(columns: grid, spacing: 12) {
-                    ForEach(CreateWithMode.menuGrid) { mode in card(mode) }
-                }
-                .padding(.top, 14)
+        // 6 Dec (PO, Figma 3199:101 "LISTA"): one mode per line, everything visible, no scrolling.
+        VStack(alignment: .leading, spacing: 4) {
+            Text(L10n.tr("Create with")).font(CS.jakarta(22, .heavy)).foregroundStyle(Self.ink)
+            Text(L10n.tr("Pick a mode. Selly edits your videos.")).font(CS.jakarta(13, .medium)).foregroundStyle(Self.gray)
+            VStack(spacing: 8) {
+                row(.create)
+                ForEach(CreateWithMode.menuGrid) { mode in row(mode) }
             }
-            .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 24)
+            .padding(.top, 14)
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 20).padding(.top, 26)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.white)
+    }
+
+    /// Short phrase for the one-line row (Clean Cut's long phrase is shortened, Figma 3199:106).
+    private func shortPhrase(_ mode: CreateWithMode) -> String {
+        mode == .create ? "One video, many, or combined" : mode.phrase
     }
 
     private func image(_ mode: CreateWithMode) -> some View {
@@ -813,67 +879,35 @@ struct CreateWithMenu: View {
         .clipped()
     }
 
-    /// NEW / BETA: purple with white letters; SOON: light blue with purple letters (Figma 3167:52-57).
+    /// NEW / BETA / START HERE: blue with white letters; SOON: light blue with blue letters.
     private func tagView(_ tag: String) -> some View {
         let soon = tag == "SOON"
-        return Text(L10n.tr(tag)).font(CS.jakarta(9, .bold))
+        return Text(L10n.tr(tag)).font(CS.jakarta(tag == "START HERE" ? 10 : 9, .bold))
             .foregroundStyle(soon ? Self.purple : .white)
-            .padding(.horizontal, 6).frame(height: 16)
+            .padding(.horizontal, 8).frame(height: tag == "START HERE" ? 20 : 16)
             .background(soon ? Color(fixed: 0xE5F0FF) : Self.purple, in: Capsule())
     }
 
-    private func outline(_ mode: CreateWithMode, hero: Bool) -> some View {
+    /// One row (62 pt): the picture on the left, the name and one-line phrase, the tag on the right.
+    private func row(_ mode: CreateWithMode) -> some View {
         let on = mode == selected
-        return RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .stroke(hero || on ? Color(fixed: 0x8C4DFF) : Color(fixed: 0xE5E8F0), lineWidth: hero || on ? (on ? 2 : 1.5) : 1)
-    }
-
-    /// Clean Cut: the picture on the left (150 pt), START HERE, the name and its phrase (Figma 3167:7).
-    private func heroCard(_ mode: CreateWithMode) -> some View {
-        Button { onPick(mode) } label: {
-            HStack(spacing: 16) {
-                image(mode).frame(width: 150, height: 150)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(L10n.tr("START HERE")).font(CS.jakarta(10, .bold)).foregroundStyle(.white)
-                        .padding(.horizontal, 8).frame(height: 20)
-                        .background(Self.purple, in: Capsule())
-                    Text(L10n.tr(mode.title)).font(CS.jakarta(20, .heavy)).foregroundStyle(Self.ink)
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                    Text(L10n.tr(mode.phrase)).font(CS.jakarta(12, .medium)).foregroundStyle(Self.gray)
-                        .lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.trailing, 12)
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, minHeight: 150, maxHeight: 150)
-            .background(mode == selected ? Color(fixed: 0xEEEBFF) : .white)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(outline(mode, hero: true))
-        }
-        .buttonStyle(BubblePress())
-        .accessibilityIdentifier("createWith_\(mode.rawValue)")
-    }
-
-    /// A small card: picture (100 pt), the tag on its top-right corner, the name and a two-line phrase (Figma 3167:16).
-    private func card(_ mode: CreateWithMode) -> some View {
-        Button { onPick(mode) } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                image(mode).frame(height: 100).overlay(alignment: .topTrailing) {
-                    if let tag = mode.tag { tagView(tag).padding(8) }
-                }
+        let hero = mode == .create
+        return Button { onPick(mode) } label: {
+            HStack(spacing: 12) {
+                image(mode).frame(width: 62, height: 62)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(L10n.tr(mode.title)).font(CS.jakarta(15, .heavy)).foregroundStyle(Self.ink)
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                    Text(L10n.tr(mode.phrase)).font(CS.jakarta(11, .medium)).foregroundStyle(Self.gray)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    Text(L10n.tr(mode.title)).font(CS.jakarta(15, .heavy)).foregroundStyle(Self.ink).lineLimit(1)
+                    Text(L10n.tr(shortPhrase(mode))).font(CS.jakarta(11, .medium)).foregroundStyle(Self.gray)
+                        .lineLimit(1).minimumScaleFactor(0.85)
                 }
-                .padding(.horizontal, 12).padding(.top, 10)
-                .frame(maxWidth: .infinity, minHeight: 66, alignment: .topLeading)
+                Spacer(minLength: 8)
+                if let tag = hero ? "START HERE" : mode.tag { tagView(tag).padding(.trailing, 12) }
             }
-            .background(mode == selected ? Color(fixed: 0xEEEBFF) : .white)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(outline(mode, hero: false))
-            // Voiceover is not ready yet: dimmed (it still opens and says "soon").
+            .frame(maxWidth: .infinity, minHeight: 62, maxHeight: 62)
+            .background(on ? Color(fixed: 0xEEF2FF) : .white)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(hero || on ? Color(fixed: 0x1B46FA) : Color(fixed: 0xE5E8F0), lineWidth: hero || on ? (on ? 2 : 1.5) : 1))
             .opacity(mode == .voiceover ? 0.5 : 1)
         }
         .buttonStyle(BubblePress())

@@ -376,7 +376,7 @@ struct VideoFirstFrame: View {
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).stroke(Color(fixed: 0xFFFFFF), lineWidth: 3))
-        .shadow(color: Color(fixed: 0x7A5CFF, opacity: 0.28), radius: 16, y: 12)
+        .shadow(color: Color(fixed: 0x1B46FA, opacity: 0.28), radius: 16, y: 12)
     }
 }
 
@@ -441,9 +441,9 @@ struct StageDots: View {
         HStack(spacing: 11) {
             ForEach(1...total, id: \.self) { index in
                 Circle()
-                    .fill(index < current ? CS.cyan : index == current ? Color(hex: 0x7C3AED) : Color(hex: 0x2A3D63))
+                    .fill(index < current ? CS.cyan : index == current ? Color(hex: 0x1B46FA) : Color(hex: 0x2A3D63))
                     .frame(width: index == current ? 9 : 7, height: index == current ? 9 : 7)
-                    .shadow(color: index == current ? Color(hex: 0x7C3AED).opacity(0.8) : .clear, radius: 4)
+                    .shadow(color: index == current ? Color(hex: 0x1B46FA).opacity(0.8) : .clear, radius: 4)
             }
         }
         .accessibilityElement(children: .ignore)

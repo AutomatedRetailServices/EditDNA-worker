@@ -32,7 +32,7 @@ struct AddCaptionsSheet: View {
                     }
                     Spacer()
                     ZStack {
-                        Circle().fill(auto ? Color(hex: 0x7A5CFF) : .clear)
+                        Circle().fill(auto ? Color(hex: 0x1B46FA) : .clear)
                             .overlay(Circle().stroke(auto ? .clear : CS.borderDefault, lineWidth: 1.5))
                         if auto { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white) }
                     }
@@ -41,7 +41,7 @@ struct AddCaptionsSheet: View {
                 .padding(16)
                 .background(CS.surfaceCard, in: RoundedRectangle(cornerRadius: 16))
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(
-                    auto ? AnyShapeStyle(LinearGradient(colors: [Color(hex: 0x7C3AED), Color(hex: 0xFF21D7)], startPoint: .leading, endPoint: .trailing)) : AnyShapeStyle(CS.borderDefault),
+                    auto ? AnyShapeStyle(LinearGradient(colors: [Color(hex: 0x1B46FA), Color(hex: 0xFF21D7)], startPoint: .leading, endPoint: .trailing)) : AnyShapeStyle(CS.borderDefault),
                     lineWidth: auto ? 1.5 : 1))
             }
             .buttonStyle(.plain)
@@ -188,9 +188,9 @@ struct VoiceOverRecordSheet: View {
                         }
                     } label: {
                         ZStack {
-                            Circle().fill(LinearGradient(colors: [Color(hex: 0x7A5CFF), Color(hex: 0x0E46D9)], startPoint: .top, endPoint: .bottom))
+                            Circle().fill(LinearGradient(colors: [Color(hex: 0x1B46FA), Color(hex: 0x0E46D9)], startPoint: .top, endPoint: .bottom))
                                 .frame(width: 76, height: 76)
-                            Circle().stroke(LinearGradient(colors: [CS.cyan, Color(hex: 0x7C3AED), CS.magenta], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 4)
+                            Circle().stroke(LinearGradient(colors: [CS.cyan, Color(hex: 0x1B46FA), CS.magenta], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 4)
                                 .frame(width: 84, height: 84)
                             Image(systemName: recorder.state == .recording ? "stop.fill" : "mic.fill")
                                 .font(.system(size: 26, weight: .bold)).foregroundStyle(.white)
@@ -232,7 +232,7 @@ struct VoiceOverRecordSheet: View {
             .font(CS.sf(12)).foregroundStyle(CS.textSecondaryF)
             HStack(spacing: 10) {
                 pill(playing ? "Pause" : "Play", icon: playing ? "pause.fill" : "play.fill", border: CS.magenta) { togglePlay() }
-                pill("Retake", icon: "arrow.counterclockwise", border: Color(hex: 0x7C3AED)) {
+                pill("Retake", icon: "arrow.counterclockwise", border: Color(hex: 0x1B46FA)) {
                     player?.stop(); playing = false
                     recorder.discardTake()
                 }
@@ -243,7 +243,7 @@ struct VoiceOverRecordSheet: View {
                         .font(CS.inter(15, .semibold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity).frame(height: 46)
-                        .background(LinearGradient(colors: [CS.cyan, Color(hex: 0x7A5CFF), CS.magenta], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 14))
+                        .background(LinearGradient(colors: [CS.cyan, Color(hex: 0x1B46FA), CS.magenta], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 14))
                 }
                 .buttonStyle(.plain)
                 .disabled(saving)

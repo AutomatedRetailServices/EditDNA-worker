@@ -21,7 +21,7 @@ struct ExportSettingsView: View {
     @State private var destination: Destination = .photos
     @State private var sharing: URL?
 
-    private static let blue = Color(hex: 0x7A5CFF)
+    private static let blue = Color(hex: 0x1B46FA)
     private static let control = Color(hex: 0x0A1326)
     private static let elevated = Color(hex: 0x0B1730)
     private static let secondaryBG = Color(hex: 0x081226)
@@ -93,7 +93,7 @@ struct ExportSettingsView: View {
         .frame(width: 118, height: 210)
         .clipShape(RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(fixed: 0xFFFFFF), lineWidth: 3))
-        .shadow(color: Color(fixed: 0x7A5CFF, opacity: 0.28), radius: 16, y: 12)       // White Indigo video frame
+        .shadow(color: Color(fixed: 0x1B46FA, opacity: 0.28), radius: 16, y: 12)       // White Indigo video frame
         .padding(.top, 34)
     }
 
@@ -203,7 +203,7 @@ struct ExportSettingsView: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(fixed: 0xECE7FF), in: RoundedRectangle(cornerRadius: 14))
+        .background(Color(fixed: 0xE3EAFF), in: RoundedRectangle(cornerRadius: 14))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(info.width)x\(info.height) \(info.fps)fps \(info.codec) originals:\(info.originals)"))
         .accessibilityIdentifier("exportDetected")
@@ -304,7 +304,7 @@ struct ExportSettingsView: View {
                 Image(systemName: icon).font(.system(size: 18, weight: .medium))
                     .foregroundStyle(blue ? Color(fixed: 0xFFFFFF) : CS.accent)
                     .frame(width: 40, height: 40)
-                    .background(blue ? Color(fixed: 0xFFFFFF, opacity: 0.18) : Color(fixed: 0xECE7FF),
+                    .background(blue ? Color(fixed: 0xFFFFFF, opacity: 0.18) : Color(fixed: 0xE3EAFF),
                                 in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L10n.tr(title)).font(CS.inter(17, .bold))

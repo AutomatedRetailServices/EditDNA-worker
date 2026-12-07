@@ -41,11 +41,11 @@ enum CS {
     static let error = Color(hex: 0xFF4D67)
 
     /// Cyan text, links and highlights: #1769FF in day mode (never cyan on white).
-    static let cyan = Color(dark: 0x19E6FF, light: 0x7A5CFF)     // 2 Dec (PO): brand violet accent
-    static let selection = Color(dark: 0x0DD1FF, light: 0x7A5CFF)
+    static let cyan = Color(dark: 0x19E6FF, light: 0x1B46FA)     // 2 Dec (PO): brand violet accent
+    static let selection = Color(dark: 0x0DD1FF, light: 0x1B46FA)
     static let link = cyan
-    static let selectedCardBorder = Color(hex: 0x8C4DFF)
-    static let checkbox = Color(hex: 0x7A5CFF)
+    static let selectedCardBorder = Color(hex: 0x1B46FA)
+    static let checkbox = Color(hex: 0x1B46FA)
     static let ready = Color(hex: 0x0DFF9E)
     static let draft = Color(hex: 0x5C7AA8)
     static let alert = Color(hex: 0xF23468)
@@ -54,12 +54,12 @@ enum CS {
 
     /// Main call-to-action ("Create 1 cut", "Allow camera"...).
     static let ctaGradient = LinearGradient(          // White Indigo: accent #1769FF → #4A5BFF
-        colors: [Color(fixed: 0x8C4DFF), Color(fixed: 0x2E7AFF)],     // 23 Oct (PO): solid #1769FF everywhere
+        colors: [Color(fixed: 0x1B46FA), Color(fixed: 0x2E7AFF)],     // 23 Oct (PO): solid #1769FF everywhere
         startPoint: .leading, endPoint: .trailing
     )
     /// White Indigo accent (#1769FF), its soft tint (#EEF3FF) and the neutral black button (#0B1020).
-    static let accent = Color(fixed: 0x7A5CFF)        // 2 Dec (PO): brand violet
-    static let accentSoft = Color(fixed: 0xECE7FF)
+    static let accent = Color(fixed: 0x1B46FA)        // 2 Dec (PO): brand violet
+    static let accentSoft = Color(fixed: 0xE3EAFF)
     static let accentGradient = ctaGradient
     static let neutralButton = Color(fixed: 0x0B1020)
     static let wiSuccess = Color(fixed: 0x1FA971), wiSuccessBg = Color(fixed: 0xEAF8F1), wiReady = Color(fixed: 0x1EBE6E)
@@ -69,17 +69,17 @@ enum CS {
     static let wiBorder = Color(fixed: 0xE6E9EF), wiInk = Color(fixed: 0x0B1020), wiSecondary = Color(fixed: 0x6B7385)
     /// Smaller primary buttons on alert screens (cyan → pink).
     static let alertButtonGradient = LinearGradient(
-        colors: [Color(fixed: 0x8C4DFF), Color(fixed: 0x2E7AFF)],     // 23 Oct (PO): solid #1769FF everywhere
+        colors: [Color(fixed: 0x1B46FA), Color(fixed: 0x2E7AFF)],     // 23 Oct (PO): solid #1769FF everywhere
         startPoint: .leading, endPoint: .trailing
     )
     /// Selected segment / filter chip.
     static let selectedGradient = LinearGradient(     // White Indigo: the active pill is solid accent
-        colors: [Color(fixed: 0x8C4DFF), Color(fixed: 0x2E7AFF)],
+        colors: [Color(fixed: 0x1B46FA), Color(fixed: 0x2E7AFF)],
         startPoint: .leading, endPoint: .trailing
     )
     /// Selected recording length chip and record ring.
     static let brandGradient = LinearGradient(
-        colors: [Color(hex: 0x8C4DFF), Color(hex: 0x2E7AFF)],
+        colors: [Color(hex: 0x1B46FA), Color(hex: 0x2E7AFF)],
         startPoint: .leading, endPoint: .trailing
     )
     /// Brand gradient: Cyan → ElectricBlue → Violet → Magenta.
@@ -88,7 +88,7 @@ enum CS {
     static let brandStroke = LinearGradient(
         stops: [
             .init(color: Color(fixed: 0x19E5FF), location: 0),
-            .init(color: Color(fixed: 0x7A5CFF), location: 0.35),
+            .init(color: Color(fixed: 0x1B46FA), location: 0.35),
             .init(color: Color(fixed: 0x7D3BED), location: 0.70),
             .init(color: Color(fixed: 0xFF21D6), location: 1),
         ],
@@ -160,7 +160,7 @@ enum LightPalette {
     // White Indigo (PO 23 Oct, Figma 12_Prototype): page #FFFFFF, cards #F8F9FB, surface 2 #F3F5F9, borders #E6E9EF,
     // text #0B1020 / #6B7385, accent #1769FF. Grey text keeps #6B7385 everywhere (legible on white).
     static let page: UInt32 = 0xFFFFFF, card: UInt32 = 0xF8F9FB, surface2: UInt32 = 0xF3F5F9, ink: UInt32 = 0x0B1020,
-               secondary: UInt32 = 0x6B7385, muted: UInt32 = 0x6B7385, border: UInt32 = 0xE6E9EF, accent: UInt32 = 0x7A5CFF
+               secondary: UInt32 = 0x6B7385, muted: UInt32 = 0x6B7385, border: UInt32 = 0xE6E9EF, accent: UInt32 = 0x1B46FA
 
     /// Hand-set light values for the foundation tokens (dark hex → light hex).
     private static let tokens: [UInt32: UInt32] = [

@@ -875,6 +875,8 @@ final class DraftEditorViewModel: ObservableObject {
         // Voice-overs saved earlier that did not finish uploading: show them and try again.
         resumePendingVoiceOvers()
         await measureSourceDurations()
+        // Green screen mode (6 Dec): the background she picked before choosing this video.
+        await adoptPendingGreenScreen()
     }
 
     /// D-282A Stage 6: "refresh the snapshot and library after a confirmed

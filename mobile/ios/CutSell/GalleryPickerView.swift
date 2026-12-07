@@ -540,7 +540,7 @@ struct GalleryPickerView: View {
                 }
                 .foregroundStyle(on ? Color.white : Color(fixed: 0x0B1020))
                 .padding(.horizontal, 8).frame(height: 24)
-                .background(Capsule().fill(on ? Color(fixed: 0x7A5CFF) : Color(fixed: 0xFFFFFF)))
+                .background(Capsule().fill(on ? Color(fixed: 0x1B46FA) : Color(fixed: 0xFFFFFF)))
                 .overlay(Capsule().stroke(Color(fixed: 0xE6E9EF), lineWidth: on ? 0 : 1))
                 .padding(6)
                 .contentShape(Rectangle())

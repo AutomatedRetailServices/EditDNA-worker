@@ -510,7 +510,7 @@ struct MixSetupView: View {
 
     /// The four part colors (Figma "números con color por parte"): Hook pink, Body blue, Benefit purple, CTA green;
     /// a fifth part and later ones reuse them in order.
-    static let partColors: [(main: UInt32, soft: UInt32)] = [(0xF23496, 0xFEF0F7), (0x2E7AFF, 0xEFF5FF), (0x8C4DFF, 0xF4EFFF), (0x1EBE6E, 0xEDFAF3)]
+    static let partColors: [(main: UInt32, soft: UInt32)] = [(0xF23496, 0xFEF0F7), (0x2E7AFF, 0xEFF5FF), (0x1B46FA, 0xF4EFFF), (0x1EBE6E, 0xEDFAF3)]
     static func partColor(_ index: Int) -> (main: Color, soft: Color) {
         let c = partColors[index % partColors.count]
         return (Color(fixed: c.main), Color(fixed: c.soft))
@@ -555,7 +555,7 @@ struct MixSetupView: View {
             .padding(.bottom, 32)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(LinearGradient(colors: [Color(fixed: 0x8C4DFF), Color(fixed: 0x2E7AFF)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        .background(LinearGradient(colors: [Color(fixed: 0x1B46FA), Color(fixed: 0x2E7AFF)], startPoint: .topLeading, endPoint: .bottomTrailing)
             .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 36, bottomTrailingRadius: 36)))
         .task { await designAssets.ensure() }
     }
@@ -564,13 +564,13 @@ struct MixSetupView: View {
         Button { choosingProduct = true } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(L10n.tr("PRODUCT")).font(CS.inter(10, .bold)).foregroundStyle(Color(fixed: 0x7A5CFF))
+                    Text(L10n.tr("PRODUCT")).font(CS.inter(10, .bold)).foregroundStyle(Color(fixed: 0x1B46FA))
                     Text(product.map { "\($0.brand.name) · \($0.product.name)" } ?? "Choose the product")
                         .font(CS.inter(15, .heavy)).foregroundStyle(Color(fixed: 0x0B1020)).lineLimit(1)
                         .accessibilityIdentifier("mixProductName")
                 }
                 Spacer()
-                Text(L10n.tr(product == nil ? "Choose" : "Change")).font(CS.inter(13, .bold)).foregroundStyle(Color(fixed: 0x7A5CFF))
+                Text(L10n.tr(product == nil ? "Choose" : "Change")).font(CS.inter(13, .bold)).foregroundStyle(Color(fixed: 0x1B46FA))
                     .padding(.top, 14)
             }
             .padding(.horizontal, 16)
@@ -671,7 +671,7 @@ struct MixSetupView: View {
                 sheetButton("Upload", id: "mixAddUpload") {
                     ZStack {
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(LinearGradient(colors: [Color(fixed: 0x8C4DFF), Color(fixed: 0x2E7AFF)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .fill(LinearGradient(colors: [Color(fixed: 0x1B46FA), Color(fixed: 0x2E7AFF)], startPoint: .topLeading, endPoint: .bottomTrailing))
                             .frame(width: 34, height: 34)
                         Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
                     }
@@ -718,7 +718,7 @@ struct MixSetupView: View {
                 Spacer()
                 if filled {
                     Text(L10n.tr("= \(videoCount) video\(videoCount == 1 ? "" : "s")"))
-                        .font(CS.inter(12, .heavy)).foregroundStyle(Color(fixed: 0x8C4DFF))
+                        .font(CS.inter(12, .heavy)).foregroundStyle(Color(fixed: 0x1B46FA))
                 }
             }
             .padding(.horizontal, 20)
@@ -728,7 +728,7 @@ struct MixSetupView: View {
                     .font(CS.inter(16, .heavy)).foregroundStyle(filled ? .white : Color(fixed: 0xA79BD0))
                     .frame(maxWidth: .infinity).frame(height: 50)
                     .background {
-                        if filled { Capsule().fill(LinearGradient(colors: [Color(fixed: 0x8C4DFF), Color(fixed: 0x2E7AFF)], startPoint: .leading, endPoint: .trailing)) }
+                        if filled { Capsule().fill(LinearGradient(colors: [Color(fixed: 0x1B46FA), Color(fixed: 0x2E7AFF)], startPoint: .leading, endPoint: .trailing)) }
                         else { Capsule().fill(Color(fixed: 0xE6E1F7)) }
                     }
             }

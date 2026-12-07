@@ -360,6 +360,9 @@ final class BackgroundStore: @unchecked Sendable {
 
     func image(for uri: String) -> CIImage? { lock.lock(); defer { lock.unlock() }; return images[uri] }
 
+    /// Her photo already on this iPhone (just picked in Green screen): no download needed.
+    func put(uri: String, image: CIImage) { lock.lock(); images[uri] = image; lock.unlock() }
+
     func load(uri: String, from link: URL) async {
         guard image(for: uri) == nil else { return }
         do {

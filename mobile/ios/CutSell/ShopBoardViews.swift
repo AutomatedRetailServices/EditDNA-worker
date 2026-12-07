@@ -20,12 +20,12 @@ struct ShopCard: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return content
             .background {
-                shape.fill(LinearGradient(colors: [Color(fixed: 0xFFFFFF), Color(fixed: selected ? 0xECE7FF : 0xF7F9FF)],
+                shape.fill(LinearGradient(colors: [Color(fixed: 0xFFFFFF), Color(fixed: selected ? 0xE3EAFF : 0xF7F9FF)],
                                           startPoint: .top, endPoint: .bottom))
                     .shadow(color: Color(fixed: 0xD3DDF5), radius: 0, x: 0, y: 3)
                     .shadow(color: Color(fixed: 0x0D1433, opacity: 0.08), radius: 12, x: 0, y: 10)
             }
-            .overlay { if selected { shape.strokeBorder(Color(fixed: 0x7A5CFF), lineWidth: border) } }
+            .overlay { if selected { shape.strokeBorder(Color(fixed: 0x1B46FA), lineWidth: border) } }
     }
 }
 
@@ -172,7 +172,7 @@ struct ShopBoardHomeCard: View {
                     .font(CS.inter(10, .heavy))
                     .foregroundStyle(.white)
                     .frame(width: 40, height: 20)
-                    .background(Color(fixed: 0x7A5CFF), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(Color(fixed: 0x1B46FA), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .padding(.top, 8).padding(.trailing, 14)
             }
             .shopCard(radius: 22, selected: true)
@@ -331,7 +331,7 @@ struct ShopAddProductsView: View {
                             if ShopShapeFeature.isOn && model.items.contains(where: { $0.kind.canShape }) {
                                 Text(L10n.tr("✦ Shape it = gives clothes & shoes a real 3D shape (AI)"))
                                     .font(CS.inter(11, .semibold))
-                                    .foregroundStyle(Color(fixed: 0x7A5CFF))
+                                    .foregroundStyle(Color(fixed: 0x1B46FA))
                                     .padding(.top, 4)
                             }
                         }
@@ -393,7 +393,7 @@ struct ShopAddProductsView: View {
             .frame(height: empty ? 300 : 146)
             .background(Color.white.opacity(0.85), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color(fixed: 0x7A5CFF), style: StrokeStyle(lineWidth: 2, dash: [8, 6])))
+                .strokeBorder(Color(fixed: 0x1B46FA), style: StrokeStyle(lineWidth: 2, dash: [8, 6])))
             .contentShape(Rectangle())
             .opacity(left == 0 ? 0.5 : 1)
         }
@@ -421,7 +421,7 @@ struct ShopAddProductsView: View {
                             .font(CS.inter(11, .bold)).foregroundStyle(Color(fixed: 0x0B1020))
                             .lineLimit(2).multilineTextAlignment(.center)
                         Text(L10n.tr("+ Add photo"))
-                            .font(CS.inter(10, .bold)).foregroundStyle(Color(fixed: 0x7A5CFF))
+                            .font(CS.inter(10, .bold)).foregroundStyle(Color(fixed: 0x1B46FA))
                     }
                     .frame(width: 92, height: 86)
                     .offset(x: 5, y: 22)
@@ -562,7 +562,7 @@ struct ShopShapeView: View {
                     ShopBigButton(title: "Keep flat", white: true, id: "shopKeepFlat", action: onKeepFlat)
                     Button(L10n.tr("Retry")) { Task { await run() } }
                         .font(CS.inter(14, .bold))
-                        .foregroundStyle(Color(fixed: 0x7A5CFF))
+                        .foregroundStyle(Color(fixed: 0x1B46FA))
                         .disabled(isWorking)
                         .accessibilityIdentifier("shopShapeRetry")
                 }
@@ -614,7 +614,7 @@ struct ShopShapeView: View {
                 .padding(.horizontal, 12)
                 .frame(height: 24)
                 .frame(minWidth: after ? 122 : 115, alignment: .leading)
-                .background(after ? Color(fixed: 0x7A5CFF) : .white, in: Capsule())
+                .background(after ? Color(fixed: 0x1B46FA) : .white, in: Capsule())
                 .padding(after ? 7.5 : 10)
         }
         .frame(maxWidth: .infinity)
@@ -625,7 +625,7 @@ struct ShopShapeView: View {
                 .shadow(color: Color(fixed: 0x0D1433, opacity: 0.08), radius: 12, x: 0, y: 10)
         }
         .clipShape(shape)
-        .overlay { if after { shape.strokeBorder(Color(fixed: 0x7A5CFF), lineWidth: 2.5) } }
+        .overlay { if after { shape.strokeBorder(Color(fixed: 0x1B46FA), lineWidth: 2.5) } }
     }
 }
 
@@ -766,19 +766,19 @@ struct ShopStyleView: View {
             Button { pickingIdea = true } label: {
                 VStack(spacing: 12) {
                     Image(systemName: "photo.badge.plus").font(.system(size: 40, weight: .semibold))
-                        .foregroundStyle(Color(fixed: 0x7A5CFF))
+                        .foregroundStyle(Color(fixed: 0x1B46FA))
                     Text(L10n.tr("My idea")).font(CS.inter(20, .heavy)).foregroundStyle(Color(fixed: 0x0B1020))
                     Text(L10n.tr("Upload a screenshot of a board you like. We copy it exactly, with your products."))
                         .font(CS.inter(13, .medium)).foregroundStyle(Color(fixed: 0x6B7385))
                         .multilineTextAlignment(.center).padding(.horizontal, 18)
                     Text(L10n.tr("Saved on this iPhone only")).font(CS.inter(11, .bold))
-                        .foregroundStyle(Color(fixed: 0x7A5CFF))
+                        .foregroundStyle(Color(fixed: 0x1B46FA))
                 }
                 .frame(width: width, height: width * 16 / 9)
                 .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.white))
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(Color(fixed: 0x7A5CFF), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])))
-                .shadow(color: Color(fixed: 0x7A5CFF).opacity(0.14), radius: 15, x: 0, y: 14)
+                    .strokeBorder(Color(fixed: 0x1B46FA), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])))
+                .shadow(color: Color(fixed: 0x1B46FA).opacity(0.14), radius: 15, x: 0, y: 14)
             }
             .buttonStyle(BubblePress())
             .accessibilityIdentifier("shopMyIdea")
@@ -801,15 +801,15 @@ struct ShopStyleView: View {
         let shown = label(current)
         return VStack(spacing: 10) {
             HStack(spacing: 6) {
-                Image(systemName: shown.icon).font(.system(size: 13, weight: .bold)).foregroundStyle(Color(fixed: 0x7A5CFF))
+                Image(systemName: shown.icon).font(.system(size: 13, weight: .bold)).foregroundStyle(Color(fixed: 0x1B46FA))
                 Text(verbatim: shown.name).font(CS.inter(13, .bold)).foregroundStyle(Color(fixed: 0x0B1020)).lineLimit(1)
             }
             .padding(.horizontal, 14).padding(.vertical, 7)
-            .background(Capsule().fill(.white).shadow(color: Color(fixed: 0x7A5CFF).opacity(0.14), radius: 6, x: 0, y: 4))
+            .background(Capsule().fill(.white).shadow(color: Color(fixed: 0x1B46FA).opacity(0.14), radius: 6, x: 0, y: 4))
             .accessibilityIdentifier("shopStyleName")
             HStack(spacing: 7) {
                 ForEach(pages, id: \.self) { p in
-                    Capsule().fill(p == current ? Color(fixed: 0x7A5CFF) : Color(fixed: 0xC7D1E6))
+                    Capsule().fill(p == current ? Color(fixed: 0x1B46FA) : Color(fixed: 0xC7D1E6))
                         .frame(width: p == current ? 18 : 7, height: 7)
                 }
             }
@@ -827,7 +827,7 @@ struct ShopStyleView: View {
 private extension View {
     func shopCarouselCard(selected: Bool) -> some View {
         clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .shadow(color: Color(fixed: 0x7A5CFF).opacity(0.18), radius: 15, x: 0, y: 14)
+            .shadow(color: Color(fixed: 0x1B46FA).opacity(0.18), radius: 15, x: 0, y: 14)
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -893,7 +893,7 @@ struct ShopBoardScreen: View {
                 Text(L10n.tr(selected == nil ? "Drag a product or the title · pinch to resize · twist to turn"
                                              : "Pinch to resize · twist to turn · hold for more · tap outside to finish"))
                     .font(CS.inter(12, .medium))
-                    .foregroundStyle(Color(fixed: selected == nil ? 0x6B7385 : 0x7A5CFF))
+                    .foregroundStyle(Color(fixed: selected == nil ? 0x6B7385 : 0x1B46FA))
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 24)
@@ -905,7 +905,7 @@ struct ShopBoardScreen: View {
                             Image(systemName: "plus.square").font(.system(size: 17, weight: .semibold))
                             Text(L10n.tr("Add another photo or item")).font(CS.inter(14, .bold))
                         }
-                        .foregroundStyle(Color(fixed: 0x7A5CFF))
+                        .foregroundStyle(Color(fixed: 0x1B46FA))
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(Rectangle())
                     }
@@ -977,7 +977,7 @@ struct ShopBoardHandEditor: View {
             if selected == ShopBoardModel.titleID {
                 let placed = snapshot.titleFrame(board: size)
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(Color(fixed: 0x7A5CFF), lineWidth: 2)
+                    .stroke(Color(fixed: 0x1B46FA), lineWidth: 2)
                     .frame(width: placed.rect.width + 8, height: placed.rect.height + 8)
                     .rotationEffect(.degrees(placed.rotation))
                     .position(x: placed.rect.midX, y: placed.rect.midY)
@@ -985,7 +985,7 @@ struct ShopBoardHandEditor: View {
             }
             if let id = selected, let placed = snapshot.decorFrame(id, board: size) {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(Color(fixed: 0x7A5CFF), lineWidth: 2)
+                    .stroke(Color(fixed: 0x1B46FA), lineWidth: 2)
                     .frame(width: max(placed.rect.width, 24) + 8, height: max(placed.rect.height, 24) + 8)
                     .rotationEffect(.degrees(placed.rotation))
                     .position(x: placed.rect.midX, y: placed.rect.midY)
@@ -994,7 +994,7 @@ struct ShopBoardHandEditor: View {
             ForEach(snapshot.order, id: \.self) { index in
                 if let placed = snapshot.frame(at: index, board: size), selected == snapshot.itemIDs[index] {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(Color(fixed: 0x7A5CFF), lineWidth: 2)
+                        .stroke(Color(fixed: 0x1B46FA), lineWidth: 2)
                         .frame(width: placed.rect.width + 8, height: placed.rect.height + 8)
                         .rotationEffect(.degrees(placed.rotation))
                         .position(x: placed.rect.midX, y: placed.rect.midY)
@@ -1310,7 +1310,7 @@ struct ShopBackgroundSheet: View {
                     // Figma T4 (3084:253, PO 18 Nov): the grey tabs of Title & design, the picked one on a white pill.
                     Text(L10n.tr(item == .photo && model.template == .wearIt ? "Photo / video" : item.rawValue))
                         .font(CS.inter(13, selected ? .heavy : .semibold))
-                        .foregroundStyle(Color(fixed: selected ? 0x7A5CFF : 0x6B7385))
+                        .foregroundStyle(Color(fixed: selected ? 0x1B46FA : 0x6B7385))
                         .lineLimit(1).minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity).frame(height: 30)
                         .background {
@@ -1534,7 +1534,7 @@ struct ShopBackgroundSheet: View {
                 Image(uiImage: image).resizable().scaledToFill()
                     .frame(width: 90, height: 160).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(model.style.background == .photo && !model.style.matchBackground ? Color(fixed: 0x7A5CFF) : .clear,
+                        .strokeBorder(model.style.background == .photo && !model.style.matchBackground ? Color(fixed: 0x1B46FA) : .clear,
                                       lineWidth: 3))
                     .onTapGesture { model.style.pick(.photo) }
             }
@@ -1549,7 +1549,7 @@ struct ShopBackgroundSheet: View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Circle().fill(color).frame(width: 46, height: 46)
-                    .overlay(Circle().strokeBorder(chosen ? Color(fixed: 0x7A5CFF) : Color(fixed: 0xE6E9EF), lineWidth: chosen ? 3 : 1))
+                    .overlay(Circle().strokeBorder(chosen ? Color(fixed: 0x1B46FA) : Color(fixed: 0xE6E9EF), lineWidth: chosen ? 3 : 1))
                 Text(L10n.tr(name)).font(CS.inter(11, .semibold)).foregroundStyle(Color(fixed: 0x6B7385)).lineLimit(1)
             }
             .frame(width: 46)
@@ -1568,7 +1568,7 @@ struct ShopBackgroundSheet: View {
                     .aspectRatio(1, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(chosen ? Color(fixed: 0x7A5CFF) : Color(fixed: 0xE6E9EF), lineWidth: chosen ? 3 : 1))
+                        .strokeBorder(chosen ? Color(fixed: 0x1B46FA) : Color(fixed: 0xE6E9EF), lineWidth: chosen ? 3 : 1))
                 Text(L10n.tr(name)).font(CS.inter(12, .semibold)).foregroundStyle(Color(fixed: 0x0B1020))
             }
         }
@@ -1806,7 +1806,7 @@ struct ShopTikTokTipSheet: View {
             ForEach(Array(ShopTikTokTipSheet.steps.enumerated()), id: \.offset) { index, step in
                 HStack(spacing: 12) {
                     Text(verbatim: "\(index + 1)").font(CS.inter(12, .bold)).foregroundStyle(.white)
-                        .frame(width: 24, height: 24).background(Color(fixed: 0x7A5CFF), in: Circle())
+                        .frame(width: 24, height: 24).background(Color(fixed: 0x1B46FA), in: Circle())
                     Text(L10n.tr(step)).font(CS.inter(14, .bold)).foregroundStyle(Color(fixed: 0x0B1020))
                     Spacer(minLength: 0)
                 }
