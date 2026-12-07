@@ -785,6 +785,14 @@ struct EditorV4View: View {
                 captionLayer(frame: size)
             }
             textsOnVideo(frame: size)
+            if model.hasProgressBar, playback.duration > 0 {
+                // Auto-anuncio: the bar the export draws at the top (0.6 % of the height, #1B46FA).
+                Rectangle().fill(Color(fixed: 0x1B46FA))
+                    .frame(width: size.width * CGFloat(min(1, max(0, playback.currentTime / playback.duration))),
+                           height: max(2, size.height * 0.006))
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+                    .allowsHitTesting(false)
+            }
             if let broll = model.pendingBroll {
                 brollPill(broll).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 14)
             }

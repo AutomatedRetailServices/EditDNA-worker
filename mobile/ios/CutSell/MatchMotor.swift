@@ -425,6 +425,9 @@ extension DraftEditorViewModel {
 
     var hasGreenScreen: Bool { displayDraft?["background"]?.objectValue != nil }
 
+    /// Auto-anuncio (7 Dec): the thin blue bar at the top that fills while the video plays (draft `progress_bar`).
+    var hasProgressBar: Bool { displayDraft?["progress_bar"]?.boolValue == true }
+
     func loadGreenScreen() async {
         guard let bg = displayDraft?["background"]?.objectValue, let uri = bg["uri"]?.stringValue,
               let link = bg["preview_url"]?.stringValue.flatMap(URL.init(string:)) else { return }

@@ -126,7 +126,8 @@ extension DraftEditorViewModel {
     func adoptPendingGreenScreen() async {
         let id = project.projectID
         guard let pick = GreenScreenChoice.pending[id], displayDraft != nil else { return }
-        if hasGreenScreen || (await applyGreenScreen(pick)) { GreenScreenChoice.pending[id] = nil }
+        if hasGreenScreen { GreenScreenChoice.pending[id] = nil; return }
+        if await applyGreenScreen(pick) { GreenScreenChoice.pending[id] = nil }
     }
 }
 

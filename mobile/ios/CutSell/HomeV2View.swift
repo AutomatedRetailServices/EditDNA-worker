@@ -481,6 +481,8 @@ struct HomeV2View: View {
     @State private var voiceOverSoon = false
     /// Green screen (6 Dec, Figma 3201:837): the background screen, then this step (the gallery or the camera).
     @State private var greenScreenNext: GreenScreenStep?
+    /// Auto-anuncio (Figma 3202:217): the shot list before recording (can be turned off).
+    @State private var shotListNext: GreenScreenStep?
     private var modeChosen: Bool { menu.modeChosen }
     /// 2 Dec (PO): while no mode is picked, Home plays a little show (see `runIdleShow`).
     @State private var idle: IdleStep = .sellyIntro
@@ -542,6 +544,17 @@ struct HomeV2View: View {
                 // After the cover has gone (the gallery / camera is presented by the screen under Home).
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { step.run() }
             }, onClose: { greenScreenNext = nil })
+        }
+        .sheet(item: $shotListNext) { step in
+            ShotListSheet(onRecord: {
+                shotListNext = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { step.run() }
+            }, onNeverAgain: {
+                ShotList.hidden = true
+                shotListNext = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { step.run() }
+            })
+            .presentationDetents([.height(693)]).presentationCornerRadius(28)
         }
         .alert(L10n.tr("Voiceover"), isPresented: $voiceOverSoon) {
             Button(L10n.tr("OK"), role: .cancel) {}
@@ -705,15 +718,20 @@ struct HomeV2View: View {
             cameraButtons(record: { voiceOverSoon = true }, upload: { voiceOverSoon = true })
         case .greenScreen:
             // 6 Dec (PO): she picks the background first, then records or chooses her video.
-            cameraButtons(record: { askPromoting(.record) { greenScreenNext = GreenScreenStep(run: onRecord) } },
+            cameraButtons(record: { askPromoting(.record) { greenScreenNext = GreenScreenStep { withShotList(onRecord) } } },
                           upload: { askPromoting(.upload(.single)) { greenScreenNext = GreenScreenStep { onUpload(.single) } } })
         case .clon:
             // 2 Dec (PO): Clon is made only with the CutSell camera, so no Upload.
             cameraButtons(record: { askPromoting(.record) { CreateMenuState.shared.cloneNext = true; onRecord() } }, upload: nil)
         default:
-            cameraButtons(record: { askPromoting(.record, onRecord) },
+            cameraButtons(record: { askPromoting(.record) { withShotList(onRecord) } },
                           upload: { askPromoting(.upload(.single)) { onUpload(.single) } })
         }
+    }
+
+    /// The shot list first (unless she turned it off), then the camera.
+    private func withShotList(_ record: @escaping () -> Void) {
+        if ShotList.hidden { record() } else { shotListNext = GreenScreenStep(run: record) }
     }
 
     /// Record and Upload pills (6 Dec, PO, Figma 3192:99 "ELEGIDA": the pills from before, 100×34, lower on the

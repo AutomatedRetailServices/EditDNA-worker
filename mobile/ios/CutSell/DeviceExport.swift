@@ -327,6 +327,7 @@ final class DeviceExport: ObservableObject {
         var plan = ExportFramePlan.make(model: model, timeline: built, fps: fps)
         let backdrop = model.greenScreenBackdrop(box: CGRect(origin: .zero, size: size))
         plan.greenScreen = backdrop != nil
+        if model.hasProgressBar { plan.progressBar = built.duration }
         let renderer = ExportFrameRenderer(size: size, timeline: built, plan: plan, model: model, backdrop: backdrop)
 
         let videoComposition = AVMutableVideoComposition()
@@ -752,6 +753,8 @@ struct ExportFramePlan {
     var grade = ColorAdjustValues()
     /// Green screen: her backdrop in a unit box (scaled to the export size by the renderer), nil = her own.
     var greenScreen = false
+    /// Auto-anuncio: the progress bar's whole length (the edit's duration), nil = no bar.
+    var progressBar: Double? = nil
 
     @MainActor
     static func make(model: DraftEditorViewModel, timeline: ExportTimeline, fps: Int) -> ExportFramePlan {
@@ -853,6 +856,12 @@ final class ExportFrameRenderer: @unchecked Sendable {
         }
         if !params.layerKey.isEmpty, let layer = layer(for: params, time: time) {
             image = layer.composited(over: image)
+        }
+        if let total = plan.progressBar, total > 0 {
+            // the server's media_overlay_render progress bar: 0.6 % of the height, #1B46FA, filling left to right
+            let barH = max(4, (H * 0.006).rounded())
+            let bar = CGRect(x: 0, y: H - barH, width: W * CGFloat(min(1, max(0, time / total))), height: barH)
+            image = CIImage(color: CIColor(red: 27 / 255, green: 70 / 255, blue: 250 / 255)).cropped(to: bar).composited(over: image)
         }
         context.render(image, to: output, bounds: CGRect(x: 0, y: 0, width: W, height: H), colorSpace: colorSpace)
     }

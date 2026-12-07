@@ -55,6 +55,16 @@ final class MatchChat: ObservableObject {
     @Published var askSecondVideo = false
     /// "Add it to my video": goes with the next request (uploaded to this project, offered as her media).
     @Published var addedVideo: LocalVideo?
+    /// Auto-anuncio (6 Dec): Selly's 3 questions about the product (key in Mi kit, name to start with).
+    @Published var askProduct: AskedProduct?
+    private var adProduct: KitProduct?
+    private var productAsked = false
+
+    struct AskedProduct: Identifiable {
+        let key: String
+        let start: KitProduct
+        var id: String { key }
+    }
 
     let submitter = CutSubmitter()
 
@@ -138,6 +148,18 @@ final class MatchChat: ObservableObject {
         await send(appState: appState)
     }
 
+    /// The product sheet closed: with her answers (saved in Mi kit) or skipped; then the ad request goes.
+    func answeredProduct(_ product: KitProduct?, key: String, appState: AppState) async {
+        askProduct = nil
+        productAsked = true
+        if let product, let session = appState.session {
+            adProduct = product
+            await AutoAd.save(product, key: key, session: session)
+        }
+        CutSellDiagnostics.log("auto_ad_product", ["answered": product == nil ? "no" : "yes"])
+        await send(appState: appState)
+    }
+
     func cancelSecondVideo() {
         video = nil; videoThumb = nil; askSecondVideo = false
         CutSellDiagnostics.log("match_second_video", ["choice": "cancel"])
@@ -157,6 +179,21 @@ final class MatchChat: ObservableObject {
         guard let session = appState.session else { notice = "Sign in again to use Match."; return }
         notice = nil
         let request = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let wantsAd = AutoAd.isAdRequest(request)
+        if wantsAd && !productAsked {
+            // Auto-anuncio: the 3 facts of this product, asked once (kept in Mi kit).
+            let product = AutoAd.product(projectID: projectID)
+            if let saved = await AutoAd.saved(key: product.key, session: session) {
+                adProduct = saved
+                productAsked = true
+            } else {
+                askProduct = AskedProduct(key: product.key, start: KitProduct(name: product.name, price: "", benefit: ""))
+                return
+            }
+        }
+        let product = wantsAd ? adProduct : nil
+        productAsked = false
+        adProduct = nil
         let hasReference = reference != nil
         messages.append(.user(id: UUID(), text: request,
                               video: projectID == nil ? video.map { "Video " + Self.clock($0.duration) }
@@ -212,6 +249,13 @@ final class MatchChat: ObservableObject {
                 body["added_video_uri"] = .string(uploaded.sourceURI)
                 body["added_video_seconds"] = .number(added.duration)
                 addedVideo = nil
+            }
+            if wantsAd {
+                body["auto_ad"] = .bool(true)
+                if let product {
+                    body["product"] = .object(["name": .string(product.name), "price": .string(product.price),
+                                               "benefit": .string(product.benefit)])
+                }
             }
             working = (hasReference ? .reference : .graphics, 70, hasReference ? "Reading the reference…" : "Making your changes…")
             struct Submitted: Decodable { let job_id: String }
@@ -410,6 +454,12 @@ struct MatchChatView: View {
             NavigationStack { DraftEditorView(project: project) }
         }
         .sheet(isPresented: $showHistory) { history.presentationDetents([.medium, .large]) }
+        .sheet(item: $chat.askProduct) { asked in
+            ProductQuestionsSheet(onDone: { product in
+                Task { await chat.answeredProduct(product, key: asked.key, appState: appState) }
+            }, product: asked.start)
+            .presentationDetents([.height(693)]).presentationCornerRadius(28)
+        }
         .sheet(isPresented: $chat.askSecondVideo, onDismiss: { if chat.video != nil, chat.projectID != nil { chat.cancelSecondVideo() } }) {
             secondVideoSheet.presentationDetents([.height(350)]).presentationCornerRadius(28)
         }

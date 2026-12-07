@@ -27,6 +27,14 @@ struct KitView: Decodable {
     let rules: String
     let styles: [KitStyle]
     let files: [KitFile]
+    /// Auto-anuncio (6 Dec): Selly's 3 answers per product (product id -> name, price, benefit).
+    var products: [String: KitProduct]? = nil
+}
+
+struct KitProduct: Codable, Hashable {
+    var name: String
+    var price: String
+    var benefit: String
 }
 
 /// A request waiting in Match (e.g. "Use my style Fast & bold"), filled into the chat box when Match opens.
