@@ -510,7 +510,7 @@ struct MixSetupView: View {
 
     /// The four part colors (Figma "números con color por parte"): Hook pink, Body blue, Benefit purple, CTA green;
     /// a fifth part and later ones reuse them in order.
-    static let partColors: [(main: UInt32, soft: UInt32)] = [(0xF23496, 0xFEF0F7), (0x2E7AFF, 0xEFF5FF), (0x1B46FA, 0xF4EFFF), (0x1EBE6E, 0xEDFAF3)]
+    static let partColors: [(main: UInt32, soft: UInt32)] = [(0xF23496, 0xFEF0F7), (0x2E7AFF, 0xEFF5FF), (0x1B46FA, 0xEEF2FF), (0x1EBE6E, 0xEDFAF3)]
     static func partColor(_ index: Int) -> (main: Color, soft: Color) {
         let c = partColors[index % partColors.count]
         return (Color(fixed: c.main), Color(fixed: c.soft))
@@ -545,7 +545,7 @@ struct MixSetupView: View {
                     Text(L10n.tr("Record once. Mix every version.")).font(CS.inter(19, .heavy)).foregroundStyle(.white)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(L10n.tr("Record a few takes of each part. Selly cleans every clip and builds every combination."))
-                        .font(CS.inter(12, .medium)).foregroundStyle(Color(fixed: 0xEDE7FF))
+                        .font(CS.inter(12, .medium)).foregroundStyle(Color(fixed: 0xE3EAFF))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.top, 4)
@@ -634,7 +634,7 @@ struct MixSetupView: View {
     }
 
     private func clipThumb(_ clip: MixClipDraft, in section: MixSectionDraft) -> some View {
-        LinearGradient(colors: [Color(fixed: 0x9B6BFF), Color(fixed: 0x5B8DFF)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        LinearGradient(colors: [Color(fixed: 0x2E7AFF), Color(fixed: 0x5B8DFF)], startPoint: .topLeading, endPoint: .bottomTrailing)
             .frame(width: 42, height: 52)
             .overlay { if let image = clip.thumbnail { Image(uiImage: image).resizable().scaledToFill() } }
             .overlay(alignment: .bottom) {
@@ -729,7 +729,7 @@ struct MixSetupView: View {
                     .frame(maxWidth: .infinity).frame(height: 50)
                     .background {
                         if filled { Capsule().fill(LinearGradient(colors: [Color(fixed: 0x1B46FA), Color(fixed: 0x2E7AFF)], startPoint: .leading, endPoint: .trailing)) }
-                        else { Capsule().fill(Color(fixed: 0xE6E1F7)) }
+                        else { Capsule().fill(Color(fixed: 0xDCE4FA)) }
                     }
             }
             .disabled(!filled || sending)

@@ -629,7 +629,7 @@ struct MatchChatView: View {
                             .frame(width: 48, height: 48).background(Circle().fill(.white.opacity(0.9)))
                     }
                     .frame(width: 200, height: 356)
-                    .shadow(color: Color(fixed: 0x1A0D4D, opacity: 0.35), radius: 14, y: 10)
+                    .shadow(color: Color(fixed: 0x0E1F6B, opacity: 0.35), radius: 14, y: 10)
                 }
                 .accessibilityLabel("Play your video")
                 HStack(spacing: 10) {

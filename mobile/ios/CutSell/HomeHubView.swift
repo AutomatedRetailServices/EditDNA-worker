@@ -196,8 +196,8 @@ struct HomeHubView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     CountUpText(value: minutes * countUp, minutes: true)
                         .font(CS.inter(34, .heavy))
-                        .foregroundStyle(Color(fixed: 0x6A45E8))
-                        .shadow(color: Color(fixed: 0x6A45E8, opacity: 0.16), radius: 0, y: 3)
+                        .foregroundStyle(Color(fixed: 0x1B46FA))
+                        .shadow(color: Color(fixed: 0x1B46FA, opacity: 0.16), radius: 0, y: 3)
                         .lineLimit(1).minimumScaleFactor(0.6)
                     Text(L10n.tr("saved editing"))
                         .font(CS.inter(13, .bold))
@@ -469,7 +469,7 @@ struct ClockFace: View, Animatable {
                 .padding(13)
             Capsule().fill(Color(fixed: 0x0B1020)).frame(width: 4, height: 14)
                 .offset(y: -7).rotationEffect(.degrees(minutes * 0.5))
-            Capsule().fill(Color(fixed: 0x6A45E8)).frame(width: 3, height: 19)
+            Capsule().fill(Color(fixed: 0x1B46FA)).frame(width: 3, height: 19)
                 .offset(y: -9.5).rotationEffect(.degrees(minutes * 6))
             Circle().fill(Color(fixed: 0x0B1020)).frame(width: 8, height: 8)
         }
@@ -492,7 +492,7 @@ struct Puff3D<S: Shape>: ViewModifier {
     private var colors: (top: Color, bottom: Color, base: Color, glow: Color) {
         switch look {
         case .ink: return (Color(fixed: 0x2A3045), Color(fixed: 0x0B1020), Color(fixed: 0x000000), Color(fixed: 0x0D1433, opacity: 0.25))
-        case .blue: return (Color(fixed: 0x2F7BFF), Color(fixed: 0x6A45E8), Color(fixed: 0x0636B8), Color(fixed: 0x6A45E8, opacity: 0.35))
+        case .blue: return (Color(fixed: 0x2F7BFF), Color(fixed: 0x1B46FA), Color(fixed: 0x0636B8), Color(fixed: 0x1B46FA, opacity: 0.35))
         case .pink: return (Color(fixed: 0xFF7DBA), Color(fixed: 0xB83DFF), Color(fixed: 0x7E1FCC), Color(fixed: 0xB83DFF, opacity: 0.30))
         case .white: return (Color(fixed: 0xFFFFFF), Color(fixed: 0xE3EAFF), Color(fixed: 0xD3DDF5), Color(fixed: 0x1B46FA, opacity: 0.16))
         }

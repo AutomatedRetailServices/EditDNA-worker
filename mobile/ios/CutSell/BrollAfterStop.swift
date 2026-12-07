@@ -129,7 +129,7 @@ struct BrollAfterSwitch: View {
                             .foregroundStyle(.white)
                             .frame(width: 150, height: 34)
                             .background(
-                                Capsule().fill(LinearGradient(colors: [Color(fixed: 0x2F7BFF), Color(fixed: 0x6A45E8)],
+                                Capsule().fill(LinearGradient(colors: [Color(fixed: 0x2F7BFF), Color(fixed: 0x1B46FA)],
                                                               startPoint: .top, endPoint: .bottom))
                                     .shadow(color: Color(fixed: 0x1B46FA, opacity: 0.4), radius: 5, x: 0, y: 4)
                             )

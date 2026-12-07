@@ -431,7 +431,7 @@ struct OptionCard: View {
             .softPuff(.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(isSelected ? Color(fixed: 0x6A45E8) : .clear, lineWidth: 2)
+                    .stroke(isSelected ? Color(fixed: 0x1B46FA) : .clear, lineWidth: 2)
             )
         }
         .buttonStyle(.plain)

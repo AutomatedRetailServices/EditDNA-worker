@@ -419,7 +419,7 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
     var cardTint: Color {
         switch self {
         // Figma v9 3167:2 image fills.
-        case .create: return Color(fixed: 0xEEEAFE)
+        case .create: return Color(fixed: 0xE3EAFF)
         case .broll: return Color(fixed: 0xE6F4FF)
         case .salesMix: return Color(fixed: 0xFDE8F3)
         case .voiceover: return Color(fixed: 0xECE9F7)
@@ -755,10 +755,10 @@ struct HomeV2View: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 icon().frame(width: 14, height: 14)
-                Text(L10n.tr(title)).font(CS.inter(14, .bold)).foregroundStyle(Color(fixed: ink))
+                Text(L10n.tr(title)).font(CS.jakarta(14, .bold)).foregroundStyle(Color(fixed: ink))   // Figma: Plus Jakarta Bold 14
             }
             .frame(width: 100, height: 34)
-            .background(Color(fixed: background), in: Capsule())
+            .background(Color(fixed: background), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(BubblePress())
         .accessibilityIdentifier(id)

@@ -55,7 +55,7 @@ struct SplashCartView: View {
                     if !braked && !reduceMotion {
                         VStack(alignment: .trailing, spacing: 12) {
                             ForEach([110.0, 160.0, 135.0, 90.0], id: \.self) { w in
-                                Capsule().fill(Color(fixed: 0x8C6EFF, opacity: arrived ? 0 : 0.7)).frame(width: w, height: 6)
+                                Capsule().fill(Color(fixed: 0x2E7AFF, opacity: arrived ? 0 : 0.7)).frame(width: w, height: 6)
                             }
                         }
                         .offset(x: arrived ? -150 : -260)

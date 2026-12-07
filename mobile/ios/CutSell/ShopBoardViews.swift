@@ -380,7 +380,7 @@ struct ShopAddProductsView: View {
         return Button { pickingPhotos = true } label: {
             VStack(spacing: 0) {
                 Circle()
-                    .fill(LinearGradient(colors: [Color(fixed: 0x2F7BFF), Color(fixed: 0x6A45E8)], startPoint: .top, endPoint: .bottom))
+                    .fill(LinearGradient(colors: [Color(fixed: 0x2F7BFF), Color(fixed: 0x1B46FA)], startPoint: .top, endPoint: .bottom))
                     .frame(width: 56, height: 56)
                     .overlay(Image(systemName: "photo.on.rectangle").font(.system(size: 22, weight: .semibold)).foregroundStyle(.white))
                 Text(L10n.tr("Add photos")).font(CS.inter(17, .heavy)).foregroundStyle(Color(fixed: 0x0B1020)).padding(.top, 10)
@@ -441,7 +441,7 @@ struct ShopAddProductsView: View {
                     Text(L10n.tr("✦ Shape it"))
                         .font(CS.inter(9, .bold)).foregroundStyle(.white)
                         .frame(width: 64, height: 18)
-                        .background(Capsule().fill(LinearGradient(colors: [Color(fixed: 0x2F7BFF), Color(fixed: 0x6A45E8)],
+                        .background(Capsule().fill(LinearGradient(colors: [Color(fixed: 0x2F7BFF), Color(fixed: 0x1B46FA)],
                                                                   startPoint: .top, endPoint: .bottom)))
                 }
                 .buttonStyle(.plain)
@@ -1341,7 +1341,7 @@ struct ShopBackgroundSheet: View {
             Button { model.style.turnOnMatch() } label: {
                 HStack(spacing: 10) {
                     Circle()
-                        .fill(on ? AnyShapeStyle(LinearGradient(colors: [Color(fixed: 0x2F7BFF), Color(fixed: 0x6A45E8)],
+                        .fill(on ? AnyShapeStyle(LinearGradient(colors: [Color(fixed: 0x2F7BFF), Color(fixed: 0x1B46FA)],
                                                                 startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(Color.white))
                         .overlay(Circle().strokeBorder(on ? Color.clear : Color(fixed: 0xD5DAE3), lineWidth: 1.5))
                         .frame(width: 24, height: 24)

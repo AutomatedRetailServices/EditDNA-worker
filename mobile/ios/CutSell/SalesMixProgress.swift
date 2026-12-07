@@ -119,7 +119,7 @@ struct MixProgressView: View {
         return VStack(spacing: 8) {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color(fixed: 0xE6E1F7))
+                    Capsule().fill(Color(fixed: 0xDCE4FA))
                     Capsule().fill(LinearGradient(colors: [Color(fixed: 0x1B46FA), Color(fixed: 0x2E7AFF)], startPoint: .leading, endPoint: .trailing))
                         .frame(width: max(10, geo.size.width * fraction))
                 }
@@ -162,7 +162,7 @@ struct MixProgressView: View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         return Group {
             if Self.isReady(video) {
-                LinearGradient(colors: [Color(fixed: 0x9B6BFF), Color(fixed: 0x5B8DFF)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                LinearGradient(colors: [Color(fixed: 0x2E7AFF), Color(fixed: 0x5B8DFF)], startPoint: .topLeading, endPoint: .bottomTrailing)
                     .clipShape(shape)
                     .overlay(alignment: .topTrailing) {
                         Text("✓").font(CS.inter(11, .bold)).foregroundStyle(.white)
@@ -172,7 +172,7 @@ struct MixProgressView: View {
                             .padding(6)
                     }
             } else if isNow {
-                Color(fixed: 0xF4F1FF).clipShape(shape)
+                Color(fixed: 0xEEF2FF).clipShape(shape)
                     .overlay(shape.stroke(LinearGradient(colors: [Color(fixed: 0x1B46FA), Color(fixed: 0x2E7AFF)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2))
                     .overlay { Text(L10n.tr("Mixing…")).font(CS.inter(11, .bold)).foregroundStyle(Color(fixed: 0x1B46FA)) }
             } else {
@@ -206,7 +206,7 @@ struct MixProgressView: View {
                             Text(L10n.tr("\(total) videos ready")).font(CS.inter(22, .heavy)).foregroundStyle(.white)
                                 .padding(.top, 6).padding(.horizontal, 20)
                             Text(L10n.tr("Each one is a different mix. Tap one to edit it."))
-                                .font(CS.inter(12, .medium)).foregroundStyle(Color(fixed: 0xEDE7FF))
+                                .font(CS.inter(12, .medium)).foregroundStyle(Color(fixed: 0xE3EAFF))
                                 .padding(.top, 2).padding(.horizontal, 20).padding(.bottom, 12)
                         }
                     }
@@ -244,7 +244,7 @@ struct MixProgressView: View {
     private func resultTile(_ video: MixVideo) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Button { opened = OpenRoute(id: video.projectID) } label: {
-                LinearGradient(colors: [Color(fixed: 0x9B6BFF), Color(fixed: 0x5B8DFF)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                LinearGradient(colors: [Color(fixed: 0x2E7AFF), Color(fixed: 0x5B8DFF)], startPoint: .topLeading, endPoint: .bottomTrailing)
                     .aspectRatio(106.0 / 188.0, contentMode: .fit)
                     .overlay { Image(systemName: "play.fill").font(.system(size: 22)).foregroundStyle(.white) }
                     .overlay(alignment: .topLeading) {
