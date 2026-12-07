@@ -15,6 +15,11 @@ enum SplitLayout: String, CaseIterable, Identifiable {
 
     var parts: Int { switch self { case .twoSide, .twoTop: return 2; case .three: return 3; case .four: return 4 } }
 
+    /// 7 Dec (PO's reference video): side by side, the room is ONE room — each part shows its own strip of the
+    /// same camera picture (phone still), so the line between her two selves is not seen. Top/bottom and 4 keep
+    /// each part whole in its box (a standing person would be cut in half otherwise).
+    var sameSpace: Bool { self == .twoSide || self == .three }
+
     var title: String {
         switch self { case .twoSide: return "2 · side"; case .twoTop: return "2 · top"; case .three: return "3"; case .four: return "4" }
     }
@@ -37,6 +42,12 @@ enum SplitMath {
         let scale = max(box.width / max(source.width, 1), box.height / max(source.height, 1))
         let cw = box.width / scale, ch = box.height / scale
         return (scale, CGRect(x: (source.width - cw) / 2, y: (source.height - ch) / 2, width: cw, height: ch))
+    }
+
+    /// The part of the upright camera picture that lands in `box` when the whole picture fills the frame.
+    static func strip(_ box: CGRect, crop: CGRect, scale: CGFloat) -> CGRect {
+        CGRect(x: crop.minX + box.minX / scale, y: crop.minY + box.minY / scale,
+               width: box.width / scale, height: box.height / scale)
     }
 
     /// The final length: the longest part (the others end and stay on their last frame).
@@ -73,6 +84,18 @@ final class SplitCamera: NSObject, ObservableObject, AVCaptureFileOutputRecordin
     }
 
     func flip() { front.toggle(); configure() }
+
+    /// After part 1: same light, colour and focus for every part, so the strips join without a visible line.
+    func lockLook() {
+        queue.async { [self] in
+            guard let device = (session.inputs.compactMap { $0 as? AVCaptureDeviceInput }.first { $0.device.hasMediaType(.video) })?.device,
+                  (try? device.lockForConfiguration()) != nil else { return }
+            if device.isExposureModeSupported(.locked) { device.exposureMode = .locked }
+            if device.isWhiteBalanceModeSupported(.locked) { device.whiteBalanceMode = .locked }
+            if device.isFocusModeSupported(.locked) { device.focusMode = .locked }
+            device.unlockForConfiguration()
+        }
+    }
     func stop() { queue.async { [self] in if session.isRunning { session.stopRunning() } } }
 
     func start() {
@@ -159,16 +182,25 @@ enum SplitCompose {
             let transform = try await source.load(.preferredTransform)
             let upright = CGRect(origin: .zero, size: natural).applying(transform).standardized.size
             let box = layout.rect(i, in: size)
-            let fit = SplitMath.fill(source: upright, box: box.size)
             let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
-            // upright picture → scaled → its crop's corner at the box's corner
-            let placed = transform
-                .concatenating(CGAffineTransform(translationX: -fit.crop.minX, y: -fit.crop.minY))
-                .concatenating(CGAffineTransform(scaleX: fit.scale, y: fit.scale))
-                .concatenating(CGAffineTransform(translationX: box.minX, y: box.minY))
-            layer.setTransform(placed, at: .zero)
-            // only the part's own box shows (the crop is in the camera file's own coordinates)
-            layer.setCropRectangle(fit.crop.applying(transform.inverted()).standardized, at: .zero)
+            if layout.sameSpace {
+                // the whole picture fills the frame as it was filmed; only this part's strip shows
+                let fit = SplitMath.fill(source: upright, box: size)
+                layer.setTransform(transform
+                    .concatenating(CGAffineTransform(translationX: -fit.crop.minX, y: -fit.crop.minY))
+                    .concatenating(CGAffineTransform(scaleX: fit.scale, y: fit.scale)), at: .zero)
+                let strip = SplitMath.strip(box, crop: fit.crop, scale: fit.scale)
+                layer.setCropRectangle(strip.applying(transform.inverted()).standardized, at: .zero)
+            } else {
+                let fit = SplitMath.fill(source: upright, box: box.size)
+                // upright picture → scaled → its crop's corner at the box's corner
+                layer.setTransform(transform
+                    .concatenating(CGAffineTransform(translationX: -fit.crop.minX, y: -fit.crop.minY))
+                    .concatenating(CGAffineTransform(scaleX: fit.scale, y: fit.scale))
+                    .concatenating(CGAffineTransform(translationX: box.minX, y: box.minY)), at: .zero)
+                // only the part's own box shows (the crop is in the camera file's own coordinates)
+                layer.setCropRectangle(fit.crop.applying(transform.inverted()).standardized, at: .zero)
+            }
             instructions.append(layer)
             if let sound = try await asset.loadTracks(withMediaType: .audio).first,
                let audio = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
@@ -363,8 +395,17 @@ struct SplitFlowView: View {
                     if i != current {
                         let r = layout.rect(i, in: size)
                         ZStack {
-                            if i < parts.count { LoopPart(url: parts[i]).opacity(0.6) }
-                            Color.black.opacity(i < parts.count ? 0.25 : 0.55)
+                            if i < parts.count {
+                                if layout.sameSpace {
+                                    // the earlier part as filmed (whole picture), seen only in its own strip
+                                    LoopPart(url: parts[i]).frame(width: size.width, height: size.height)
+                                        .offset(x: -r.minX, y: -r.minY).frame(width: r.width, height: r.height, alignment: .topLeading)
+                                        .opacity(0.85)
+                                } else {
+                                    LoopPart(url: parts[i]).opacity(0.6)
+                                }
+                            }
+                            Color.black.opacity(i < parts.count ? (layout.sameSpace ? 0.08 : 0.25) : 0.55)
                             Text(verbatim: L10n.tr("Part") + " \(i + 1)" + (i < parts.count ? " ✓" : ""))
                                 .font(CS.jakarta(13, .bold)).foregroundStyle(.white)
                                 .padding(.horizontal, 14).frame(height: 32)
@@ -404,11 +445,11 @@ struct SplitFlowView: View {
                         }
                         .disabled(camera.isRecording || !parts.isEmpty).opacity(parts.isEmpty ? 1 : 0)
                     }
-                    .padding(.horizontal, 20).padding(.top, 8)
+                    .padding(.horizontal, 20).padding(.top, 58)   // full screen: below the Dynamic Island
                     Spacer()
                     Text(L10n.tr("Stay on your side of the line")).font(CS.jakarta(13, .semibold)).foregroundStyle(.white)
                         .padding(.horizontal, 18).frame(height: 32).background(Color.black.opacity(0.5), in: Capsule())
-                    recordButton.padding(.top, 60).padding(.bottom, 40)
+                    recordButton.padding(.top, 60).padding(.bottom, 56)
                 }
                 .frame(width: size.width, height: size.height)
                 if composing {
@@ -421,6 +462,8 @@ struct SplitFlowView: View {
                 }
             }
         }
+        // full screen, so the parts on screen sit exactly where they will be in the video
+        .ignoresSafeArea()
         .background(Color.black.ignoresSafeArea())
     }
 
@@ -447,6 +490,7 @@ struct SplitFlowView: View {
             Task { @MainActor in
                 guard let url = await camera.finish() else { return }
                 parts.append(url)
+                if parts.count == 1 { camera.lockLook() }
                 CutSellDiagnostics.log("split_part", ["part": "\(parts.count)", "of": "\(layout.parts)"])
                 if parts.count == layout.parts { await finish() }
             }

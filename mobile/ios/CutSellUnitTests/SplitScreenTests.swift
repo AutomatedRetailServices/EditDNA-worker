@@ -23,3 +23,16 @@ final class SplitScreenTests: XCTestCase {
         XCTAssertEqual(SplitMath.duration([4.2, 6.0, 5.1]), 6.0)
     }
 }
+
+extension SplitScreenTests {
+    /// The PO's reference (7 Dec): side by side is one room — part 2's strip is the right half of its own picture.
+    func testSideBySideShowsEachPartsOwnStripOfTheSameRoom() {
+        XCTAssertTrue(SplitLayout.twoSide.sameSpace)
+        XCTAssertTrue(SplitLayout.three.sameSpace)
+        XCTAssertFalse(SplitLayout.twoTop.sameSpace)
+        let size = CGSize(width: 1080, height: 1920)
+        let fit = SplitMath.fill(source: CGSize(width: 1080, height: 1920), box: size)
+        let right = SplitMath.strip(SplitLayout.twoSide.rect(1, in: size), crop: fit.crop, scale: fit.scale)
+        XCTAssertEqual(right, CGRect(x: 540, y: 0, width: 540, height: 1920))
+    }
+}
