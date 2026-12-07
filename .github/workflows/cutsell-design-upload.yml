@@ -39,6 +39,17 @@ jobs:
                                  region_name="auto", endpoint_url=ep)
               sb = "script2clipshop-video-automatedretailservices"; pre = "cutsell/design-assets/2026-12-02/"
               out = []
+              # 7 Dec: Selly cut-outs come packed in one .tar: each file goes next to the others in S3 and to R2.
+              import io, tarfile
+              for o in src.list_objects_v2(Bucket=sb, Prefix=pre).get("Contents", []):
+                  if not o["Key"].endswith(".tar"): continue
+                  with tarfile.open(fileobj=io.BytesIO(src.get_object(Bucket=sb, Key=o["Key"])["Body"].read())) as tar:
+                      for m in tar.getmembers():
+                          name = m.name.split("/")[-1]
+                          if not m.isfile() or not name.endswith((".mp4", ".png")) or "/" in name or ".." in name: continue
+                          data = tar.extractfile(m).read()
+                          ct = "video/mp4" if name.endswith(".mp4") else "image/png"
+                          src.put_object(Bucket=sb, Key=pre + name, Body=data, ContentType=ct)
               for o in src.list_objects_v2(Bucket=sb, Prefix=pre).get("Contents", []):
                   name = o["Key"][len(pre):]
                   if not name.endswith((".mp4", ".png")): continue
@@ -53,6 +64,6 @@ jobs:
               rows = copy.remote()
               for n, a, b in rows:
                   print(f"::notice title=copied::{n} {a} -> {b} bytes {'OK' if a == b else 'MISMATCH'}")
-              assert len(rows) >= 28 and all(a == b for _, a, b in rows), "not all copied"
+              assert len(rows) >= 46 and all(a == b for _, a, b in rows), "not all copied"
           PY
           modal run cutsell_design_copy.py
