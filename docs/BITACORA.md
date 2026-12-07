@@ -1747,3 +1747,11 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
   - Prueba en vivo en Modal (run 47870054844, ~0.016 USD): las 8 tarjetas nuevas se dibujan bien; el Auto-anuncio con Claude de verdad puso 2 tarjetas en el video de prueba de 13 s (número que sube + llamado de afiliada), barra de progreso activa, nada inventado, nada fallido.
   - Build 135 en TestFlight (VALID, run 47867495203; la primera vez GitHub no dio Mac, se repitió).
   - Sigue pendiente: subir card_greenscreen.png a R2 (AWS pide iniciar sesión de nuevo); capturas del build para comparar con Figma.
+- 7 dic, PO probó el build 135 en su iPhone:
+  - "Create with": volver a los CUADROS con imágenes (como antes), en el azul. Hecho: tarjeta grande Clean Cut + cuadrícula de 2, con Green screen; la hoja va sobre el degradado azul del inicio; las imágenes ya no se salen de su cuadro (se recortan a su caja).
+  - Imagen del menú Green screen: subida a S3 y copiada a R2 (run 47879216593).
+  - Selly "en sombra, frizado, con transparencias": los videos se hicieron sobre el fondo morado viejo y la app quitaba el fondo por color. Ahora hay un recorte real hecho una sola vez aquí (rembg isnet, gratis): 9 videos `<nombre>_alpha.mp4` (imagen | máscara lado a lado) y 9 imágenes `<nombre>_cut.png`. Subidos en un .tar a S3 y copiados a R2 (46 archivos, todos OK; nada borrado). La app los usa cuando están; si no, el recorte por color de antes. Se corta el "velo" débil (máscara < 25 %).
+  - Arranque: se queda 1.8 s (se ve el carrito llegar, frenar y los puntos), fondo azul claro; la pantalla de arranque de iOS pasa de blanco a #E3EAFF.
+  - Match: mismo fondo que el inicio (degradado azul + íconos de productos), pedido del PO (en Figma 3201:102 era liso).
+  - Más morados que quedaban → azul (degradados de botones #6A45E8, Sales Mix #9B6BFF, lilas claros); pastillas Record/Upload en Plus Jakarta Bold 14, radio 18.
+  - Pruebas iPhone verdes (commit 30ca48cc). Falta OK del PO para el build 136.
