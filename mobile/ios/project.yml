@@ -58,7 +58,6 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_CFBundleDisplayName: CutSell
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: CutSell opens the videos you choose to edit and the photos and videos you add over them.
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: CutSell saves the clips you record and your finished videos to your Photos.
         INFOPLIST_KEY_NSCameraUsageDescription: CutSell uses the camera to record the videos you want to edit.

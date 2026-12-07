@@ -116,12 +116,19 @@ struct CutSellApp: App {
 
 struct RootView: View {
     @EnvironmentObject private var appState: AppState
+    /// 7 Dec (PO on build 135: "dura 1 seg y no se ve nada"): the splash stays until its animation has been seen
+    /// (cart in, brake, dots: about 1.8 s), even when the app is ready sooner.
+    @State private var splashSeen = false
 
     var body: some View {
         Group {
-            if appState.isBootstrapping {
+            if appState.isBootstrapping || !splashSeen {
                 // 2 Dec (PO): the new launch screen, the logo's cart rushes in and brakes on "CutSell.ai".
                 SplashCartView()
+                    .task {
+                        try? await Task.sleep(nanoseconds: 1_800_000_000)
+                        withAnimation(.easeOut(duration: 0.25)) { splashSeen = true }
+                    }
             } else if let error = appState.bootstrapError {
                 ContentUnavailableView {
                     Label(L10n.tr("Couldn’t start CutSell"), systemImage: "exclamationmark.triangle")

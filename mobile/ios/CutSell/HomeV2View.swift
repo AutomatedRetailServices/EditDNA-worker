@@ -38,6 +38,16 @@ final class DesignAssetStore: ObservableObject {
 
     func url(_ name: String) -> URL? { local[name] }
 
+    /// 7 Dec (PO on build 135: Selly "en sombra, frizado, con transparencias" on the blue): the Selly videos and
+    /// stills now come with a real cut-out made once (picture | matte side by side: `<name>_alpha.mp4`; a
+    /// transparent PNG: `<name>_cut.png`). The app uses them when they are on the iPhone, else the colour key.
+    func sellyURL(_ name: String) -> URL? {
+        let base = (name as NSString).deletingPathExtension
+        if name.hasSuffix(".mp4"), let alpha = local[base + "_alpha.mp4"] { return alpha }
+        if name.hasSuffix(".png"), let cut = local[base + "_cut.png"] { return cut }
+        return local[name]
+    }
+
     /// Downloads what is not here yet (small files first), a few tries when the network fails.
     func ensure() async {
         guard !loading else { return }
@@ -147,8 +157,21 @@ enum SellyKey {
         }
         """)
 
+    /// A `_alpha.mp4` frame: the picture in the left half, its matte (white = Selly) in the right half.
+    static func matted(_ frame: CIImage) -> CIImage {
+        let e = frame.extent
+        let half = (e.width / 2).rounded(.down)
+        let picture = frame.cropped(to: CGRect(x: e.minX, y: e.minY, width: half, height: e.height))
+        let matte = frame.cropped(to: CGRect(x: e.minX + half, y: e.minY, width: half, height: e.height))
+            .transformed(by: CGAffineTransform(translationX: -half, y: 0))
+        let box = picture.extent
+        return picture.applyingFilter("CIBlendWithMask", parameters: [
+            kCIInputBackgroundImageKey: CIImage.empty().cropped(to: box), kCIInputMaskImageKey: matte]).cropped(to: box)
+    }
+
     /// A still (card or first frame) keyed the same way.
     static func keyedImage(_ url: URL, maxWidth: CGFloat = 900, neutralShadows: Bool = false) -> UIImage? {
+        if url.lastPathComponent.hasSuffix("_cut.png") { return UIImage(contentsOfFile: url.path) }   // already transparent
         guard var image = CIImage(contentsOf: url) else { return nil }
         let scale = min(1, maxWidth / image.extent.width)
         if scale < 1 { image = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) }
@@ -333,6 +356,13 @@ struct SellyVideo: UIViewRepresentable {
             guard output.hasNewPixelBuffer(forItemTime: time),
                   let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) else { return }
             var image = CIImage(cvPixelBuffer: buffer)
+            if current?.lastPathComponent.hasSuffix("_alpha.mp4") == true {
+                image = SellyKey.matted(image)                     // the real cut-out, no colour key
+                let scale = min(1, targetWidth / image.extent.width)
+                if scale < 1 { image = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) }
+                if let cg = SellyKey.context.createCGImage(image, from: image.extent) { layer.contents = cg; drewFrame = true }
+                return
+            }
             let scale = min(1, targetWidth / image.extent.width)
             if scale < 1 { image = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) }
             let keyed = SellyKey.keyed(image, neutralShadows: neutralShadows)
@@ -535,7 +565,7 @@ struct HomeV2View: View {
                 withAnimation(.easeOut(duration: 0.25)) { menu.mode = mode; menu.modeChosen = true }
                 menu.showMenu = false
             }
-            .presentationDetents([.height(680)])      // 6 Dec: the list fits without scrolling (Figma 3199:101)
+            .presentationDetents([.large])              // 7 Dec (PO): back to the cards
             .presentationDragIndicator(.visible)
         }
         .fullScreenCover(item: $greenScreenNext) { step in
@@ -618,11 +648,11 @@ struct HomeV2View: View {
         ZStack {
             // The video once it is on the iPhone (its still shows until the first frame is drawn); until then the
             // still alone (small, it arrives first), so the stage is never empty.
-            if let url = assets.url(file) {
-                SellyVideo(url: url, loopSeconds: pick.loop, poster: assets.url(still), skipIntro: pick.skipIntro)
+            if let url = assets.sellyURL(file) {
+                SellyVideo(url: url, loopSeconds: pick.loop, poster: assets.sellyURL(still), skipIntro: pick.skipIntro)
                     .id("\(file)-\(pick.skipIntro)")
                     .transition(.opacity)
-            } else if let url = assets.url(still) {
+            } else if let url = assets.sellyURL(still) {
                 SellyStill(url: url).id(still)
             }
         }
@@ -863,70 +893,108 @@ struct CreateWithMenu: View {
     private let grid = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
     private static let ink = Color(fixed: 0x0A0F21)
     private static let gray = Color(fixed: 0x6B7385)
-    private static let purple = Color(fixed: 0x1B46FA)
+    private static let blue = Color(fixed: 0x1B46FA)
 
+    // 7 Dec (PO, on build 135): back to the cards with pictures (hero + grid, Figma 3167:2), in the app's blue:
+    // the sheet sits on the Home gradient, the cards stay white with the blue accents.
     var body: some View {
-        // 6 Dec (PO, Figma 3199:101 "LISTA"): one mode per line, everything visible, no scrolling.
-        VStack(alignment: .leading, spacing: 4) {
-            Text(L10n.tr("Create with")).font(CS.jakarta(22, .heavy)).foregroundStyle(Self.ink)
-            Text(L10n.tr("Pick a mode. Selly edits your videos.")).font(CS.jakarta(13, .medium)).foregroundStyle(Self.gray)
-            VStack(spacing: 8) {
-                row(.create)
-                ForEach(CreateWithMode.menuGrid) { mode in row(mode) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L10n.tr("Create with")).font(CS.jakarta(22, .heavy)).foregroundStyle(.white)
+                Text(L10n.tr("Pick a mode. Selly edits your videos.")).font(CS.jakarta(13, .medium))
+                    .foregroundStyle(.white.opacity(0.85))
+                heroCard(.create).padding(.top, 10)
+                LazyVGrid(columns: grid, spacing: 12) {
+                    ForEach(CreateWithMode.menuGrid) { mode in card(mode) }
+                }
+                .padding(.top, 14)
             }
-            .padding(.top, 14)
-            Spacer(minLength: 0)
+            .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 24)
         }
-        .padding(.horizontal, 20).padding(.top, 26)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white)
+        .background(LinearGradient(stops: [.init(color: Color(fixed: 0x0B23A8), location: 0),
+                                           .init(color: Color(fixed: 0x1B46FA), location: 0.40),
+                                           .init(color: Color(fixed: 0x2E7AFF), location: 0.75),
+                                           .init(color: Color(fixed: 0xD1E5FF), location: 1)],
+                                   startPoint: .top, endPoint: .bottom).ignoresSafeArea())
     }
 
-    /// Short phrase for the one-line row (Clean Cut's long phrase is shortened, Figma 3199:106).
-    private func shortPhrase(_ mode: CreateWithMode) -> String {
-        mode == .create ? "One video, many, or combined" : mode.phrase
-    }
-
-    private func image(_ mode: CreateWithMode) -> some View {
+    /// The card picture, cut to exactly its box (so it never spills over the card).
+    private func image(_ mode: CreateWithMode, width: CGFloat?, height: CGFloat) -> some View {
         ZStack {
             mode.cardTint
             if let url = assets.url(mode.cardFile), let image = UIImage(contentsOfFile: url.path) {
                 Image(uiImage: image).resizable().scaledToFill()
             }
         }
+        .frame(width: width, height: height)
+        .frame(maxWidth: width == nil ? .infinity : nil)
         .clipped()
     }
 
-    /// NEW / BETA / START HERE: blue with white letters; SOON: light blue with blue letters.
+    /// NEW / BETA: blue with white letters; SOON: light blue with blue letters.
     private func tagView(_ tag: String) -> some View {
         let soon = tag == "SOON"
-        return Text(L10n.tr(tag)).font(CS.jakarta(tag == "START HERE" ? 10 : 9, .bold))
-            .foregroundStyle(soon ? Self.purple : .white)
-            .padding(.horizontal, 8).frame(height: tag == "START HERE" ? 20 : 16)
-            .background(soon ? Color(fixed: 0xE5F0FF) : Self.purple, in: Capsule())
+        return Text(L10n.tr(tag)).font(CS.jakarta(9, .bold))
+            .foregroundStyle(soon ? Self.blue : .white)
+            .padding(.horizontal, 6).frame(height: 16)
+            .background(soon ? Color(fixed: 0xE5F0FF) : Self.blue, in: Capsule())
     }
 
-    /// One row (62 pt): the picture on the left, the name and one-line phrase, the tag on the right.
-    private func row(_ mode: CreateWithMode) -> some View {
+    private func outline(_ mode: CreateWithMode, hero: Bool) -> some View {
         let on = mode == selected
-        let hero = mode == .create
-        return Button { onPick(mode) } label: {
-            HStack(spacing: 12) {
-                image(mode).frame(width: 62, height: 62)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(L10n.tr(mode.title)).font(CS.jakarta(15, .heavy)).foregroundStyle(Self.ink).lineLimit(1)
-                    Text(L10n.tr(shortPhrase(mode))).font(CS.jakarta(11, .medium)).foregroundStyle(Self.gray)
-                        .lineLimit(1).minimumScaleFactor(0.85)
+        return RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .stroke(on ? Self.blue : (hero ? Color(fixed: 0x2E7AFF) : Color.white.opacity(0.6)), lineWidth: on ? 2.5 : (hero ? 1.5 : 1))
+    }
+
+    /// Clean Cut: the picture on the left (150 pt), START HERE, the name and its phrase (Figma 3167:7).
+    private func heroCard(_ mode: CreateWithMode) -> some View {
+        Button { onPick(mode) } label: {
+            HStack(spacing: 16) {
+                image(mode, width: 150, height: 150)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L10n.tr("START HERE")).font(CS.jakarta(10, .bold)).foregroundStyle(.white)
+                        .padding(.horizontal, 8).frame(height: 20)
+                        .background(Self.blue, in: Capsule())
+                    Text(L10n.tr(mode.title)).font(CS.jakarta(20, .heavy)).foregroundStyle(Self.ink)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                    Text(L10n.tr(mode.phrase)).font(CS.jakarta(12, .medium)).foregroundStyle(Self.gray)
+                        .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 8)
-                if let tag = hero ? "START HERE" : mode.tag { tagView(tag).padding(.trailing, 12) }
+                .padding(.trailing, 12)
+                Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, minHeight: 62, maxHeight: 62)
-            .background(on ? Color(fixed: 0xEEF2FF) : .white)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(hero || on ? Color(fixed: 0x1B46FA) : Color(fixed: 0xE5E8F0), lineWidth: hero || on ? (on ? 2 : 1.5) : 1))
-            .opacity(mode == .voiceover ? 0.5 : 1)
+            .frame(maxWidth: .infinity, minHeight: 150, maxHeight: 150)
+            .background(mode == selected ? Color(fixed: 0xEEF2FF) : .white)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(outline(mode, hero: true))
+            .shadow(color: Color(fixed: 0x0E1F6B, opacity: 0.18), radius: 10, y: 4)
+        }
+        .buttonStyle(BubblePress())
+        .accessibilityIdentifier("createWith_\(mode.rawValue)")
+    }
+
+    /// A small card: picture (100 pt), the tag on its top-right corner, the name and a two-line phrase (Figma 3167:16).
+    private func card(_ mode: CreateWithMode) -> some View {
+        Button { onPick(mode) } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                image(mode, width: nil, height: 100).overlay(alignment: .topTrailing) {
+                    if let tag = mode.tag { tagView(tag).padding(8) }
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L10n.tr(mode.title)).font(CS.jakarta(15, .heavy)).foregroundStyle(Self.ink)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                    Text(L10n.tr(mode.phrase)).font(CS.jakarta(11, .medium)).foregroundStyle(Self.gray)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 12).padding(.top, 10)
+                .frame(maxWidth: .infinity, minHeight: 66, alignment: .topLeading)
+            }
+            .background(mode == selected ? Color(fixed: 0xEEF2FF) : .white)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(outline(mode, hero: false))
+            .shadow(color: Color(fixed: 0x0E1F6B, opacity: 0.15), radius: 8, y: 3)
+            // Voiceover is not ready yet: dimmed (it still opens and says "soon").
+            .opacity(mode == .voiceover ? 0.6 : 1)
         }
         .buttonStyle(BubblePress())
         .accessibilityIdentifier("createWith_\(mode.rawValue)")

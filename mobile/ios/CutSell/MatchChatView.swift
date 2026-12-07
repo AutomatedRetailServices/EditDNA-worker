@@ -415,7 +415,9 @@ struct MatchChatView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Self.top, Self.bottom], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            // 7 Dec (PO on build 135: "Match es plain, sin el diseño del resto"): the Home backdrop (blue gradient,
+            // glows and the faint product icons) behind the chat too.
+            HomeV2Backdrop()
             VStack(spacing: 0) {
                 topBar
                 if !chat.started {
@@ -509,9 +511,9 @@ struct MatchChatView: View {
 
     @ViewBuilder private func sellyStage(file: String, still: String) -> some View {
         ZStack {
-            if let url = assets.url(file) {
-                SellyVideo(url: url, loopSeconds: 4.0, poster: assets.url(still), skipIntro: true, neutralShadows: true).id(file)
-            } else if let url = assets.url(still) {
+            if let url = assets.sellyURL(file) {
+                SellyVideo(url: url, loopSeconds: 4.0, poster: assets.sellyURL(still), skipIntro: true, neutralShadows: true).id(file)
+            } else if let url = assets.sellyURL(still) {
                 SellyStill(url: url, neutralShadows: true)
             }
         }

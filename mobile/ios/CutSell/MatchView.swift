@@ -39,7 +39,7 @@ struct MatchComingSoonView: View {
 
 /// Launch screen (PO 2 Dec, option B; Figma "Arranque v2 · opción B"): the logo's cart rushes in from the left
 /// with speed lines, brakes with a small bounce on top of "CutSell.ai", then three loading dots pulse in the
-/// brand colors (#8C4DFF, #6661FF, #2E7BFF). Reduce Motion: the cart is simply there.
+/// brand blues (#1B46FA, #1F5BFB, #2E7BFF). Reduce Motion: the cart is simply there.
 struct SplashCartView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var arrived = false
@@ -48,7 +48,7 @@ struct SplashCartView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(fixed: 0xE4E8FB), Color(fixed: 0xFBFBFE)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [Color(fixed: 0xE3EAFF), Color(fixed: 0xFBFBFE)], startPoint: .top, endPoint: .bottom)   // 7 Dec: blue, starts on the launch colour
                 .ignoresSafeArea()
             VStack(spacing: 14) {
                 ZStack {

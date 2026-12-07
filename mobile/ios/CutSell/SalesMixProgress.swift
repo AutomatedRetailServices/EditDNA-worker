@@ -102,7 +102,7 @@ struct MixProgressView: View {
     private var selly: some View {
         ZStack {
             Color(fixed: 0xFDE7F3)
-            if let url = assets.url("selly_mode_salesmix.mp4") {
+            if let url = assets.sellyURL("selly_mode_salesmix.mp4") {
                 SellyVideo(url: url, loopSeconds: nil)
             } else if let url = assets.url("card_salesmix.png"), let image = UIImage(contentsOfFile: url.path) {
                 Image(uiImage: image).resizable().scaledToFill()

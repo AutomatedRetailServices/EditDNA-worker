@@ -34,6 +34,12 @@
 			</array>
 		</dict>
 	</array>
+	<!-- 7 Dec (PO): the system launch screen in the splash's light blue (was plain white), so the start has no white flash. -->
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<!-- Build 24: iOS may wake CutSell now and then to check cuts still being made and say when
