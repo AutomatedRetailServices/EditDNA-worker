@@ -1742,3 +1742,8 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
   - Se pide en Match escribiendo "haz mi anuncio" / "make my ad". Las 3 preguntas de Selly (14) salen una vez por producto y se guardan en Mi kit (PUT /v1/kit/products). La lista de tomas (15) sale al tocar Record (Clean Cut y Green screen) con "No mostrar otra vez".
   - Pendiente: dinero en verde/rojo dentro del karaoke (no hecho); colores de la foto de su producto (no hecho, usa el azul); prueba en vivo del Auto-anuncio en Modal (~1-3 centavos de Claude) espera OK.
   - Pruebas: servidor test_cutsell_auto_ad (6) + match_broll (2 nuevas); iPhone GreenScreenFlowTests + menú actualizado.
+- 7 dic, PO OK (prueba en vivo + desplegar + TestFlight):
+  - Servidor en vivo: Render `b8e9d905` (dep-dcbdukjm8hqs73f86rig) + worker de Modal (run 47867401077).
+  - Prueba en vivo en Modal (run 47870054844, ~0.016 USD): las 8 tarjetas nuevas se dibujan bien; el Auto-anuncio con Claude de verdad puso 2 tarjetas en el video de prueba de 13 s (número que sube + llamado de afiliada), barra de progreso activa, nada inventado, nada fallido.
+  - Build 135 en TestFlight (VALID, run 47867495203; la primera vez GitHub no dio Mac, se repitió).
+  - Sigue pendiente: subir card_greenscreen.png a R2 (AWS pide iniciar sesión de nuevo); capturas del build para comparar con Figma.
