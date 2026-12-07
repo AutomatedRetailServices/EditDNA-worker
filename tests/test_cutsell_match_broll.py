@@ -95,3 +95,42 @@ def test_green_screen_photo_or_color_and_back():
         with pytest.raises(ValueError):
             draft_from_dict({**_draft(), "background": raw})
     assert "background" not in _json_safe(draft_from_dict(_draft()))
+
+
+def test_a_second_video_she_attached_is_her_media_first():
+    """7 Dec (PO, Figma 3202:303 "Add it to my video"): the new video is offered to the edit as B-roll."""
+    from cutsell_worker.match_job import ADDED_VIDEO_ID, added_video_media, run_match_request
+    assert added_video_media({}) is None
+    assert added_video_media({"added_video_uri": "s3://media/uploads/u/p1/x.txt"}) is None
+    seen = {}
+
+    class Store:
+        saved = []
+
+        def get_draft_snapshot(self, **_):
+            return {"draft": _draft(), "revision": 1, "sources": SOURCES}
+
+        def save_draft_snapshot(self, *, draft, expected_revision, **_):
+            self.saved.append(draft)
+            return {"revision": expected_revision + 1}
+
+    def model(system, user):
+        seen["user"] = json.loads(user)
+        return json.dumps({"actions": [{"type": "add_broll", "media_id": ADDED_VIDEO_ID, "start": 1, "end": 4}]})
+    store = Store()
+    out = run_match_request({"user_id": "u", "project_id": "p1", "request": "add it as b-roll",
+                             "added_video_uri": "s3://media/uploads/u/p1/second.mov", "added_video_seconds": 12},
+                            call_model=model, store=store, kit={})
+    assert out["not_done"] == [], out["not_done"]
+    assert seen["user"]["her_media"][0]["media_id"] == ADDED_VIDEO_ID
+    (overlay,) = store.saved[-1]["media_overlays"]
+    assert overlay["uri"].endswith("second.mov") and overlay["source_end"] == 3.0
+
+
+def test_match_request_checks_the_added_video_is_hers():
+    from fastapi.testclient import TestClient
+    from cutsell_app import main
+    client = TestClient(main.app)
+    res = client.post("/v1/match/requests", json={"project_id": "p1", "user_id": "u", "request": "add it",
+                                                  "added_video_uri": "s3://media/uploads/other/p9/x.mov"})
+    assert res.status_code == 422

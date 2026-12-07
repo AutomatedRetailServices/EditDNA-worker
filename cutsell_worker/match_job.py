@@ -322,6 +322,22 @@ def project_media(sources) -> list:
     return out[:40]
 
 
+ADDED_VIDEO_ID = "new-video"
+
+
+def added_video_media(payload: dict):
+    """The second video she attached in Match ("Add it to my video", 7 Dec): her media, first in the list."""
+    uri = str(payload.get("added_video_uri") or "")
+    if not uri or Path(uri).suffix.lower() not in (".mp4", ".mov", ".m4v", ".webm"):
+        return None
+    try:
+        seconds = round(float(payload.get("added_video_seconds") or 0), 2) or None
+    except (TypeError, ValueError):
+        seconds = None
+    return {"media_id": ADDED_VIDEO_ID, "kind": "video", "uri": uri, "name": "new video",
+            "seconds": seconds}
+
+
 def _even_scale() -> str:
     return "scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1,format=yuv420p"
 
@@ -420,6 +436,9 @@ def run_match_request(payload: dict, *, call_model: Optional[Callable[[str, str]
         except Exception:            # no kit (or Redis hiccup): Match works without it
             kit = {}
     media = project_media(snapshot.get("sources") or [])
+    added = added_video_media(payload)
+    if added:
+        media = [added] + media
     if media:
         kit = {**(kit or {}), "media": media}
     copied: list = []

@@ -515,6 +515,10 @@ class MatchRequest(BaseModel):
     reference_uri: Optional[str] = Field(default=None, max_length=1000)
     reference_consent: bool = False
     language_hint: Optional[str] = Field(default=None, max_length=8)
+    # 7 Dec (PO, Figma 3202:303 "Add it to my video"): a second video she attached, already uploaded to THIS
+    # project, offered to the edit as her media (B-roll); its length in seconds.
+    added_video_uri: Optional[str] = Field(default=None, max_length=1000)
+    added_video_seconds: Optional[float] = Field(default=None, ge=0, le=3600)
 
 
 @app.post("/v1/match/requests", status_code=status.HTTP_202_ACCEPTED)
@@ -527,6 +531,11 @@ def submit_match_request(payload: MatchRequest):
             raise HTTPException(status_code=422, detail="reference_consent_required")
         try:
             validate_product_source_uri(payload.reference_uri, project_id=payload.project_id, user_id=payload.user_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+    if payload.added_video_uri:
+        try:
+            validate_product_source_uri(payload.added_video_uri, project_id=payload.project_id, user_id=payload.user_id)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
     try:
