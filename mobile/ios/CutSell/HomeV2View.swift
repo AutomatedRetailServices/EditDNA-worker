@@ -389,7 +389,7 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
         case .voiceover: return "Voiceover"
         case .weekPlan: return "Batch and Plan"   // v9 (3 Dec): Week Plan -> Batch and Plan
         case .shopBoard: return "Shop board"
-        case .clon: return "Clone"                // v9: in English
+        case .clon: return "Split screen"         // 7 Dec (PO): Split / Duet replaces Clon (same picture and video)
         case .greenScreen: return "Green screen"  // 6 Dec (PO)
         }
     }
@@ -402,7 +402,7 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
         case .voiceover: return "Your voice over your clips"
         case .weekPlan: return "Spread videos across the week"
         case .shopBoard: return "Collage posts for TikTok Shop"
-        case .clon: return "Record yourself up to 4 times"
+        case .clon: return "Duet with yourself: 2, 3 or 4 parts"
         case .greenScreen: return "Put any background behind you"
         }
     }
@@ -412,7 +412,7 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
         // v9 (3 Dec, ADHD review): only two tags that mean something -- NEW and BETA; Voiceover says SOON (dimmed card).
         case .salesMix, .greenScreen: return "NEW"
         case .voiceover: return "SOON"
-        case .clon: return "BETA"
+        case .clon: return "NEW"
         default: return nil
         }
     }
@@ -444,7 +444,7 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
 
     /// v9 (3 Dec): the small cards under Clean Cut, in alphabetical order; Voiceover (not ready) last.
     /// 6 Dec (PO, Figma 3199:101): one per line, Green screen (NEW) in alphabetical order after Clone.
-    static let menuGrid: [CreateWithMode] = [.broll, .weekPlan, .clon, .greenScreen, .salesMix, .shopBoard, .voiceover]
+    static let menuGrid: [CreateWithMode] = [.broll, .weekPlan, .greenScreen, .salesMix, .shopBoard, .clon, .voiceover]   // 7 Dec: .clon = Split screen
 
     /// Card color while the image is not on this iPhone yet.
     var cardTint: Color {
@@ -759,7 +759,7 @@ struct HomeV2View: View {
             cameraButtons(record: { askPromoting(.record) { greenScreenNext = GreenScreenStep { withShotList(onRecord) } } },
                           upload: { askPromoting(.upload(.single)) { greenScreenNext = GreenScreenStep { onUpload(.single) } } })
         case .clon:
-            // 2 Dec (PO): Clon is made only with the CutSell camera, so no Upload.
+            // 7 Dec (PO): Split screen (was Clon) is made only with the CutSell camera, so no Upload.
             cameraButtons(record: { askPromoting(.record) { CreateMenuState.shared.cloneNext = true; onRecord() } }, upload: nil)
         default:
             cameraButtons(record: { askPromoting(.record) { withShotList(onRecord) } },

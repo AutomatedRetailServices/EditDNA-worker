@@ -1,0 +1,25 @@
+import XCTest
+@testable import CutSell
+
+/// 7 Dec 2026 (PO): Split screen / Duet replaces Clon.
+final class SplitScreenTests: XCTestCase {
+    func testEveryLayoutTilesTheWholeFrame() {
+        let size = CGSize(width: 1080, height: 1920)
+        for layout in SplitLayout.allCases {
+            let rects = (0..<layout.parts).map { layout.rect($0, in: size) }
+            XCTAssertEqual(rects.reduce(0) { $0 + $1.width * $1.height }, size.width * size.height, accuracy: 1, "\(layout)")
+            for (i, a) in rects.enumerated() { for b in rects[(i + 1)...] { XCTAssertFalse(a.intersection(b).width > 0.5 && a.intersection(b).height > 0.5) } }
+        }
+        XCTAssertEqual(SplitLayout.twoTop.rect(1, in: size), CGRect(x: 0, y: 960, width: 1080, height: 960))
+        XCTAssertEqual(SplitLayout.four.rect(3, in: size), CGRect(x: 540, y: 960, width: 540, height: 960))
+    }
+
+    func testFillCropsTheMiddleAndKeepsTheShape() {
+        let fit = SplitMath.fill(source: CGSize(width: 1080, height: 1920), box: CGSize(width: 540, height: 1920))
+        XCTAssertEqual(fit.scale, 1, accuracy: 0.001)
+        XCTAssertEqual(fit.crop, CGRect(x: 270, y: 0, width: 540, height: 1920))
+        let top = SplitMath.fill(source: CGSize(width: 1080, height: 1920), box: CGSize(width: 1080, height: 960))
+        XCTAssertEqual(top.crop.height, 960, accuracy: 0.5)
+        XCTAssertEqual(SplitMath.duration([4.2, 6.0, 5.1]), 6.0)
+    }
+}

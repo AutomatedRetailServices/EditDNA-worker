@@ -128,13 +128,11 @@ struct CreateCameraView: View {
         .animation(.easeOut(duration: 0.2), value: prompter.isOn)
         .onAppear {
             prompter.context = scriptContext ?? TeleprompterContext()
-            // Home in Clon mode → Record: straight into Clon (on an iPhone that can do it).
+            // Home in Split screen mode (was Clon, 7 Dec) → Record: straight into Split screen.
             if allowsClone, CreateMenuState.shared.cloneNext {
                 CreateMenuState.shared.cloneNext = false
-                if previewMode || CloneSupport.isSupported {
-                    if !previewMode { camera.stopSession() }
-                    showingClone = true
-                }
+                if !previewMode { camera.stopSession() }
+                showingClone = true
             }
             if prompter.openSheetNext { prompter.openSheetNext = false; editingScript = true }
         }
@@ -143,7 +141,8 @@ struct CreateCameraView: View {
             // The Clon video goes on exactly like a recording made here (product, upload, engine).
             if let video = cloneVideo { cloneVideo = nil; onRecorded(video) }
         }) {
-            CloneFlowView(onClose: { showingClone = false }, onUse: { video in
+            // 7 Dec (PO: "eliminemos clon... ponemos Split/Duet screen"): Split screen instead of Clon.
+            SplitFlowView(onClose: { showingClone = false }, onUse: { video in
                 cloneVideo = video
                 showingClone = false
             })
@@ -479,20 +478,19 @@ struct CreateCameraView: View {
             }
             .disabled(camera.brollOn || camera.isRecording)
             .opacity(camera.brollOn ? 0.45 : 1)
-            if allowsClone && (previewMode || CloneSupport.isSupported) {
+            if allowsClone {
                 Button {
                     if torchOn { camera.setTorch(false); torchOn = false }
                     if !previewMode { camera.stopSession() }
                     showingClone = true
                 } label: {
                     VStack(spacing: 4) {
-                        // Clon (beta): two people + a small BETA tag.
-                        Image(systemName: "person.2.fill")
+                        // Split screen (was Clon, 7 Dec): the screen in two.
+                        Image(systemName: "rectangle.split.2x1")
                             .font(.system(size: 24, weight: .regular))
                             .foregroundStyle(.white)
                             .frame(width: 36, height: 36)
-                            .overlay(alignment: .topTrailing) { CloneBetaTag(size: 7.5).offset(x: 14, y: -6) }
-                        Text(L10n.tr("Clon"))
+                        Text(L10n.tr("Split"))
                             .font(CS.inter(13, .semibold))
                             .lineLimit(1).minimumScaleFactor(0.75)
                             .foregroundStyle(.white)
