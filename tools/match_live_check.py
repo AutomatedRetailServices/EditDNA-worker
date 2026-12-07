@@ -85,6 +85,25 @@ def check() -> dict:
                       "question": answer["question"],
                       "pending_media": [p["kind"] for p in answer["draft"].get("_pending_media", [])]}
     out["usage"] = {"request": used}
+
+    # 4) Auto-anuncio (7 Dec): the 8 new cards drawn by the image's Chromium, then one real storyboard from Claude
+    for template, fields in (("strike_list", {"items": ["Rutinas de 10 pasos", "Mascarillas"], "answer": "Esta crema"}),
+                             ("big_word", {"text": "¿SABES QUÉ ES LO MEJOR?"}), ("social_proof", {"to": 10000}),
+                             ("affiliate_cta", {"price": "$29", "text": "Toca la canasta naranja"}),
+                             ("problem_solution", {"before": "Piel seca", "after": "Hidratada"}),
+                             ("benefits", {"items": ["Hidrata", "Sin grasa"]}), ("steps", {"items": ["Limpia", "Aplica"]}),
+                             ("hook_question", {"text": "¿Piel seca aunque te pongas crema?"})):
+        spec = mg.spec_from_dict({"template": template, "fields": fields})
+        frames = mg.draw_frames(spec)
+        out[f"card_{template}"] = mg.review(frames, spec) or "ok"
+    from cutsell_worker import auto_ad
+    ad_call, ad_used = claude_call()
+    ad = auto_ad.make_ad(draft, ad_call, product={"name": "Crema", "price": "$29", "benefit": "Hidrata"},
+                         validate=draft_from_dict)
+    out["auto_ad"] = {"cards": [c["card"] for c in ad["cards"]], "dropped": ad["dropped"], "not_done": ad["not_done"],
+                      "progress_bar": ad["draft"].get("progress_bar"),
+                      "graphics": [p["spec"]["template"] for p in ad["draft"].get("_pending_graphics", [])]}
+    out["usage"]["auto_ad"] = ad_used
     return out
 
 
