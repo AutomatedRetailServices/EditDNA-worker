@@ -258,6 +258,7 @@ def render_with_post_render_qc(
     max_attempts: int = DEFAULT_MAX_RENDER_ATTEMPTS,
     protected_pause_windows: Sequence[tuple[float, float]] = (),
     audio_mix=None,
+    progress_bar: bool = False,
 ) -> LiveRenderQCResult:
     """Render `segments` to `output_path` and run the full live
     PostRenderWatchListenQC + bounded physical repair loop against that
@@ -277,6 +278,7 @@ def render_with_post_render_qc(
         render_preview(
             current_segments, output_path, text_overlays=text_overlays, media_overlays=media_overlays,
             trim_report=trailing_trims, **({"audio_mix": audio_mix} if audio_mix is not None else {}),
+            **({"progress_bar": True} if progress_bar else {}),
         )
         trims = tuple(trailing_trims)
 

@@ -511,6 +511,8 @@ class DraftTimeline:
     # 6 Dec (green screen): a new background behind her, cut out on the iPhone (Apple Vision person segmentation):
     # {"kind": "photo", "uri": a JPEG of this project, "media_id"} or {"kind": "color", "color": "RRGGBB"}; None = hers.
     background: object = None
+    # 7 Dec (Auto-anuncio): a thin bar at the top that fills while the video plays (keeps people watching).
+    progress_bar: bool = False
 
 
 @dataclass(frozen=True)

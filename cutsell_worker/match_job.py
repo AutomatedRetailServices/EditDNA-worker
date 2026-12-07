@@ -478,6 +478,15 @@ def run_match_request(payload: dict, *, call_model: Optional[Callable[[str, str]
         # Edit's own buttons (change a graphic's text): no model call, the same checks and drawing.
         applied = advanced_edit.apply_actions(draft, direct, validate=draft_from_dict, kit=kit)
         out = {"draft": applied.draft, "done": applied.done, "not_done": applied.not_done, "question": None, "cannot": []}
+    elif payload.get("auto_ad"):
+        # Auto-anuncio (PO 6 Dec): one card per phrase + the retention layer, from her words (auto_ad.py).
+        from . import auto_ad
+        try:
+            out = auto_ad.make_ad(draft, call_model, product=payload.get("product"), kit=kit, validate=draft_from_dict)
+        except Exception as exc:
+            _LOG.warning("match_auto_ad_failed %s", exc.__class__.__name__)
+            out = {"draft": draft, "done": [], "not_done": [], "question": None,
+                   "cannot": ["I couldn't make the ad right now. Try again in a moment."]}
     elif not (reference_uri and generic):
         try:
             out = advanced_edit.handle_request(request, draft, call_model, validate=draft_from_dict, kit=kit)

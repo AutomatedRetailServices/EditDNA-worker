@@ -57,6 +57,7 @@ ACTIONS: dict[str, str] = {
     "auto_zoom": "Turn Auto Zoom AI on or off. {enabled: bool}",
     "rotate": "Turn the whole video. {degrees: 0|90|180|270}",
     "mirror": "Flip the whole video left-right. {enabled: bool}",
+    "progress_bar": "A thin bar at the top that fills while the video plays. {enabled: bool}",
     "add_sound": "Official sound effect at a moment. {sfx_id: one of SOUNDS, at: timeline s, volume?: 0..2}",
     "video_volume": "Volume of the video's own sound. {volume: 0..2}",
     "clean_voice": "Clean the voice (noise reduction, even loudness). {enabled: bool}",
@@ -195,6 +196,7 @@ def summary(draft: Mapping[str, Any]) -> dict:
                  "caption_animation": draft.get("caption_animation") or "none",
                  "auto_zoom_enabled": draft.get("auto_zoom_enabled", False),
                  "rotation": draft.get("rotation", 0), "mirror": draft.get("mirror", False),
+                 "progress_bar": draft.get("progress_bar", False),
                  "video_volume": draft.get("video_volume", 1.0),
                  "clean_voice": draft.get("video_clean_voice", False)},
         "transitions": [{k: t.get(k) for k in ("transition_id", "after_clip_id", "style", "duration")}
@@ -392,11 +394,13 @@ def _apply_one(draft: dict, action: Mapping[str, Any], kit: Mapping[str, Any] | 
         out["keyframes"] = [k for k in _video_keyframes(out) if k.get("target") != "video"]
         out["auto_zoom_enabled"] = False
         return out, "Removed the zooms"
-    if kind in ("auto_zoom", "mirror", "clean_voice"):
-        field_name = {"auto_zoom": "auto_zoom_enabled", "mirror": "mirror", "clean_voice": "video_clean_voice"}[kind]
+    if kind in ("auto_zoom", "mirror", "clean_voice", "progress_bar"):
+        field_name = {"auto_zoom": "auto_zoom_enabled", "mirror": "mirror", "clean_voice": "video_clean_voice",
+                      "progress_bar": "progress_bar"}[kind]
         out = deepcopy(draft)
         out[field_name] = _bool(action, "enabled")
-        label = {"auto_zoom": "Auto Zoom", "mirror": "Mirror", "clean_voice": "Clean voice"}[kind]
+        label = {"auto_zoom": "Auto Zoom", "mirror": "Mirror", "clean_voice": "Clean voice",
+                 "progress_bar": "Progress bar"}[kind]
         return out, f"{label} {'on' if out[field_name] else 'off'}"
     if kind == "rotate":
         degrees = int(_num(action, "degrees", 0, 270))

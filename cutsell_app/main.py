@@ -519,6 +519,19 @@ class MatchRequest(BaseModel):
     # project, offered to the edit as her media (B-roll); its length in seconds.
     added_video_uri: Optional[str] = Field(default=None, max_length=1000)
     added_video_seconds: Optional[float] = Field(default=None, ge=0, le=3600)
+    # Auto-anuncio (PO 6 Dec): make the ad from her words; `product` = what she typed for this product in Selly's
+    # 3 questions (name, price, benefit), the only numbers besides her words a card may show.
+    auto_ad: bool = False
+    product: Optional["AdProduct"] = None
+
+
+class AdProduct(BaseModel):
+    name: str = Field(default="", max_length=120)
+    price: str = Field(default="", max_length=20)
+    benefit: str = Field(default="", max_length=120)
+
+
+MatchRequest.model_rebuild()
 
 
 @app.post("/v1/match/requests", status_code=status.HTTP_202_ACCEPTED)
@@ -539,7 +552,7 @@ def submit_match_request(payload: MatchRequest):
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
     try:
-        submission = enqueue_match(payload.model_dump(), timeout=900 if payload.reference_uri else 300)
+        submission = enqueue_match(payload.model_dump(), timeout=900 if payload.reference_uri or payload.auto_ad else 300)
     except ProcessingLimitError:
         raise HTTPException(status_code=429, detail="match_hourly_limit", headers={"Retry-After": "300"})
     return {"job_id": submission.job_id, "queue": submission.queue_name}

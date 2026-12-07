@@ -83,6 +83,7 @@ def build_final_overlay_command(
     width: int = 1080,
     height: int = 1920,
     ass_path: str | None = None,
+    progress_bar_sec: float | None = None,
 ) -> list[str]:
     media = tuple(media_overlays)
     text = tuple(text_overlays)
@@ -145,6 +146,14 @@ def build_final_overlay_command(
                 f"{gain_filter}adelay={delay_ms}|{delay_ms}[ova{index}]"
             )
             audio_labels.append(f"[ova{index}]")
+
+    if progress_bar_sec:
+        # Auto-anuncio (7 Dec): the bar slides in from the left and reaches the right edge at the end.
+        bar_h = max(4, round(height * 0.006))
+        filters.append(f"color=c=0x1B46FA:s={width}x{bar_h}:r=30[pbar]")
+        filters.append(f"[{current_video}][pbar]overlay=x='-W+W*t/{max(0.1, float(progress_bar_sec)):.3f}':y=0:"
+                       f"eval=frame:shortest=1[vpb]")
+        current_video = "vpb"
 
     if text:
         if not ass_path:

@@ -487,6 +487,7 @@ def draft_from_dict(payload: dict) -> DraftTimeline:
         color_adjust=_color_adjust_from(payload.get("color_adjust")),
         caption_font_file=_caption_font_file(payload.get("caption_font_file")),
         caption_animation=_caption_animation(payload.get("caption_animation")),
+        progress_bar=bool(payload.get("progress_bar", False)),
         background=_background(payload.get("background")),
     )
 
@@ -597,7 +598,8 @@ def _json_safe(value: Any) -> Any:
         if isinstance(value, DraftTimeline):
             for key in ("mirror", "rotation", "audio_overlap_enabled", "auto_zoom_enabled", "zoom_keyframes",
                         "user_media_source_ids", "audio_clips", "video_clean_voice", "zoom_removed",
-                        "master_muted", "caption_words", "color_filter_uri", "caption_font_file", "background"):
+                        "master_muted", "caption_words", "color_filter_uri", "caption_font_file", "background",
+                        "progress_bar"):
                 if not data.get(key):
                     data.pop(key, None)
             if data.get("video_volume") == 1.0:

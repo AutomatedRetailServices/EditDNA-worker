@@ -51,7 +51,7 @@ def _now() -> str:
 
 
 def _empty() -> dict:
-    return {"rules": "", "styles": [], "files": []}
+    return {"rules": "", "styles": [], "files": [], "products": {}}
 
 
 def _client(client=None):
@@ -199,6 +199,31 @@ def save_style(user_id: str, *, name: str, recipe: dict, client=None) -> dict:
         if len(data["styles"]) >= MAX_STYLES:
             raise ValueError(f"at most {MAX_STYLES} saved styles")
         data["styles"].append(item)
+    update(user_id, change, client=client)
+    return item
+
+
+MAX_PRODUCTS = 200
+
+
+def set_product(user_id: str, product_key: str, *, name: str = "", price: str = "", benefit: str = "",
+                client=None) -> dict:
+    """Auto-anuncio (PO 6 Dec, Figma 3202:198): Selly's 3 questions about one product, kept in her kit so she
+    is asked only once per product. Her own words: the only numbers a card may show besides what she says."""
+    key = re.sub(r"[^A-Za-z0-9_.:-]", "", str(product_key or ""))[:80]
+    if not key:
+        raise ValueError("product_key is required")
+    clean = lambda v, n: re.sub(r"[\x00-\x1f]", "", str(v or "")).strip()[:n]   # noqa: E731
+    item = {"name": clean(name, 120), "price": clean(price, 20), "benefit": clean(benefit, 120), "updated_at": _now()}
+    if not item["name"]:
+        raise ValueError("the product needs a name")
+
+    def change(data):
+        products = dict(data.get("products") or {})
+        if key not in products and len(products) >= MAX_PRODUCTS:
+            raise ValueError(f"at most {MAX_PRODUCTS} products")
+        products[key] = item
+        data["products"] = products
     update(user_id, change, client=client)
     return item
 

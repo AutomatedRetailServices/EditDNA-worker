@@ -23,7 +23,7 @@ def _guard(call):
 
 def _view(user_id: str) -> dict:
     kit = kit_store.load(user_id)
-    return {"rules": kit["rules"], "styles": kit["styles"],
+    return {"rules": kit["rules"], "styles": kit["styles"], "products": kit.get("products") or {},
             "files": [{k: f.get(k) for k in ("file_id", "kind", "name", "size", "rights_at", "created_at")}
                       for f in kit["files"]],
             "kinds": {k: {"extensions": list(v[0]), "max_bytes": v[1]} for k, v in kit_store.KINDS.items()}}
@@ -42,6 +42,22 @@ class RulesRequest(BaseModel):
 @router.put("/rules")
 def put_rules(payload: RulesRequest):
     _guard(lambda: kit_store.set_rules(payload.user_id, payload.rules))
+    return _view(payload.user_id)
+
+
+class ProductRequest(BaseModel):
+    user_id: str
+    product_key: str = Field(min_length=1, max_length=80)
+    name: str = Field(default="", max_length=120)
+    price: str = Field(default="", max_length=20)
+    benefit: str = Field(default="", max_length=120)
+
+
+@router.put("/products")
+def put_product(payload: ProductRequest):
+    """Auto-anuncio: Selly's 3 questions for one product (asked once per product)."""
+    _guard(lambda: kit_store.set_product(payload.user_id, payload.product_key, name=payload.name,
+                                         price=payload.price, benefit=payload.benefit))
     return _view(payload.user_id)
 
 

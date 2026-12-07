@@ -5,7 +5,7 @@ placed in her edit as its own line (a full-frame video overlay with `matte = "si
 the iPhone already know how to draw it.
 
 Two sources, one result:
-  * TEMPLATES   12 designed animations; Claude (or the editor) fills their fields
+  * TEMPLATES   20 designed animations (8 for the Auto-anuncio, 6 Dec); Claude (or the editor) fills their fields
   * generated   Claude writes a NEW animation as a limited SVG (shapes, text, SMIL / CSS animation); it is
                 sanitised against a whitelist before it is drawn (no script, no links, no files, no network)
 
@@ -29,7 +29,7 @@ WIDTH, HEIGHT, FPS = 720, 1280, 30
 MAX_SECONDS = 10.0
 MAX_SVG_BYTES = 24_000
 FONTS_DIR = Path(__file__).resolve().parent / "fonts"
-BRAND = "#7A5CFF"
+BRAND = "#1B46FA"          # 6 Dec (PO): the app is blue now (was #7A5CFF)
 
 #: Template -> (fields with their limits, default seconds). Text limits keep every design readable.
 TEMPLATES: dict[str, dict] = {
@@ -45,7 +45,20 @@ TEMPLATES: dict[str, dict] = {
     "countdown": {"fields": {"from": 0, "text": 10}, "required": (), "seconds": 3.5},
     "quote": {"fields": {"text": 90, "author": 24}, "required": ("text",), "seconds": 4.0},
     "before_after": {"fields": {"before": 14, "after": 14}, "required": (), "seconds": 3.0},
+    # Auto-anuncio (PO 6 Dec, Figma 3188:219 / 3202:239). `times` = when each row comes in (s from the start),
+    # so every row lands on the word she says.
+    "strike_list": {"fields": {"items": 4, "answer": 26, "times": 4}, "required": ("items",), "seconds": 4.0},
+    "big_word": {"fields": {"text": 26}, "required": ("text",), "seconds": 1.8},
+    "social_proof": {"fields": {"to": 0, "suffix": 6, "label": 24}, "required": ("to",), "seconds": 3.0},
+    "affiliate_cta": {"fields": {"price": 12, "text": 30}, "required": (), "seconds": 3.0},
+    "problem_solution": {"fields": {"before": 30, "after": 30, "before_label": 10, "after_label": 10},
+                         "required": ("before", "after"), "seconds": 3.5},
+    "benefits": {"fields": {"title": 24, "items": 3, "times": 3}, "required": ("items",), "seconds": 4.0},
+    "steps": {"fields": {"items": 3, "times": 3}, "required": ("items",), "seconds": 4.0},
+    "hook_question": {"fields": {"text": 60}, "required": ("text",), "seconds": 2.0},
 }
+#: Templates that fill the frame on purpose (not "covering too much").
+FULL_FRAME = ("before_after", "big_word")
 TEMPLATE_NAMES = tuple(TEMPLATES) + ("generated",)
 
 
@@ -112,7 +125,12 @@ def spec_from_dict(raw: Mapping[str, Any]) -> GraphicSpec:
         value = fields_in.get(name)
         if value is None:
             continue
-        if name == "items":
+        if name == "times":
+            raw_times = value if isinstance(value, (list, tuple)) else [value]
+            times = [round(_num(v, 0.0, MAX_SECONDS, 0.0), 2) for v in raw_times][:limit]
+            if times:
+                fields["times"] = tuple(times)
+        elif name == "items":
             items = [_clean_text(v, 34) for v in (value if isinstance(value, (list, tuple)) else [value])]
             items = [i for i in items if i][:limit]
             if items:
@@ -331,12 +349,81 @@ def page_html(spec: GraphicSpec) -> str:
         script = ("anim(document.getElementById('line'), [{transform:'scaleY(0)'},{transform:'scaleY(1)'}], 450, 0, 'ease-out');"
                   "anim(document.getElementById('bl'), [{opacity:0, transform:'translateX(-40px)'},{opacity:1, transform:'none'}], 300, 250);"
                   "anim(document.getElementById('al'), [{opacity:0, transform:'translateX(40px)'},{opacity:1, transform:'none'}], 300, 350);")
+    elif t in ("strike_list", "benefits", "steps"):
+        items = list(f["items"])
+        times = list(f.get("times") or [])
+        step = min(700, (spec.seconds * 1000 - 1100) / max(1, len(items)))
+        when = [int(times[i] * 1000) if i < len(times) else int(250 + i * step) for i in range(len(items))]
+        if t == "strike_list":
+            rows = "".join(f'<div class="row pill white" style="font-size:42px;margin:10px 0;position:relative;display:inline-block">{_e(i)}<div class="strike" style="position:absolute;left:24px;right:24px;top:50%;height:8px;background:#E5474D;border-radius:4px;transform-origin:left"></div></div><br>' for i in items)
+            answer = f'<div id="ans" class="pill" style="font-size:52px;margin-top:22px;display:inline-block">{_e(f["answer"])}</div>' if f.get("answer") else ""
+            body = f'<div class="box" id="b" style="width:640px">{rows}{answer}</div>'
+            script = (f"const W={json.dumps(when)};"
+                      "document.querySelectorAll('.row').forEach((r,i)=>{ anim(r,[{opacity:0, transform:'scale(.6)'},{opacity:1, transform:'none'}], 260, W[i]);"
+                      " anim(r.querySelector('.strike'),[{transform:'scaleX(0)'},{transform:'scaleX(1)'}], 260, W[i]+380, 'ease-out');"
+                      " anim(r,[{opacity:1},{opacity:.55}], 200, W[i]+640, 'ease-out'); });"
+                      + (f"anim(document.getElementById('ans'), [{{opacity:0, transform:'scale(.4)'}},{{opacity:1, transform:'scale(1.08)'}},{{opacity:1, transform:'scale(1)'}}], 520, {max(when) + 800});"
+                         f"anim(document.getElementById('ans'), [{{boxShadow:'0 0 0 rgba(255,255,255,0)'}},{{boxShadow:'0 0 46px rgba(255,255,255,.9)'}},{{boxShadow:'0 0 18px rgba(255,255,255,.4)'}}], 900, {max(when) + 1100}, 'ease-in-out');"
+                         if f.get("answer") else ""))
+        else:
+            title = f'<div class="pill" style="font-size:40px;display:inline-block;margin-bottom:16px">{_e(f["title"])}</div><br>' if f.get("title") else ""
+            badge = (lambda n: str(n + 1)) if t == "steps" else (lambda n: "✓")
+            rows = "".join(f'<div class="row pill white" style="font-size:40px;text-align:left;margin:10px 0;display:flex;align-items:center;gap:18px"><span class="tick" style="display:inline-flex;flex:none;width:54px;height:54px;border-radius:27px;background:{spec.color};color:#fff;align-items:center;justify-content:center;font-size:32px">{badge(n)}</span><span>{_e(i)}</span></div>' for n, i in enumerate(items))
+            body = f'<div class="box" id="b" style="width:620px">{title}{rows}</div>'
+            script = (f"const W={json.dumps(when)};"
+                      "document.querySelectorAll('.row').forEach((r,i)=>{ anim(r,[{opacity:0, transform:'scale(.5)'},{opacity:1, transform:'scale(1.06)'},{opacity:1, transform:'none'}], 340, W[i]);"
+                      " anim(r.querySelector('.tick'),[{transform:'scale(0) rotate(-90deg)'},{transform:'none'}], 280, W[i]+120); });")
+    elif t == "big_word":
+        body = (f'<div id="bg" style="position:absolute;left:0;top:0;width:{WIDTH}px;height:{HEIGHT}px;background:{spec.color}"></div>'
+                f'<div class="box" id="b" style="top:50%;width:640px"><div id="w" class="shadow" style="font-family:GB,G;font-weight:900;font-size:110px;line-height:1.05;white-space:normal">{_e(f["text"])}</div></div>')
+        script = ("anim(document.getElementById('bg'), [{opacity:0},{opacity:1}], 90);"
+                  "anim(document.getElementById('w'), [{transform:'scale(1.8)', opacity:0},{transform:'scale(1)', opacity:1}], 260, 40, 'cubic-bezier(.2,1.3,.4,1)');"
+                  "anim(document.getElementById('bg'), [{opacity:1},{opacity:0}], 200, %d, 'ease-in');" % max(300, spec.seconds * 1000 - 260))
+    elif t == "social_proof":
+        label = f'<div class="shadow" style="font-size:40px;margin-top:8px;font-family:GB,G">{_e(f["label"])}</div>' if f.get("label") else ""
+        stars = "".join(f'<span class="star" style="display:inline-block;color:#FFC83D;font-size:70px;margin:0 4px">★</span>' for _ in range(5))
+        body = f'<div class="box" id="b"><div>{stars}</div><div id="num" class="pill" style="font-size:96px;font-variant-numeric:tabular-nums;display:inline-block;margin-top:8px">0</div>{label}</div>'
+        script = ("document.querySelectorAll('.star').forEach((s,i)=> anim(s,[{transform:'scale(0) rotate(-60deg)'},{transform:'none'}], 260, i*110));"
+                  "const S=%s, B=%s, D=%f; window.onSeek=function(t){ const u=Math.min(1,Math.max(0,(t-0.5)/D)); const e=1-Math.pow(1-u,3);"
+                  " const v=Number.isInteger(B)?Math.round(B*e):(B*e).toFixed(1); document.getElementById('num').textContent=Number(v).toLocaleString('en-US')+S;"
+                  " fit(document.getElementById('num'),640); };") % (json.dumps(f.get("suffix", "")), json.dumps(f["to"]), max(0.6, spec.seconds * 0.5))
+    elif t == "affiliate_cta":
+        price = f'<div id="p" class="pill" style="font-size:96px;display:inline-block;margin-bottom:16px">{_e(f["price"])}</div><br>' if f.get("price") else ""
+        text = f.get("text") or "Tap the orange basket"
+        # TikTok puts the product basket at the bottom left: the arrow bounces toward it.
+        body = (f'<div class="box" id="b">{price}<div id="t" class="pill white" style="font-size:46px;display:inline-flex;align-items:center;gap:14px">'
+                f'<span style="display:inline-flex;width:54px;height:54px;border-radius:14px;background:#FF7A1A;align-items:center;justify-content:center;font-size:34px">🧺</span>{_e(text)}</div></div>'
+                f'<svg id="arr" width="150" height="170" viewBox="0 0 150 170" style="position:absolute;left:60px;top:{HEIGHT - 360}px;transform:rotate(30deg);filter:drop-shadow(0 6px 14px rgba(0,0,0,.45))">'
+                f'<path d="M75 8 L75 120 M30 80 L75 130 L120 80" fill="none" stroke="#FF7A1A" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+        script = (("anim(document.getElementById('p'), [{transform:'scale(0)'},{transform:'scale(1)'}], 380);" if f.get("price") else "")
+                  + "fit(document.getElementById('t'), 650);"
+                  "anim(document.getElementById('t'), [{opacity:0, transform:'translateY(40px)'},{opacity:1, transform:'none'}], 340, 200);"
+                  "anim(document.getElementById('arr'), [{opacity:0},{opacity:1}], 200, 400);"
+                  "anim(document.getElementById('arr'), [{transform:'rotate(30deg) translateY(0)'},{transform:'rotate(30deg) translateY(30px)'},{transform:'rotate(30deg) translateY(0)'}], 520, 500, 'ease-in-out').effect.updateTiming({iterations: 8});")
+    elif t == "problem_solution":
+        bl, al = f.get("before_label", "BEFORE"), f.get("after_label", "NOW")
+        body = (f'<div class="box" id="b" style="width:620px">'
+                f'<div id="bl" style="font-size:30px;font-family:GB,G;color:#fff;letter-spacing:2px" class="shadow">{_e(bl)}</div>'
+                f'<div id="bt" class="pill white" style="font-size:44px;white-space:normal;margin:8px 0 6px;border:6px solid #E5474D">{_e(f["before"])}</div>'
+                f'<div id="ar" class="shadow" style="font-size:70px;color:#fff;font-family:GB,G">↓</div>'
+                f'<div id="al" style="font-size:30px;font-family:GB,G;color:#fff;letter-spacing:2px" class="shadow">{_e(al)}</div>'
+                f'<div id="at" class="pill" style="font-size:48px;white-space:normal;margin-top:8px;background:#19B36B">{_e(f["after"])}</div></div>')
+        half = max(600, int(spec.seconds * 1000 * 0.45))
+        script = ("anim(document.getElementById('bl'), [{opacity:0},{opacity:1}], 200);"
+                  "anim(document.getElementById('bt'), [{opacity:0, transform:'translateX(-60px)'},{opacity:1, transform:'none'}], 320, 80);"
+                  f"anim(document.getElementById('ar'), [{{opacity:0, transform:'translateY(-30px)'}},{{opacity:1, transform:'none'}}], 260, {half - 200});"
+                  f"anim(document.getElementById('al'), [{{opacity:0}},{{opacity:1}}], 200, {half});"
+                  f"anim(document.getElementById('at'), [{{opacity:0, transform:'scale(.5)'}},{{opacity:1, transform:'scale(1.06)'}},{{opacity:1, transform:'none'}}], 380, {half + 80});")
+    elif t == "hook_question":
+        body = (f'<div class="box" id="b" style="width:640px"><div id="q" class="pill white" style="white-space:normal;font-size:50px;line-height:1.2;border-radius:30px">'
+                f'{_e(f["text"])}</div></div>')
+        script = "anim(document.getElementById('q'), [{opacity:0, transform:'scale(.4)'},{opacity:1, transform:'scale(1.05)'},{opacity:1, transform:'none'}], 380);"
     elif t == "generated":
         body = f'<div id="gen" style="position:absolute;left:0;top:0;width:{WIDTH}px;height:{HEIGHT}px">{spec.svg}</div>'
         script = ("const g=document.querySelector('#gen svg'); if(g){ g.setAttribute('width','%d'); g.setAttribute('height','%d'); }"
                   % (WIDTH, HEIGHT))
     # every graphic leaves the same way: a quick fade and shrink at the end
-    script += ("document.querySelectorAll('#b, #s, #gen, #line, #bl, #al').forEach(el => anim(el, [{opacity:1},{opacity:0}], 300, %d, 'ease-in'));"
+    script += ("document.querySelectorAll('#b, #s, #gen, #line, #bl, #al, #arr').forEach(el => anim(el, [{opacity:1},{opacity:0}], 300, %d, 'ease-in'));"
                % out_at)
     return (f"<!doctype html><html><head><meta charset='utf-8'><style>{css}</style></head><body><div id='stage'>{body}</div>"
             f"<script>{_RUNTIME}</script><script>document.fonts.ready.then(()=>{{ {script} window.__ready=true; }});</script>"
@@ -407,10 +494,10 @@ def review(frames, spec: GraphicSpec) -> list[str]:
     h, w = shown.shape
     if xs.min() < w * SAFE_MARGIN * 0.5 or xs.max() > w * (1 - SAFE_MARGIN * 0.5) or ys.min() < h * SAFE_MARGIN * 0.5 \
             or ys.max() > h * (1 - SAFE_MARGIN * 0.5):
-        if spec.template not in ("before_after",):
+        if spec.template not in FULL_FRAME:
             problems.append("it goes out of the frame")
     middle = visible[len(frames) // 2]
-    if middle.mean() > MAX_COVER and spec.template != "before_after":
+    if middle.mean() > MAX_COVER and spec.template not in FULL_FRAME:
         problems.append("it covers too much of the video")
     if visible[len(frames) // 2].sum() == 0 and visible.sum(axis=(1, 2)).max() == 0:
         problems.append("it is never visible")

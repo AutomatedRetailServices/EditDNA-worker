@@ -1113,8 +1113,12 @@ def render_preview(
     trim_report: list[dict] | None = None,
     execution_diagnostics: list[dict] | None = None,
     audio_mix: AudioMix | None = None,
+    progress_bar: bool = False,
 ) -> str:
     """Render clips, captions, text and photo/video overlay lanes.
+
+    ``progress_bar`` (Auto-anuncio, 7 Dec): a thin blue bar at the top that fills while the video plays; False
+    (every draft without it) leaves the commands unchanged.
 
     ``audio_mix`` (Editor v5, optional): voice/music/sound-effect clips, whole-video volume and
     voice cleanup, mixed in ONE last pass on the composed file (video stream copied). None or a
@@ -1173,7 +1177,7 @@ def render_preview(
             for segment in segment_tuple:
                 if segment.end <= segment.start:
                     raise ValueError(f"invalid render segment {segment.clip_id}")
-            has_final_overlays = bool(text_tuple or media_tuple)
+            has_final_overlays = bool(text_tuple or media_tuple or progress_bar)
             has_audio_mix = audio_mix is not None and not audio_mix.is_noop
             # Editor v5: with an audio mix, the composed picture goes to a scratch file and the mix
             # pass writes the job-local temp output; without one, nothing below changes.
@@ -1210,6 +1214,7 @@ def render_preview(
                         width=width,
                         height=height,
                         ass_path=ass_path,
+                        **({"progress_bar_sec": probe_media(str(joined)).duration_sec} if progress_bar else {}),
                     ),
                     output_path=composed, source_identity=source_identity,
                     diagnostics=execution_diagnostics,

@@ -973,6 +973,7 @@ def run_export_job(payload: dict) -> dict:
                     text_overlays=draft.text_overlays,
                     media_overlays=tuple(local_overlays),
                     **({"audio_mix": audio_mix} if audio_mix is not None else {}),
+                    **({"progress_bar": True} if getattr(draft, "progress_bar", False) else {}),
                 )
             finally:
                 ticker.stop()
