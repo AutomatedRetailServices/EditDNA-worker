@@ -255,6 +255,8 @@ struct DesignScreenshotRoot: View {
             CreateWithMenu(selected: .create) { _ in }
         case "match":
             MatchChatView(selectTab: { _ in })
+        case "split_start":
+            SplitStartView(layout: .constant(.twoSide), onClose: {}, onStart: {})
         case "green_screen":
             GreenScreenStartView(onContinue: {}, onClose: {})
         case "product_questions":
