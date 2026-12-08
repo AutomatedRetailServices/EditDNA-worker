@@ -243,7 +243,7 @@ struct GreenScreenCameraView: View {
                 if !camera.isRecording {
                     // The rail floats on the right under the close button (Figma 3221:2); it never pushes the tray.
                     rail.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                        .padding(.top, geo.safeAreaInsets.top + 60)
+                        .padding(.top, geo.safeAreaInsets.top + 48)
                 }
                 VStack(spacing: 0) {
                     topBar.padding(.top, geo.safeAreaInsets.top)
