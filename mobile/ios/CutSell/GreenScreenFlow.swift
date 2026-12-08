@@ -1,4 +1,5 @@
 import AVFoundation
+import ImageIO
 import PhotosUI
 import SwiftUI
 import UIKit
@@ -65,44 +66,61 @@ enum GreenScreenChoice {
     static var videos: [Pick] { library.filter { $0.kind == "video" } }
 
     /// Saves her photo as a .jpg (max 1920 px, the server only accepts .jpg backgrounds) and adds it first.
+    /// 8 Dec (PO: "muy lento"): ImageIO makes the small copy straight from the file (no full-size decode), off the
+    /// main thread.
     @discardableResult
-    static func addPhoto(_ data: Data, name: String) -> Pick? {
-        guard let image = UIImage(data: data), let jpg = resized(image, longSide: 1920).jpegData(compressionQuality: 0.85)
-        else { return nil }
+    static func addPhoto(_ data: Data, name: String) async -> Pick? {
         let file = "bg_\(UUID().uuidString.prefix(8)).jpg"
-        guard (try? jpg.write(to: folder.appendingPathComponent(file))) != nil else { return nil }
+        let target = folder.appendingPathComponent(file)
+        let ok = await Task.detached(priority: .userInitiated) { () -> Bool in
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let small = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                      kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                      kCGImageSourceThumbnailMaxPixelSize: 1920] as CFDictionary),
+                  let jpg = UIImage(cgImage: small).jpegData(compressionQuality: 0.85) else { return false }
+            return (try? jpg.write(to: target)) != nil
+        }.value
+        guard ok else { return nil }
         let pick = Pick(kind: "photo", file: file, color: nil, name: name)
         library = [pick] + library
         return pick
     }
 
-    /// Keeps her video (moved into `folder`), its first frame and its length; adds it first.
+    /// Keeps a light copy of her video (max 1280 px, up to 60 s: it only plays behind her, so it uploads and plays
+    /// fast -- PO 8 Dec "muy lento"), its first frame and its length; adds it first.
     @discardableResult
     static func addVideo(_ url: URL, name: String) async -> Pick? {
-        let suffix = url.pathExtension.isEmpty ? "mov" : url.pathExtension.lowercased()
         let id = UUID().uuidString.prefix(8)
-        let file = "bgv_\(id).\(suffix)", thumb = "bgv_\(id).jpg"
+        let file = "bgv_\(id).mp4", thumb = "bgv_\(id).jpg"
         let destination = folder.appendingPathComponent(file)
-        do {
+        try? FileManager.default.removeItem(at: destination)
+        let original = AVURLAsset(url: url)
+        guard let seconds = try? await original.load(.duration).seconds, seconds > 0.1,
+              (try? await original.loadTracks(withMediaType: .video).first) != nil else { return nil }
+        var kept = false
+        if let session = AVAssetExportSession(asset: original, presetName: AVAssetExportPreset1280x720) {
+            session.outputURL = destination
+            session.outputFileType = .mp4
+            session.shouldOptimizeForNetworkUse = true
+            session.timeRange = CMTimeRange(start: .zero, duration: CMTime(seconds: min(seconds, 60), preferredTimescale: 600))
+            await withCheckedContinuation { done in session.exportAsynchronously { done.resume() } }
+            kept = session.status == .completed
+        }
+        if !kept {   // the light copy failed: keep hers as it is
             try? FileManager.default.removeItem(at: destination)
-            try FileManager.default.moveItem(at: url, to: destination)
-        } catch {
             guard (try? FileManager.default.copyItem(at: url, to: destination)) != nil else { return nil }
         }
+        try? FileManager.default.removeItem(at: url)
         let asset = AVURLAsset(url: destination)
-        guard let seconds = try? await asset.load(.duration).seconds, seconds > 0.1,
-              (try? await asset.loadTracks(withMediaType: .video).first) != nil else {
-            try? FileManager.default.removeItem(at: destination)
-            return nil
-        }
+        let length = (try? await asset.load(.duration).seconds) ?? seconds
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 400, height: 400)
-        if let frame = try? await generator.image(at: CMTime(seconds: min(0.2, seconds / 2), preferredTimescale: 600)).image,
+        if let frame = try? await generator.image(at: CMTime(seconds: min(0.2, length / 2), preferredTimescale: 600)).image,
            let jpg = UIImage(cgImage: frame).jpegData(compressionQuality: 0.8) {
             try? jpg.write(to: folder.appendingPathComponent(thumb))
         }
-        let pick = Pick(kind: "video", file: file, color: nil, name: name, thumb: thumb, seconds: seconds)
+        let pick = Pick(kind: "video", file: file, color: nil, name: name, thumb: thumb, seconds: length)
         library = [pick] + library
         return pick
     }
@@ -247,7 +265,7 @@ struct GreenScreenTiles: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 10) {
                 if showAdd {
-                PhotosPicker(selection: $adding, matching: videos ? .videos : .images) {
+                PhotosPicker(selection: $adding, matching: videos ? .videos : .images, preferredItemEncoding: .current) {
                     VStack(spacing: 4) {
                         RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(fixed: 0xF3F5F9))
                             .overlay(Text("+").font(CS.jakarta(26, .semibold)).foregroundStyle(Color(fixed: 0x3A4152)))
@@ -424,7 +442,7 @@ struct GreenScreenPanelV3: View {
                         apply(pick)
                     }
                 } else if let data = try? await item.loadTransferable(type: Data.self),
-                          let pick = GreenScreenChoice.addPhoto(data, name: "Photo \(photos.count + 1)") {
+                          let pick = await GreenScreenChoice.addPhoto(data, name: "Photo \(photos.count + 1)") {
                     photos = GreenScreenChoice.photos
                     apply(pick)
                 }

@@ -13,11 +13,13 @@ final class GreenScreenFlowTests: XCTestCase {
         XCTAssertEqual(GreenScreenChoice.draftValue(photo, uri: "s3://m/overlay-assets/u/p/x.jpg")?["kind"]?.stringValue, "photo")
     }
 
-    func testPhotoIsSavedAsJpgAndPendingIsPerProject() throws {
+    func testPhotoIsSavedAsJpgAndPendingIsPerProject() async throws {
         let image = UIGraphicsImageRenderer(size: CGSize(width: 3000, height: 1500)).image { ctx in
             UIColor.orange.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 3000, height: 1500))
         }
-        let pick = try XCTUnwrap(GreenScreenChoice.addPhoto(try XCTUnwrap(image.pngData()), name: "Beach"))
+        let png = try XCTUnwrap(image.pngData())
+        let added = await GreenScreenChoice.addPhoto(png, name: "Beach")
+        let pick = try XCTUnwrap(added)
         let url = try XCTUnwrap(pick.localURL)
         XCTAssertTrue(url.lastPathComponent.hasSuffix(".jpg"))
         let saved = try XCTUnwrap(UIImage(contentsOfFile: url.path))

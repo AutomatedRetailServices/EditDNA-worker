@@ -308,7 +308,9 @@ struct GreenScreenCameraView: View {
         }
         .onChange(of: adding) { _, item in
             guard let item else { return }
+            working = true   // a spinner while her photo / video is brought in (PO 8 Dec: it looked stuck)
             Task {
+                defer { working = false }
                 // From the Upload button: a photo or a video, whichever she chose.
                 if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) {
                     if let imported = try? await item.loadTransferable(type: ImportedVideoFile.self),
@@ -316,13 +318,13 @@ struct GreenScreenCameraView: View {
                         videos = GreenScreenChoice.videos; tab = .videos; chosen = pick; closeTray()
                     }
                 } else if let data = try? await item.loadTransferable(type: Data.self),
-                          let pick = GreenScreenChoice.addPhoto(data, name: "Photo \(photos.count + 1)") {
+                          let pick = await GreenScreenChoice.addPhoto(data, name: "Photo \(photos.count + 1)") {
                     photos = GreenScreenChoice.photos; tab = .photos; chosen = pick; closeTray()
                 }
                 adding = nil
             }
         }
-        .photosPicker(isPresented: $showUpload, selection: $uploading, matching: .videos)
+        .photosPicker(isPresented: $showUpload, selection: $uploading, matching: .videos, preferredItemEncoding: .current)
         .onChange(of: uploading) { _, item in
             guard let item else { return }
             working = true
@@ -473,7 +475,7 @@ struct GreenScreenCameraView: View {
     }
 
     private var uploadButton: some View {
-        PhotosPicker(selection: $adding, matching: .any(of: [.images, .videos])) {
+        PhotosPicker(selection: $adding, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current) {
             VStack(spacing: 6) {
                 Image(systemName: "arrow.up").font(.system(size: 22, weight: .bold)).foregroundStyle(Self.blue)
                     .frame(width: 56, height: 56)
