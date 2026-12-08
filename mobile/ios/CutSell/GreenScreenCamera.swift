@@ -254,7 +254,7 @@ struct GreenScreenCameraView: View {
                     topBar.padding(.top, top)
                     Spacer(minLength: 0)
                     if !camera.isRecording {
-                        Text(L10n.tr("Pick a background, then record"))
+                        Text(L10n.tr("Upload your background, then record"))
                             .font(CS.jakarta(12, .bold)).foregroundStyle(.white)
                             .padding(.horizontal, 16).frame(height: 30)
                             .background(Color(fixed: 0x0A1020, opacity: 0.6), in: Capsule())
@@ -268,8 +268,8 @@ struct GreenScreenCameraView: View {
                             HStack { uploadButton; Spacer() }.padding(.leading, 62)
                         }
                     }
-                    .padding(.bottom, camera.isRecording ? bottom + 40 : 16)
-                    if !camera.isRecording { tray(bottom: bottom) }
+                    // PO 8 Dec: no backgrounds menu on the camera -- Upload is how she picks it.
+                    .padding(.bottom, bottom + 40)
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
                 if countingDown { ScriptCountdown { countingDown = false; begin() } }
@@ -490,50 +490,6 @@ struct GreenScreenCameraView: View {
     /// PO 8 Dec: once she picks a background the tray goes down by itself (a small "Backgrounds" bar stays).
     private func closeTray() {
         withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { trayOpen = false }
-    }
-
-    /// The tray slides down to a small bar (more of her picture) and back up (PO 8 Dec: "slide up / down").
-    private func tray(bottom: CGFloat) -> some View {
-        VStack(spacing: 12) {
-            Capsule().fill(Color(fixed: 0xCCD3E5)).frame(width: 40, height: 5)
-            if trayOpen {
-                GreenScreenTabs(tab: Binding(get: { tab }, set: { next in
-                    tab = next
-                    if next == .off { chosen = nil; closeTray() }
-                    else if chosen?.isVideo != (next == .videos) { chosen = (next == .videos ? videos : photos).first }
-                }), order: [.photos, .videos, .off])
-                if tab != .off {
-                    GreenScreenTiles(videos: tab == .videos, items: tab == .videos ? videos : photos, chosen: chosen, size: 66,
-                                     addLabel: nil, showAdd: false, adding: $adding) { pick in chosen = pick; closeTray() }
-                        .overlay {
-                            if (tab == .videos ? videos : photos).isEmpty {
-                                Text(L10n.tr("Tap Upload to add a photo or video")).font(CS.jakarta(13, .semibold))
-                                    .foregroundStyle(Color(fixed: 0x6B7385))
-                            }
-                        }
-                        .frame(height: 70)
-                } else {
-                    Text(L10n.tr("Your own background")).font(CS.jakarta(13, .semibold)).foregroundStyle(Color(fixed: 0x6B7385))
-                        .frame(height: 70)
-                }
-            } else {
-                Text(L10n.tr("Backgrounds")).font(CS.jakarta(13, .bold)).foregroundStyle(Color(fixed: 0x3A4152))
-            }
-        }
-        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, max(bottom, 12) + 4)
-        .frame(maxWidth: .infinity)
-        .background(Color.white, in: UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24, style: .continuous))
-        .contentShape(Rectangle())
-        .offset(y: max(-30, min(120, trayDrag)))
-        .gesture(DragGesture(minimumDistance: 10).onChanged { trayDrag = $0.translation.height }.onEnded { value in
-            let moved = value.predictedEndTranslation.height
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                if moved > 50 { trayOpen = false } else if moved < -50 { trayOpen = true }
-                trayDrag = 0
-            }
-        })
-        .onTapGesture { if !trayOpen { withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { trayOpen = true } } }
-        .accessibilityIdentifier("greenScreenTray")
     }
 
     // MARK: Actions
