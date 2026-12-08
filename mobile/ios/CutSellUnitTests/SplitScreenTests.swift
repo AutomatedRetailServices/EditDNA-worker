@@ -36,3 +36,18 @@ extension SplitScreenTests {
         XCTAssertEqual(right, CGRect(x: 540, y: 0, width: 540, height: 1920))
     }
 }
+
+/// Split v2 (PO 8 Dec): a part moved with her fingers stays inside its own box.
+final class SplitAdjustTests: XCTestCase {
+    func testMovedPartStaysInItsBox() {
+        let size = CGSize(width: 1080, height: 1920)
+        let picture = CIImage(color: CIColor(red: 1, green: 0, blue: 0)).cropped(to: CGRect(x: 0, y: 0, width: 1080, height: 1920))
+        let box = SplitLayout.four.rect(3, in: size)      // bottom right (top-left coordinates)
+        let out = SplitCompose.moved(picture, box: box, move: PersonPlacement(x: 0.4, y: -0.3, scale: 2, rotation: 20),
+                                     size: size, sameSpace: false)
+        let ciBox = CGRect(x: box.minX, y: size.height - box.maxY, width: box.width, height: box.height)
+        XCTAssertTrue(ciBox.contains(out.extent) || out.extent.isEmpty, "never over the other parts")
+        let still = SplitCompose.moved(picture, box: box, move: PersonPlacement(), size: size, sameSpace: false)
+        XCTAssertEqual(still.extent, ciBox, "unmoved, the part fills its box")
+    }
+}

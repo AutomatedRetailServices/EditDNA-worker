@@ -138,7 +138,7 @@ private struct SplitPreview: UIViewRepresentable {
 }
 
 /// A recorded part playing in a loop (muted unless headphones are in, so the mic does not pick it up).
-private struct LoopPart: UIViewRepresentable {
+struct LoopPart: UIViewRepresentable {
     let url: URL
     func makeUIView(context: Context) -> PlayerView {
         let view = PlayerView()
@@ -363,6 +363,8 @@ struct SplitFlowView: View {
     @State private var timer: Timer?
     @State private var composing = false
     @State private var failed = false
+    /// Split v2 (PO 8 Dec, Figma 3228:2): after the last part she adjusts them, then Clean Cut or straight to edit.
+    @State private var adjusting = false
 
     var body: some View {
         Group {
@@ -372,6 +374,16 @@ struct SplitFlowView: View {
                     camera.configure()
                     CutSellDiagnostics.log("split_start", ["layout": layout.rawValue])
                 })
+            } else if adjusting {
+                SplitAdjustView(parts: parts, layout: layout, onBack: {
+                    // back: record the parts again
+                    adjusting = false
+                    for url in parts { try? FileManager.default.removeItem(at: url) }
+                    parts.removeAll()
+                    camera.configure()
+                }, onDone: { moves, cleanCut in
+                    Task { await finish(moves: moves, cleanCut: cleanCut) }
+                }, busy: composing)
             } else {
                 recording
             }
@@ -492,7 +504,7 @@ struct SplitFlowView: View {
                 parts.append(url)
                 if parts.count == 1 { camera.lockLook() }
                 CutSellDiagnostics.log("split_part", ["part": "\(parts.count)", "of": "\(layout.parts)"])
-                if parts.count == layout.parts { await finish() }
+                if parts.count == layout.parts { camera.stop(); adjusting = true }
             }
         } else {
             seconds = 0
@@ -502,19 +514,23 @@ struct SplitFlowView: View {
     }
 
     @MainActor
-    private func finish() async {
+    private func finish(moves: [PersonPlacement], cleanCut: Bool) async {
         composing = true
         camera.stop()
         do {
-            let video = try await SplitCompose.compose(parts, layout: layout)
-            // no automatic cut: it goes on like a Clon video (the whole video, captions on), see CreateFlowView
-            CloneLayersStore.shared.put(CloneLayers.Output(background: video.url, clones: []), for: video.url)
-            CutSellDiagnostics.log("split_done", ["parts": "\(layout.parts)", "seconds": "\(Int(video.duration))"])
+            let video = try await SplitCompose.compose(parts, layout: layout, moves: moves)
+            // Straight to edit: like a Clon video (the whole video, captions on), see CreateFlowView.
+            // Clean Cut (PO 8 Dec): no layers stored, so it goes through Clean Cut like any recording.
+            if !cleanCut { CloneLayersStore.shared.put(CloneLayers.Output(background: video.url, clones: []), for: video.url) }
+            CutSellDiagnostics.log("split_done", ["parts": "\(layout.parts)", "seconds": "\(Int(video.duration))",
+                                                  "clean_cut": cleanCut ? "1" : "0",
+                                                  "moved": "\(moves.filter { !$0.isIdentity }.count)"])
             composing = false
             onUse(video)
         } catch {
             composing = false
             failed = true
+            adjusting = false
             parts.removeAll()
             camera.configure()
             CutSellDiagnostics.log("split_failed", Retry.fields(error))
