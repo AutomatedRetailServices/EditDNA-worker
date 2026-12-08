@@ -253,18 +253,14 @@ struct GreenScreenCameraView: View {
                     topBar.padding(.top, top)
                     Spacer(minLength: 0)
                     if !camera.isRecording {
-                        Text(L10n.tr("Pick a background, then record or upload"))
+                        Text(L10n.tr("Pick a background, then record"))
                             .font(CS.jakarta(12, .bold)).foregroundStyle(.white)
                             .padding(.horizontal, 16).frame(height: 30)
                             .background(Color(fixed: 0x0A1020, opacity: 0.6), in: Capsule())
                             .padding(.bottom, 10)
                     }
-                    ZStack {
-                        recordButton
-                        if !camera.isRecording {
-                            HStack { uploadButton; Spacer() }.padding(.leading, 62)
-                        }
-                    }
+                    // PO 8 Dec: no Upload button on the camera (only record).
+                    recordButton
                     .padding(.bottom, camera.isRecording ? bottom + 40 : 16)
                     if !camera.isRecording { tray(bottom: bottom) }
                 }
@@ -466,19 +462,6 @@ struct GreenScreenCameraView: View {
             .frame(width: 88, height: 88)
         }
         .buttonStyle(.plain).disabled(working).accessibilityIdentifier("greenScreenRecord")
-    }
-
-    private var uploadButton: some View {
-        Button { showUpload = true } label: {
-            VStack(spacing: 6) {
-                Image(systemName: "arrow.up").font(.system(size: 22, weight: .bold)).foregroundStyle(Self.blue)
-                    .frame(width: 56, height: 56)
-                    .background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Self.blue, lineWidth: 2))
-                Text(L10n.tr("Upload")).font(CS.jakarta(12, .bold)).foregroundStyle(.white)
-            }
-        }
-        .buttonStyle(.plain).accessibilityIdentifier("greenScreenUpload")
     }
 
     // MARK: The tray: Photos | Videos | Off, then Add + her backgrounds
