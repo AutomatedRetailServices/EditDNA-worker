@@ -79,10 +79,19 @@ def test_clone_api_passes_no_captions(monkeypatch):
     captured = {}
     monkeypatch.setattr(api, "validate_product_source_uri", lambda uri, **kw: ("b", uri))
     monkeypatch.setattr(queueing, "enqueue_clone",
-                        lambda payload: captured.update(payload) or SimpleNamespace(job_id="j1", queue_name="cutsell"))
+                        lambda payload, kind="mix": captured.update(payload, kind=kind)
+                        or SimpleNamespace(job_id="j1", queue_name="cutsell"))
     body = {"project_id": "p", "user_id": "u", "background": {"uri": "s3://b/me.mov"}, "captions": False}
     assert TestClient(api.app).post("/v1/clones/jobs", json=body).status_code == 202
     assert captured["captions"] is False
+    assert captured["kind"] == "greenscreen", "free: never the month's minutes, only an hourly gate"
     body.pop("captions")
     TestClient(api.app).post("/v1/clones/jobs", json=body)
     assert captured["captions"] is True, "Split screen keeps its captions"
+    assert captured["kind"] == "mix"
+
+
+def test_green_screen_never_spends_her_month():
+    from cutsell_worker import usage_limits
+    assert "greenscreen" not in usage_limits.MONTHLY_KINDS
+    assert usage_limits.HOURLY_LIMITS["greenscreen"] == 30

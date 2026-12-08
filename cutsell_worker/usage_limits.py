@@ -185,6 +185,9 @@ HOURLY_LIMITS = {
     "retry": 30,
     # Match / Advanced edit (PO 5 Dec 2026): one Claude call per written request (~0.03 USD).
     "match": 30,
+    # Green screen v3 (PO 8 Dec 2026): free for her -- nothing heard, no AI -- so it never spends her month's
+    # minutes; only this hourly gate against abuse.
+    "greenscreen": 30,
 }
 
 

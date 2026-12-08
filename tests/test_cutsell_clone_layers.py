@@ -160,7 +160,7 @@ def test_clone_api_checks_every_file_is_in_the_project_and_enqueues(monkeypatch)
     seen, captured = [], {}
     monkeypatch.setattr(api, "validate_product_source_uri", lambda uri, **kw: seen.append(uri) or ("b", uri))
     monkeypatch.setattr(queueing, "enqueue_clone",
-                        lambda payload: captured.update(payload) or SimpleNamespace(job_id="j1", queue_name="cutsell"))
+                        lambda payload, kind="mix": captured.update(payload) or SimpleNamespace(job_id="j1", queue_name="cutsell"))
     body = {"project_id": "p", "user_id": "u", "background": {"uri": "s3://b/bg.mp4", "duration_sec": 9},
             "clones": [{"uri": "s3://b/c1.mp4"}, {"uri": "s3://b/c2.mp4"}]}
     response = TestClient(api.app).post("/v1/clones/jobs", json=body)

@@ -501,7 +501,7 @@ def submit_clone(payload: CloneSubmitRequest):
             "project_id": payload.project_id, "user_id": payload.user_id,
             "background": payload.background.model_dump(), "clones": [c.model_dump() for c in payload.clones],
             "language_hint": payload.language_hint, "captions": payload.captions,
-        })
+        }, kind="mix" if payload.captions else "greenscreen")
     except ProcessingLimitError:
         raise HTTPException(status_code=429, detail="processing_concurrency_limit", headers={"Retry-After": "60"})
     return {"job_id": submission.job_id, "queue": submission.queue_name}
