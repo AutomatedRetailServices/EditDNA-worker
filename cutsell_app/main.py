@@ -482,6 +482,8 @@ class CloneSubmitRequest(BaseModel):
     background: CloneFile
     clones: list[CloneFile] = Field(default_factory=list, max_length=3)
     language_hint: Optional[str] = None
+    # Green screen v3 (PO 8 Dec): her video goes straight to Edit, free -- no captions, so nothing is heard (no ASR).
+    captions: bool = True
 
 
 @app.post("/v1/clones/jobs", status_code=status.HTTP_202_ACCEPTED)
@@ -498,7 +500,7 @@ def submit_clone(payload: CloneSubmitRequest):
         submission = enqueue_clone({
             "project_id": payload.project_id, "user_id": payload.user_id,
             "background": payload.background.model_dump(), "clones": [c.model_dump() for c in payload.clones],
-            "language_hint": payload.language_hint,
+            "language_hint": payload.language_hint, "captions": payload.captions,
         })
     except ProcessingLimitError:
         raise HTTPException(status_code=429, detail="processing_concurrency_limit", headers={"Retry-After": "60"})

@@ -21,6 +21,10 @@ _LOG = logging.getLogger("cutsell.clone")
 MAX_CLONES = 3
 
 
+class _NoCaptions(Exception):
+    """The phone asked for no captions (green screen v3)."""
+
+
 def mixed_audio(background: str, clones: list[str], destination: str) -> str:
     """All the voices (the background's and every clone's) in one mono 16 kHz file, for the captions."""
     inputs = [background, *clones]
@@ -49,7 +53,7 @@ def clone_overlays(clones: list[dict], *, duration: float) -> list[dict]:
 
 
 def build_clone_draft(*, project_id: str, source_id: str, duration: float, words: list[dict],
-                      clones: list[dict]) -> dict:
+                      clones: list[dict], captions: bool = True) -> dict:
     """The draft dict: the whole background as one clip (nothing cut), the clones as overlays, captions on."""
     from .contracts import SCHEMA_VERSION, DraftClip, DraftTimeline, EditStrategy, JobState, ProcessingResult, Word
     from .serde import draft_from_dict, result_to_dict
@@ -77,6 +81,8 @@ def build_clone_draft(*, project_id: str, source_id: str, duration: float, words
                                                       state=JobState.DRAFT_READY, draft=draft,
                                                       stage_status={}))["draft"])
     serialized["media_overlays"] = clone_overlays(clones, duration=duration)
+    if not captions:
+        serialized["captions_enabled"] = False
     draft_from_dict(serialized)   # the same validation an edit from the app goes through
     return serialized
 
@@ -105,13 +111,17 @@ def run_clone_job(payload: dict, *, fetch: Optional[Callable] = None, transcribe
             c["duration_sec"] = float(probe_media(path).duration_sec)
         words: list[dict] = []
         try:
+            if payload.get("captions") is False:
+                raise _NoCaptions()   # green screen v3: straight to Edit, nothing heard, no paid ASR
             audio = mixed_audio(local, locals_, str(work / "voices.wav"))
             heard = transcribe(audio, language_hint=payload.get("language_hint"))
             words = [w for w in heard.get("words", []) if float(w["e"]) > float(w["s"])]
+        except _NoCaptions:
+            pass
         except Exception as exc:   # no captions is better than no video
             _LOG.warning("clone_transcribe_failed %s", exc.__class__.__name__)
         draft = build_clone_draft(project_id=project_id, source_id=source_id, duration=duration, words=words,
-                                  clones=clones)
+                                  clones=clones, captions=payload.get("captions") is not False)
         assets = {"status": "not_generated"}
         try:
             from .timeline_asset_storage import store_timeline_assets

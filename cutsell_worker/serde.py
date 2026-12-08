@@ -500,18 +500,57 @@ def _color_adjust_from(raw):
 FONT_FILE_SUFFIXES = (".ttf", ".otf")
 
 
+BACKGROUND_VIDEO_SUFFIXES = (".mp4", ".mov", ".m4v")
+
+
+def _background_person(raw):
+    """Green screen v3 (PO 8 Dec): where she is over the background after moving herself with her fingers --
+    x / y = offset of her centre as a fraction of the frame (right / down positive), scale, rotation in degrees."""
+    if raw in (None, "", {}):
+        return None
+    if not isinstance(raw, dict):
+        raise ValueError("background.person must be an object")
+
+    def number(key, default, low, high):
+        try:
+            value = float(raw.get(key, default))
+        except (TypeError, ValueError):
+            raise ValueError(f"background.person.{key} must be a number") from None
+        if value != value:   # NaN
+            raise ValueError(f"background.person.{key} must be a number")
+        return round(min(high, max(low, value)), 4)
+
+    person = {"x": number("x", 0.0, -1.0, 1.0), "y": number("y", 0.0, -1.0, 1.0),
+              "scale": number("scale", 1.0, 0.3, 3.0), "rotation": number("rotation", 0.0, -180.0, 180.0)}
+    return None if person == {"x": 0.0, "y": 0.0, "scale": 1.0, "rotation": 0.0} else person
+
+
 def _background(raw):
-    """Green screen: {"kind": "photo", "uri": ".jpg"} or {"kind": "color", "color": "RRGGBB"}, or None."""
+    """Green screen: {"kind": "photo", "uri": ".jpg"}, {"kind": "video", "uri": ".mp4|.mov", "sound": bool}
+    (v3, PO 8 Dec: plays in a loop behind her) or {"kind": "color", "color": "RRGGBB"}, or None. Any kind may carry
+    "person" (where she was moved with her fingers)."""
     if raw in (None, "", {}):
         return None
     if not isinstance(raw, dict):
         raise ValueError("background must be an object")
     kind = str(raw.get("kind") or "")
-    if kind == "photo" and str(raw.get("uri") or "").lower().endswith((".jpg", ".jpeg")):
-        return {"kind": "photo", "uri": str(raw["uri"]), "media_id": str(raw.get("media_id") or "")[:120]}
-    if kind == "color" and re.fullmatch(r"[0-9A-Fa-f]{6}", str(raw.get("color") or "")):
-        return {"kind": "color", "color": str(raw["color"]).upper()}
-    raise ValueError("background must be {kind: photo, uri: a .jpg} or {kind: color, color: RRGGBB}")
+    uri = str(raw.get("uri") or "")
+    if kind == "photo" and uri.lower().endswith((".jpg", ".jpeg")):
+        out = {"kind": "photo", "uri": uri, "media_id": str(raw.get("media_id") or "")[:120]}
+    elif kind == "video" and uri.lower().endswith(BACKGROUND_VIDEO_SUFFIXES):
+        out = {"kind": "video", "uri": uri, "media_id": str(raw.get("media_id") or "")[:120],
+               "sound": bool(raw.get("sound") is True)}
+    elif kind == "color" and re.fullmatch(r"[0-9A-Fa-f]{6}", str(raw.get("color") or "")):
+        out = {"kind": "color", "color": str(raw["color"]).upper()}
+    else:
+        raise ValueError("background must be {kind: photo, uri: a .jpg}, {kind: video, uri: a .mp4 or .mov} "
+                         "or {kind: color, color: RRGGBB}")
+    person = _background_person(raw.get("person"))
+    if person:
+        out["person"] = person
+    if str(raw.get("edge") or "soft") == "sharp":   # the camera's Edge switch: a crisper outline of her
+        out["edge"] = "sharp"
+    return out
 
 
 def _caption_animation(raw) -> str:
