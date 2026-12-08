@@ -502,6 +502,8 @@ struct HomeV2View: View {
     let selectTab: (MainTab) -> Void
     var askPromoting: (PromotingPurpose, @escaping () -> Void) -> Void = { _, then in then() }
     var onShopBoard: () -> Void = {}
+    /// Green screen v3 (PO 8 Dec): its camera (Upload = with her gallery open first).
+    var onGreenScreen: (Bool) -> Void = { _ in }
     /// Batch and Plan (3 Dec): Single (one video) or Multiple (2 to 10) -- cut clean, then Plan my week with them.
     var onBatchPlan: (CreateMode) -> Void = { _ in }
 
@@ -510,8 +512,6 @@ struct HomeV2View: View {
     @ObservedObject private var account = AccountProfile.shared
     @EnvironmentObject private var appState: AppState
     @State private var voiceOverSoon = false
-    /// Green screen (6 Dec, Figma 3201:837): the background screen, then this step (the gallery or the camera).
-    @State private var greenScreenNext: GreenScreenStep?
     /// Auto-anuncio (Figma 3202:217): the shot list before recording (can be turned off).
     @State private var shotListNext: GreenScreenStep?
     private var modeChosen: Bool { menu.modeChosen }
@@ -565,16 +565,11 @@ struct HomeV2View: View {
             CreateWithMenu(selected: modeChosen ? menu.mode : nil) { mode in
                 withAnimation(.easeOut(duration: 0.25)) { menu.mode = mode; menu.modeChosen = true }
                 menu.showMenu = false
+                // Green screen v3 (PO 8 Dec): the card opens its camera straight away.
+                if mode == .greenScreen { DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { onGreenScreen(false) } }
             }
             .presentationDetents([.large])              // 7 Dec (PO): back to the cards
             .presentationDragIndicator(.visible)
-        }
-        .fullScreenCover(item: $greenScreenNext) { step in
-            GreenScreenStartView(onContinue: {
-                greenScreenNext = nil
-                // After the cover has gone (the gallery / camera is presented by the screen under Home).
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { step.run() }
-            }, onClose: { greenScreenNext = nil })
         }
         .sheet(item: $shotListNext) { step in
             ShotListSheet(onRecord: {
@@ -755,9 +750,8 @@ struct HomeV2View: View {
         case .voiceover:
             cameraButtons(record: { voiceOverSoon = true }, upload: { voiceOverSoon = true })
         case .greenScreen:
-            // 6 Dec (PO): she picks the background first, then records or chooses her video.
-            cameraButtons(record: { askPromoting(.record) { greenScreenNext = GreenScreenStep { withShotList(onRecord) } } },
-                          upload: { askPromoting(.upload(.single)) { greenScreenNext = GreenScreenStep { onUpload(.single) } } })
+            // v3 (PO 8 Dec): the background is chosen in its own camera (free, no product question, no Clean Cut).
+            cameraButtons(record: { onGreenScreen(false) }, upload: { onGreenScreen(true) })
         case .clon:
             // 7 Dec (PO): Split screen (was Clon) is made only with the CutSell camera, so no Upload.
             cameraButtons(record: { askPromoting(.record) { CreateMenuState.shared.cloneNext = true; onRecord() } }, upload: nil)

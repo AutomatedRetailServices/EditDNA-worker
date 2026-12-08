@@ -547,6 +547,17 @@ final class DraftPlaybackController: ObservableObject {
             if composition.duration > cutEnd {
                 composition.removeTimeRange(CMTimeRange(start: cutEnd, end: composition.duration))
             }
+            // Green screen v3 (8 Dec): her background (a photo, a colour or a video in a loop) and where she is.
+            var look = model.hasGreenScreen ? await model.greenScreenLook() : nil
+            look?.live = GreenScreenLive.editor
+            if superseded() { return }
+            if let soundFile = model.greenScreenSoundFile,
+               let track = await GreenScreenSound.insert(soundFile, into: composition, length: CMTimeGetSeconds(cutEnd)) {
+                if superseded() { return }
+                let parameters = AVMutableAudioMixInputParameters(track: track)
+                parameters.setVolume(GreenScreenSound.level * Float(master), at: .zero)
+                mixInputs.append(parameters)
+            }
             let item = AVPlayerItem(asset: composition)
             // Two-shot transitions (crossfade, wipes, slides): a second track with the other part's frames, blended
             // like the export (ExportFrameRenderer / MatchMotor.crossFrame).
@@ -595,21 +606,15 @@ final class DraftPlaybackController: ObservableObject {
                     crossComposition = PreviewCross.videoComposition(
                         turns: turns, crosses: crosses, mainTrack: videoCompositionTrack.trackID, crossTrack: crossTrack.trackID,
                         duration: cutEnd, cube: model.colorFilterURI.flatMap { ColorFilterStore.shared.cube(for: $0) },
-                        grade: model.colorAdjust,
-                        backdrop: model.greenScreenBackdrop(box: CGRect(origin: .zero, size: CGSize(width: upright.width.rounded(),
-                                                                                                  height: upright.height.rounded()))))
+                        grade: model.colorAdjust, look: look)
                 }
             }
-            if crossComposition == nil, model.hasGreenScreen, let first = turns.first {
+            if crossComposition == nil, let look, !turns.isEmpty {
                 // Green screen without two-shot transitions: the same compositor, her cut out over the backdrop.
-                let upright = PreviewOrientation.upright(first.naturalSize, first.transform)
-                if let backdrop = model.greenScreenBackdrop(box: CGRect(origin: .zero, size: CGSize(width: upright.width.rounded(),
-                                                                                                    height: upright.height.rounded()))) {
-                    crossComposition = PreviewCross.videoComposition(
-                        turns: turns, crosses: [], mainTrack: videoCompositionTrack.trackID, crossTrack: nil,
-                        duration: cutEnd, cube: model.colorFilterURI.flatMap { ColorFilterStore.shared.cube(for: $0) },
-                        grade: model.colorAdjust, backdrop: backdrop)
-                }
+                crossComposition = PreviewCross.videoComposition(
+                    turns: turns, crosses: [], mainTrack: videoCompositionTrack.trackID, crossTrack: nil,
+                    duration: cutEnd, cube: model.colorFilterURI.flatMap { ColorFilterStore.shared.cube(for: $0) },
+                    grade: model.colorAdjust, look: look)
             }
             if let crossComposition {
                 item.videoComposition = crossComposition
@@ -920,7 +925,7 @@ enum PreviewCross {
         let passthroughTrackID = kCMPersistentTrackID_Invalid
         let mainTrack: CMPersistentTrackID
         let crossTrack: CMPersistentTrackID?
-        let backdrop: CIImage?
+        let look: GreenScreenLook?
         let turns: [PreviewOrientation.Segment]
         let crosses: [ExportCross]
         let renderSize: CGSize
@@ -929,10 +934,10 @@ enum PreviewCross {
 
         init(duration: CMTime, mainTrack: CMPersistentTrackID, crossTrack: CMPersistentTrackID?, turns: [PreviewOrientation.Segment],
              crosses: [ExportCross], renderSize: CGSize, cube: (size: Int, data: Data)?, grade: ColorAdjustValues,
-             backdrop: CIImage?) {
+             look: GreenScreenLook?) {
             timeRange = CMTimeRange(start: .zero, duration: duration)
             self.mainTrack = mainTrack; self.crossTrack = crossTrack; self.turns = turns; self.crosses = crosses
-            self.renderSize = renderSize; self.cube = cube; self.grade = grade; self.backdrop = backdrop
+            self.renderSize = renderSize; self.cube = cube; self.grade = grade; self.look = look
             requiredSourceTrackIDs = [NSNumber(value: mainTrack)] + (crossTrack.map { [NSNumber(value: $0)] } ?? [])
         }
 
@@ -987,8 +992,8 @@ enum PreviewCross {
                             ? MatchMotor.crossFrame(out: picture, next: second, style: cross.style, progress: progress, box: box)
                             : MatchMotor.crossFrame(out: second, next: picture, style: cross.style, progress: progress, box: box)
                     }
-                    if let backdrop = instruction.backdrop {
-                        picture = GreenScreen.apply(picture, backdrop: backdrop, box: box, quality: .balanced)
+                    if let look = instruction.look {
+                        picture = look.apply(picture, at: time, box: box, quality: .balanced)
                     }
                     image = picture
                 }
@@ -1002,7 +1007,7 @@ enum PreviewCross {
 
     static func videoComposition(turns: [PreviewOrientation.Segment], crosses: [ExportCross], mainTrack: CMPersistentTrackID,
                                  crossTrack: CMPersistentTrackID?, duration: CMTime, cube: (size: Int, data: Data)?,
-                                 grade: ColorAdjustValues, backdrop: CIImage? = nil) -> AVVideoComposition? {
+                                 grade: ColorAdjustValues, look: GreenScreenLook? = nil) -> AVVideoComposition? {
         guard let first = turns.first else { return nil }
         let upright = PreviewOrientation.upright(first.naturalSize, first.transform)
         guard upright.width > 0, upright.height > 0 else { return nil }
@@ -1012,7 +1017,7 @@ enum PreviewCross {
         composition.frameDuration = CMTime(value: 1, timescale: 30)
         composition.instructions = [Instruction(duration: duration, mainTrack: mainTrack, crossTrack: crossTrack, turns: turns,
                                                 crosses: crosses, renderSize: composition.renderSize, cube: cube, grade: grade,
-                                                backdrop: backdrop)]
+                                                look: look)]
         return composition
     }
 }

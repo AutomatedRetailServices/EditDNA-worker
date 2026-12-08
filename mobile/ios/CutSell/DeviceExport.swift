@@ -318,17 +318,17 @@ final class DeviceExport: ObservableObject {
         phase = .exporting(0)
 
         // 2) The same timeline, mix and picture as the preview.
+        await model.loadGreenScreen()                                      // her background photo, before the frames
+        let look = model.hasGreenScreen ? await model.greenScreenLook() : nil   // (a video one is downloaded here)
         let built = try await ExportTimeline.build(model: model, assets: assets)
         if let uri = model.colorFilterURI, let link = model.colorFilterLink {
             await ColorFilterStore.shared.load(uri: uri, from: link)      // her colour filter, before the frames
         }
         await model.loadKitCaptionFont()                                   // her caption font, before the frames
-        await model.loadGreenScreen()                                      // her background photo, before the frames
         var plan = ExportFramePlan.make(model: model, timeline: built, fps: fps)
-        let backdrop = model.greenScreenBackdrop(box: CGRect(origin: .zero, size: size))
-        plan.greenScreen = backdrop != nil
+        plan.greenScreen = look != nil
         if model.hasProgressBar { plan.progressBar = built.duration }
-        let renderer = ExportFrameRenderer(size: size, timeline: built, plan: plan, model: model, backdrop: backdrop)
+        let renderer = ExportFrameRenderer(size: size, timeline: built, plan: plan, model: model, look: look)
 
         let videoComposition = AVMutableVideoComposition()
         videoComposition.customVideoCompositorClass = ExportCompositor.self
@@ -666,6 +666,13 @@ struct ExportTimeline {
             await addAudio(url, from: overlay.sourceStart, to: overlay.sourceStart + (overlay.end - overlay.start),
                            at: overlay.start, volume: max(0, min(2, overlay.style.volume)) * master)
         }
+        // Green screen v3 (8 Dec): the background video's own sound under hers when BG sound is on.
+        if let soundFile = model.greenScreenSoundFile,
+           let track = await GreenScreenSound.insert(soundFile, into: composition, length: cutSeconds) {
+            let parameters = AVMutableAudioMixInputParameters(track: track)
+            parameters.setVolume(GreenScreenSound.level * Float(master), at: .zero)
+            mixInputs.append(parameters)
+        }
         if composition.duration > cursor {
             composition.removeTimeRange(CMTimeRange(start: cursor, end: composition.duration))
         }
@@ -820,10 +827,10 @@ final class ExportFrameRenderer: @unchecked Sendable {
     private var generators: [String: AVAssetImageGenerator] = [:]
     private var photos: [String: UIImage] = [:]
 
-    private let backdrop: CIImage?
+    private let look: GreenScreenLook?
 
-    init(size: CGSize, timeline: ExportTimeline, plan: ExportFramePlan, model: DraftEditorViewModel, backdrop: CIImage? = nil) {
-        self.size = size; self.timeline = timeline; self.plan = plan; self.model = model; self.backdrop = backdrop
+    init(size: CGSize, timeline: ExportTimeline, plan: ExportFramePlan, model: DraftEditorViewModel, look: GreenScreenLook? = nil) {
+        self.size = size; self.timeline = timeline; self.plan = plan; self.model = model; self.look = look
     }
 
     func render(time: Double, source: CVPixelBuffer?, cross crossSource: CVPixelBuffer? = nil, into output: CVPixelBuffer) {
@@ -851,7 +858,7 @@ final class ExportFrameRenderer: @unchecked Sendable {
                     ? MatchMotor.crossFrame(out: picture, next: other, style: cross.style, progress: progress, box: frame)
                     : MatchMotor.crossFrame(out: other, next: picture, style: cross.style, progress: progress, box: frame)
             }
-            if let backdrop { picture = GreenScreen.apply(picture, backdrop: backdrop, box: frame, quality: .accurate) }
+            if let look { picture = look.apply(picture, at: time, box: frame, quality: .accurate) }
             image = picture.composited(over: image)
         }
         if !params.layerKey.isEmpty, let layer = layer(for: params, time: time) {

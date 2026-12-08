@@ -337,24 +337,42 @@ enum GreenScreen {
     }
 
     /// Her (the person in `picture`) over `backdrop`. The picture is returned unchanged when no person is found.
+    /// Green screen v3 (8 Dec): `person` = where she moved herself (only she moves, never her room); `sharpEdge` =
+    /// the camera's Edge switch (a crisper outline).
     static func apply(_ picture: CIImage, backdrop: CIImage, box: CGRect,
-                      quality: VNGeneratePersonSegmentationRequest.QualityLevel = .balanced) -> CIImage {
+                      quality: VNGeneratePersonSegmentationRequest.QualityLevel = .balanced,
+                      person: PersonPlacement = PersonPlacement(), sharpEdge: Bool = false) -> CIImage {
+        guard let mask = mask(of: picture, box: box, quality: quality, sharpEdge: sharpEdge) else {
+            return person.isIdentity ? picture : backdrop.cropped(to: box)
+        }
+        if person.isIdentity {
+            return picture.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: backdrop,
+                                                                         kCIInputMaskImageKey: mask]).cropped(to: box)
+        }
+        let clear = CIImage(color: .clear).cropped(to: box)
+        let her = picture.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: clear,
+                                                                        kCIInputMaskImageKey: mask]).cropped(to: box)
+        return her.transformed(by: person.transform(in: box)).composited(over: backdrop).cropped(to: box)
+    }
+
+    /// Her outline in `box` (white = her), enlarged smoothly from Vision's small mask; nil when no person is found.
+    static func mask(of picture: CIImage, box: CGRect, quality: VNGeneratePersonSegmentationRequest.QualityLevel,
+                     sharpEdge: Bool = false) -> CIImage? {
         let request = VNGeneratePersonSegmentationRequest()
         request.qualityLevel = quality
         request.outputPixelFormat = kCVPixelFormatType_OneComponent8
         let handler = VNImageRequestHandler(ciImage: picture.cropped(to: box), options: [:])
-        guard (try? handler.perform([request])) != nil, let buffer = request.results?.first?.pixelBuffer else { return picture }
+        guard (try? handler.perform([request])) != nil, let buffer = request.results?.first?.pixelBuffer else { return nil }
         let small = CIImage(cvPixelBuffer: buffer)
         // 7 Dec (PO's screenshot: the edge came out in little squares): the low-resolution mask is enlarged with a
         // smooth filter and its edge softened a little, instead of being stretched pixel by pixel.
         let sx = box.width / small.extent.width, sy = box.height / small.extent.height
-        let mask = small.clampedToExtent()
+        let soften = sharpEdge ? max(0.6, min(sx, sy) * 0.25) : max(1.0, min(sx, sy) * 0.6)
+        return small.clampedToExtent()
             .applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: sy, kCIInputAspectRatioKey: sx / sy])
-            .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: max(1.0, min(sx, sy) * 0.6)])
+            .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: soften])
             .cropped(to: CGRect(x: 0, y: 0, width: box.width, height: box.height))
             .transformed(by: CGAffineTransform(translationX: box.minX, y: box.minY))
-        return picture.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: backdrop,
-                                                                     kCIInputMaskImageKey: mask]).cropped(to: box)
     }
 }
 
@@ -419,14 +437,6 @@ extension DraftEditorViewModel {
         return ColorAdjustValues(exposure: o["exposure"]?.doubleValue ?? 0, contrast: o["contrast"]?.doubleValue ?? 0,
                                  saturation: o["saturation"]?.doubleValue ?? 0, temperature: o["temperature"]?.doubleValue ?? 0,
                                  vignette: o["vignette"]?.doubleValue ?? 0)
-    }
-
-    /// Green screen (draft `background`): the backdrop in a `box`, once her photo is on this iPhone; nil = her own.
-    func greenScreenBackdrop(box: CGRect) -> CIImage? {
-        guard let bg = displayDraft?["background"]?.objectValue else { return nil }
-        if bg["kind"]?.stringValue == "color" { return GreenScreen.backdrop(photo: nil, colorHex: bg["color"]?.stringValue, box: box) }
-        guard let uri = bg["uri"]?.stringValue, let photo = BackgroundStore.shared.image(for: uri) else { return nil }
-        return GreenScreen.backdrop(photo: photo, colorHex: nil, box: box)
     }
 
     var hasGreenScreen: Bool { displayDraft?["background"]?.objectValue != nil }

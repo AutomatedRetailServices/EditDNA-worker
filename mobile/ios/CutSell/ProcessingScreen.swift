@@ -56,6 +56,10 @@ struct CutProgressView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        // Green screen v3 (PO 8 Dec): "pasa directo a edit" -- the editor opens by itself once it is ready.
+        .onChange(of: cut?.isReady == true) { _, ready in
+            if ready, let projectID, GreenScreenChoice.isProject(projectID) { openEditor = true }
+        }
         .onAppear { tracker.visibleProjectID = projectID }
         .onChange(of: projectID) { _, id in tracker.visibleProjectID = id }
         .onDisappear { if tracker.visibleProjectID == projectID { tracker.visibleProjectID = nil } }

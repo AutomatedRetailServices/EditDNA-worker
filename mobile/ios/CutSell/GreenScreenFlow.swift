@@ -1,28 +1,37 @@
+import AVFoundation
 import PhotosUI
 import SwiftUI
 import UIKit
 
-// MARK: - Green screen mode (6 Dec 2026, PO; Figma 3201:837 start, 3201:885 editor panel)
+// MARK: - Green screen mode
 //
-// She picks the background BEFORE choosing her video (one of her photos or a colour). The pick travels with the
-// job like "What are you promoting?": when the project is created it is kept for that project, and the first time
-// the editor opens that cut the photo is uploaded to the project and the draft gets `background`. The cut-out
-// itself is done on the iPhone (GreenScreen in MatchMotor.swift): free, no server cost.
+// 6 Dec 2026 (PO): her photo behind her, cut out on the iPhone (GreenScreen in MatchMotor.swift): free.
+// v3, 8 Dec (PO; Figma 3221:2 camera, 3223:2 / 3223:60 editor, 3226:2 Export): the camera opens straight from
+// Create with; she picks a photo or a VIDEO there and sees herself on it live; her video goes straight to Edit
+// (no Clean Cut, no captions); in Edit the "Green screen" button changes the background and she moves herself with
+// her fingers. No colours any more (old drafts with a colour still draw).
 
 enum GreenScreenChoice {
     struct Pick: Codable, Equatable {
-        /// "photo" (a .jpg on this iPhone, in `folder`) or "color" (RRGGBB).
+        /// "photo" (a .jpg on this iPhone, in `folder`), "video" (a .mov / .mp4 there) or "color" (RRGGBB, old).
         var kind: String
         var file: String?
         var color: String?
         var name: String
+        /// A video's first frame (.jpg in `folder`) and its length, for the tiles.
+        var thumb: String? = nil
+        var seconds: Double? = nil
+        /// The camera's BG sound (a video's own sound under hers) and Edge (a crisper outline).
+        var sound: Bool? = nil
+        var sharpEdge: Bool? = nil
 
         var localURL: URL? { file.map { GreenScreenChoice.folder.appendingPathComponent($0) } }
-    }
+        var thumbURL: URL? { thumb.map { GreenScreenChoice.folder.appendingPathComponent($0) } }
+        var isVideo: Bool { kind == "video" }
 
-    /// Plain colours (the Colors tab). Not drawn in Figma: shown with the same tiles as My photos.
-    static let colors: [(hex: String, name: String)] = [("FFFFFF", "White"), ("0B1020", "Black"),
-                                                        ("1B46FA", "Blue"), ("FFB3D9", "Pink")]
+        /// The same background (the switches aside).
+        func same(_ other: Pick?) -> Bool { other.map { $0.kind == kind && $0.file == file && $0.color == color } ?? false }
+    }
 
     /// The pick of the Green screen flow being opened now; captured by each job when it is made.
     nonisolated(unsafe) static var current: Pick?
@@ -34,7 +43,7 @@ enum GreenScreenChoice {
         return url
     }()
 
-    // MARK: Her background photos (newest first)
+    // MARK: Her backgrounds (newest first): photos and videos
 
     private static let libraryKey = "greenscreen.library.v1"
 
@@ -44,8 +53,16 @@ enum GreenScreenChoice {
                   let list = try? JSONDecoder().decode([Pick].self, from: data) else { return [] }
             return list.filter { $0.localURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
         }
-        set { UserDefaults.standard.set(try? JSONEncoder().encode(Array(newValue.prefix(12))), forKey: libraryKey) }
+        set {
+            let photos = newValue.filter { $0.kind == "photo" }.prefix(12)
+            let videos = newValue.filter { $0.kind == "video" }.prefix(12)
+            let kept = newValue.filter { pick in photos.contains(pick) || videos.contains(pick) }
+            UserDefaults.standard.set(try? JSONEncoder().encode(kept), forKey: libraryKey)
+        }
     }
+
+    static var photos: [Pick] { library.filter { $0.kind == "photo" } }
+    static var videos: [Pick] { library.filter { $0.kind == "video" } }
 
     /// Saves her photo as a .jpg (max 1920 px, the server only accepts .jpg backgrounds) and adds it first.
     @discardableResult
@@ -59,6 +76,37 @@ enum GreenScreenChoice {
         return pick
     }
 
+    /// Keeps her video (moved into `folder`), its first frame and its length; adds it first.
+    @discardableResult
+    static func addVideo(_ url: URL, name: String) async -> Pick? {
+        let suffix = url.pathExtension.isEmpty ? "mov" : url.pathExtension.lowercased()
+        let id = UUID().uuidString.prefix(8)
+        let file = "bgv_\(id).\(suffix)", thumb = "bgv_\(id).jpg"
+        let destination = folder.appendingPathComponent(file)
+        do {
+            try? FileManager.default.removeItem(at: destination)
+            try FileManager.default.moveItem(at: url, to: destination)
+        } catch {
+            guard (try? FileManager.default.copyItem(at: url, to: destination)) != nil else { return nil }
+        }
+        let asset = AVURLAsset(url: destination)
+        guard let seconds = try? await asset.load(.duration).seconds, seconds > 0.1,
+              (try? await asset.loadTracks(withMediaType: .video).first) != nil else {
+            try? FileManager.default.removeItem(at: destination)
+            return nil
+        }
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 400, height: 400)
+        if let frame = try? await generator.image(at: CMTime(seconds: min(0.2, seconds / 2), preferredTimescale: 600)).image,
+           let jpg = UIImage(cgImage: frame).jpegData(compressionQuality: 0.8) {
+            try? jpg.write(to: folder.appendingPathComponent(thumb))
+        }
+        let pick = Pick(kind: "video", file: file, color: nil, name: name, thumb: thumb, seconds: seconds)
+        library = [pick] + library
+        return pick
+    }
+
     static func resized(_ image: UIImage, longSide: CGFloat) -> UIImage {
         let size = image.size
         let scale = min(1, longSide / max(size.width, size.height, 1))
@@ -66,6 +114,12 @@ enum GreenScreenChoice {
         let format = UIGraphicsImageRendererFormat.default()
         format.scale = 1
         return UIGraphicsImageRenderer(size: target, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: target)) }
+    }
+
+    /// "▶ 0:12" on a video tile.
+    static func clock(_ seconds: Double?) -> String {
+        let s = Int((seconds ?? 0).rounded())
+        return "▶ \(s / 60):" + String(format: "%02d", s % 60)
     }
 
     // MARK: Pending per project (set when the project is made, used when the editor opens it)
@@ -87,34 +141,71 @@ enum GreenScreenChoice {
         CutSellDiagnostics.log("greenscreen_picked", ["kind": pick.kind])
     }
 
-    /// The draft value for a colour, or for a photo already uploaded to the project (`uri`).
+    // MARK: Projects made in Green screen v3 (straight to Edit, no captions, Export → post or B-roll)
+
+    private static let projectsKey = "greenscreen.v3.projects"
+
+    static func markProject(_ id: String) {
+        var ids = UserDefaults.standard.stringArray(forKey: projectsKey) ?? []
+        guard !ids.contains(id) else { return }
+        ids.append(id)
+        UserDefaults.standard.set(Array(ids.suffix(300)), forKey: projectsKey)
+    }
+
+    static func isProject(_ id: String) -> Bool {
+        (UserDefaults.standard.stringArray(forKey: projectsKey) ?? []).contains(id)
+    }
+
+    /// The draft value for a colour, or for a photo / video already uploaded to the project (`uri`).
     static func draftValue(_ pick: Pick, uri: String? = nil) -> JSONValue? {
-        if pick.kind == "color", let hex = pick.color { return .object(["kind": .string("color"), "color": .string(hex)]) }
-        guard let uri, uri.lowercased().hasSuffix(".jpg") || uri.lowercased().hasSuffix(".jpeg") else { return nil }
-        return .object(["kind": .string("photo"), "uri": .string(uri), "media_id": .string(pick.name)])
+        var value: [String: JSONValue]
+        if pick.kind == "color", let hex = pick.color {
+            value = ["kind": .string("color"), "color": .string(hex)]
+        } else if pick.kind == "video" {
+            guard let uri, [".mp4", ".mov", ".m4v"].contains(where: uri.lowercased().hasSuffix) else { return nil }
+            value = ["kind": .string("video"), "uri": .string(uri), "media_id": .string(pick.name),
+                     "sound": .bool(pick.sound == true)]
+        } else {
+            guard let uri, uri.lowercased().hasSuffix(".jpg") || uri.lowercased().hasSuffix(".jpeg") else { return nil }
+            value = ["kind": .string("photo"), "uri": .string(uri), "media_id": .string(pick.name)]
+        }
+        if pick.sharpEdge == true { value["edge"] = .string("sharp") }
+        return .object(value)
     }
 }
 
 extension DraftEditorViewModel {
-    /// Puts `pick` behind her in this cut (uploads the photo to the project first). Returns false when it failed.
+    /// Puts `pick` behind her in this cut (uploads the photo / video to the project first), keeping where she was
+    /// moved. Returns false when it failed.
     @discardableResult
     func applyGreenScreen(_ pick: GreenScreenChoice.Pick) async -> Bool {
         var uri: String?
-        if pick.kind == "photo" {
+        if pick.kind == "photo" || pick.kind == "video" {
             guard let local = pick.localURL else { return false }
             do {
                 uri = try await OverlayUploadManager.shared.upload(fileURL: local, projectID: project.projectID,
                                                                    session: session).uri
             } catch {
-                CutSellDiagnostics.log("greenscreen_upload_failed", Retry.fields(error, [:]))
+                CutSellDiagnostics.log("greenscreen_upload_failed", Retry.fields(error, ["kind": pick.kind]))
                 return false
             }
-            if let uri, let image = CIImage(contentsOf: local, options: [.applyOrientationProperty: true]) {
-                BackgroundStore.shared.put(uri: uri, image: image)   // the preview draws it right away
+            if let uri {
+                if pick.kind == "video" {
+                    BackdropVideoStore.shared.put(uri: uri, file: local)      // the preview plays it right away
+                } else if let image = CIImage(contentsOf: local, options: [.applyOrientationProperty: true]) {
+                    BackgroundStore.shared.put(uri: uri, image: image)
+                }
             }
         }
-        guard let value = GreenScreenChoice.draftValue(pick, uri: uri) else { return false }
-        await setDraftValue("background", value)
+        guard case .object(var value)? = GreenScreenChoice.draftValue(pick, uri: uri) else { return false }
+        let person = greenScreenPerson
+        if !person.isIdentity { value["person"] = person.json }
+        if pick.sharpEdge == nil, displayDraft?["background"]?["edge"]?.stringValue == "sharp" { value["edge"] = .string("sharp") }
+        if pick.sound == nil, pick.kind == "video", displayDraft?["background"]?["sound"]?.boolValue == true {
+            value["sound"] = .bool(true)
+        }
+        await setDraftValue("background", .object(value))
+        CutSellDiagnostics.log("greenscreen_applied", ["kind": pick.kind])
         return true
     }
 
@@ -129,277 +220,411 @@ extension DraftEditorViewModel {
         if hasGreenScreen { GreenScreenChoice.pending[id] = nil; return }
         if await applyGreenScreen(pick) { GreenScreenChoice.pending[id] = nil }
     }
+
+    /// The uri of the photo / video behind her now (to show its tile as chosen).
+    var greenScreenURI: String? { displayDraft?["background"]?["uri"]?.stringValue }
+    var greenScreenKind: String? { displayDraft?["background"]?["kind"]?.stringValue }
 }
 
-// MARK: - Start screen (Figma 3201:837)
+// MARK: - The tiles (camera tray and editor panel): "+" Add, then her photos or videos
 
-struct GreenScreenStartView: View {
-    /// The button's next step (the gallery or the camera); `GreenScreenChoice.current` is set first.
-    let onContinue: () -> Void
-    let onClose: () -> Void
+/// Figma 3221:2 / 3223:2: Add first, then her backgrounds; a video shows "▶ 0:12"; the chosen one has a blue ring.
+struct GreenScreenTiles: View {
+    let videos: Bool
+    let items: [GreenScreenChoice.Pick]
+    let chosen: GreenScreenChoice.Pick?
+    var busy: GreenScreenChoice.Pick? = nil
+    var size: CGFloat = 76
+    var addLabel: String? = "Add"
+    @Binding var adding: PhotosPickerItem?
+    let onPick: (GreenScreenChoice.Pick) -> Void
 
-    @State private var tab = 0          // 0 My photos, 1 Colors
-    @State private var photos: [GreenScreenChoice.Pick] = GreenScreenChoice.library
-    @State private var chosen: GreenScreenChoice.Pick?
-    @State private var adding: PhotosPickerItem?
-
-    private static let ink = Color(fixed: 0x0B1020), gray = Color(fixed: 0x6B7385), blue = Color(fixed: 0x1B46FA)
-    static let tips = ["Stand one step away from the wall", "Good light on your face",
-                       "Wear a color different from your background", "Works best with one person on camera"]
+    static let blue = Color(fixed: 0x1B46FA)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button(action: onClose) {
-                Text("✕").font(CS.jakarta(18, .bold)).foregroundStyle(Self.ink).frame(width: 34, height: 34, alignment: .leading)
-            }
-            .buttonStyle(.plain).padding(.top, 10).accessibilityIdentifier("greenScreenClose")
-            HStack(spacing: 12) {
-                Text(L10n.tr("Green screen")).font(CS.jakarta(32, .heavy)).foregroundStyle(Self.ink)
-                Text(L10n.tr("NEW")).font(CS.jakarta(12, .heavy)).foregroundStyle(.white)
-                    .frame(width: 43, height: 19).background(Self.blue, in: RoundedRectangle(cornerRadius: 4))
-            }
-            .padding(.top, 10)
-            Text(L10n.tr("A new background behind you: your photo or a color."))
-                .font(CS.jakarta(15, .medium)).foregroundStyle(Self.gray).fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 10)
-            segmented.padding(.top, 18)
-            Text(L10n.tr("Pick your background")).font(CS.jakarta(15, .bold)).foregroundStyle(Self.ink).padding(.top, 18)
-            tiles.padding(.top, 9)
-            tipsCard.padding(.top, 20)
-            Spacer(minLength: 12)
-            Button {
-                GreenScreenChoice.current = chosen
-                onContinue()
-            } label: {
-                Text(L10n.tr("Choose your video")).font(CS.jakarta(16, .bold)).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity).frame(height: 52)
-                    .background(CS.ctaGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            }
-            .buttonStyle(BubblePress()).disabled(chosen == nil).opacity(chosen == nil ? 0.5 : 1)
-            .accessibilityIdentifier("greenScreenContinue")
-            .padding(.bottom, 24)
-        }
-        .padding(.horizontal, 24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color.white.ignoresSafeArea())
-        .onAppear { if chosen == nil { chosen = photos.first } }
-        .onChange(of: adding) { _, item in
-            guard let item else { return }
-            Task {
-                if let data = try? await item.loadTransferable(type: Data.self),
-                   let pick = GreenScreenChoice.addPhoto(data, name: "Photo \(photos.count + 1)") {
-                    photos = GreenScreenChoice.library
-                    chosen = pick
-                }
-                adding = nil
-            }
-        }
-    }
-
-    private var segmented: some View {
-        HStack(spacing: 6) {
-            ForEach(Array(["My photos", "Colors"].enumerated()), id: \.offset) { index, title in
-                Button { tab = index } label: {
-                    Text(L10n.tr(title)).font(CS.jakarta(14, .bold)).foregroundStyle(tab == index ? .white : Self.gray)
-                        .frame(maxWidth: .infinity).frame(height: 36)
-                        .background(tab == index ? Self.blue : .clear, in: RoundedRectangle(cornerRadius: 18))
-                }
-                .buttonStyle(.plain).accessibilityIdentifier(index == 0 ? "greenScreenPhotos" : "greenScreenColors")
-            }
-        }
-        .padding(4).frame(height: 44)
-        .background(Color(fixed: 0xF0F0F7), in: RoundedRectangle(cornerRadius: 22))
-    }
-
-    /// Four tiles 78×104 (picture 62×64 inside, name under it), as in Figma.
-    private var tiles: some View {
-        HStack(spacing: 10) {
-            if tab == 0 {
-                ForEach(photos.prefix(3), id: \.file) { pick in
-                    tile(name: pick.name, on: chosen == pick, action: { chosen = pick }) {
-                        if let url = pick.localURL, let image = UIImage(contentsOfFile: url.path) {
-                            Image(uiImage: image).resizable().scaledToFill()
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 10) {
+                PhotosPicker(selection: $adding, matching: videos ? .videos : .images) {
+                    VStack(spacing: 4) {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(fixed: 0xF3F5F9))
+                            .overlay(Text("+").font(CS.jakarta(26, .semibold)).foregroundStyle(Color(fixed: 0x3A4152)))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color(fixed: 0xE5E8F0), lineWidth: 1))
+                            .frame(width: size, height: size)
+                        if let addLabel {
+                            Text(L10n.tr(addLabel)).font(CS.jakarta(11, .semibold)).foregroundStyle(Color(fixed: 0x3A4152))
                         }
                     }
                 }
-                PhotosPicker(selection: $adding, matching: .images) {
-                    tileBody(name: "+ Add", on: false) { Color(fixed: 0xF2F5FA).overlay(Text("+").font(CS.jakarta(26, .semibold)).foregroundStyle(Color(fixed: 0x3A4152))) }
-                }
-                .accessibilityIdentifier("greenScreenAdd")
-                if photos.count < 3 { Spacer(minLength: 0) }
-            } else {
-                ForEach(GreenScreenChoice.colors, id: \.hex) { colour in
-                    let pick = GreenScreenChoice.Pick(kind: "color", file: nil, color: colour.hex, name: colour.name)
-                    tile(name: colour.name, on: chosen == pick, action: { chosen = pick }) {
-                        Color(fixed: UInt32(colour.hex, radix: 16) ?? 0)
-                    }
+                .accessibilityIdentifier(videos ? "greenScreenAddVideo" : "greenScreenAddPhoto")
+                ForEach(items, id: \.file) { pick in
+                    Button { onPick(pick) } label: { tile(pick) }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("greenScreenTile")
                 }
             }
+            .padding(.vertical, 2).padding(.horizontal, 1)
         }
     }
 
-    private func tile<Picture: View>(name: String, on: Bool, action: @escaping () -> Void,
-                                     @ViewBuilder picture: () -> Picture) -> some View {
-        Button(action: action) { tileBody(name: name, on: on, picture: picture) }.buttonStyle(.plain)
-    }
-
-    private func tileBody<Picture: View>(name: String, on: Bool, @ViewBuilder picture: () -> Picture) -> some View {
-        VStack(spacing: 6) {
-            picture().frame(width: 62, height: 64).clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(fixed: 0xE5E8F0), lineWidth: 1))
-            Text(L10n.tr(name)).font(CS.jakarta(12, .bold)).foregroundStyle(on ? Self.blue : Self.ink).lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .padding(.top, 8).frame(width: 78, height: 104, alignment: .top)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? Self.blue : Color(fixed: 0xE5E8F0), lineWidth: on ? 2 : 1))
-    }
-
-    private var tipsCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            ForEach(Self.tips, id: \.self) { tip in
-                HStack(alignment: .top, spacing: 10) {
-                    Text("✓").font(CS.jakarta(12, .bold)).foregroundStyle(.white)
-                        .frame(width: 20, height: 20).background(Self.blue, in: Circle())
-                    Text(L10n.tr(tip)).font(CS.jakarta(15, .medium)).foregroundStyle(Self.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+    private func tile(_ pick: GreenScreenChoice.Pick) -> some View {
+        let on = pick.same(chosen)
+        return ZStack(alignment: .bottomLeading) {
+            Group {
+                if let url = pick.isVideo ? pick.thumbURL : pick.localURL, let image = UIImage(contentsOfFile: url.path) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    Color(fixed: 0xDDE3EE)
                 }
             }
+            .frame(width: size, height: size).clipped()
+            if pick.isVideo {
+                Text(verbatim: GreenScreenChoice.clock(pick.seconds)).font(CS.jakarta(10, .bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 6).frame(height: 18).background(Color.black.opacity(0.55), in: Capsule())
+                    .padding(5)
+            }
+            if busy?.same(pick) == true {
+                Color.black.opacity(0.35)
+                ProgressView().tint(.white).frame(width: size, height: size)
+            }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(fixed: 0xE5E8F0), lineWidth: 1))
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .stroke(on ? Self.blue : Color(fixed: 0xE5E8F0), lineWidth: on ? 2.5 : 1))
     }
 }
 
-// MARK: - Editor panel "Background" (Figma 3201:885)
+/// Off | Photos | Videos (Figma: the blue pill on the chosen one).
+struct GreenScreenTabs: View {
+    enum Tab: Int, CaseIterable { case off, photos, videos }
+    @Binding var tab: Tab
+    var order: [Tab] = [.off, .photos, .videos]
+    var height: CGFloat = 40
 
-struct BackgroundPanelV5: View {
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(order, id: \.self) { item in
+                Button { tab = item } label: {
+                    Text(L10n.tr(Self.title(item))).font(CS.jakarta(13, .bold))
+                        .foregroundStyle(tab == item ? .white : Color(fixed: 0x3A4152))
+                        .frame(maxWidth: .infinity).frame(height: height - 8)
+                        .background(tab == item ? GreenScreenTiles.blue : .clear, in: Capsule())
+                }
+                .buttonStyle(.plain).accessibilityIdentifier("greenScreenTab_\(Self.title(item))")
+            }
+        }
+        .padding(4).frame(height: height)
+        .background(Color(fixed: 0xEEF2F8), in: Capsule())
+    }
+
+    static func title(_ tab: Tab) -> String {
+        switch tab {
+        case .off: return "Off"
+        case .photos: return "Photos"
+        case .videos: return "Videos"
+        }
+    }
+}
+
+// MARK: - Editor panel "Green screen" (Figma 3223:2 / 3223:60)
+
+struct GreenScreenPanelV3: View {
     @ObservedObject var model: DraftEditorViewModel
     let onClose: () -> Void
 
-    @State private var tab: Int          // 0 Off, 1 Your photo, 2 Color
-    @State private var photos: [GreenScreenChoice.Pick] = GreenScreenChoice.library
-    @State private var chosen: GreenScreenChoice.Pick?
+    @State private var tab: GreenScreenTabs.Tab
+    @State private var photos = GreenScreenChoice.photos
+    @State private var videos = GreenScreenChoice.videos
     @State private var adding: PhotosPickerItem?
-    @State private var working = false
+    @State private var busy: GreenScreenChoice.Pick?
+    @State private var failed = false
+    @State private var drag: CGFloat = 0
 
     private static let ink = Color(fixed: 0x0B1020), gray = Color(fixed: 0x6B7385), blue = Color(fixed: 0x1B46FA)
-    private static let label = Color(fixed: 0x3A4152)
 
     init(model: DraftEditorViewModel, onClose: @escaping () -> Void) {
         self.model = model
         self.onClose = onClose
-        let kind = model.displayDraft?["background"]?["kind"]?.stringValue
-        _tab = State(initialValue: kind == "color" ? 2 : (kind == "photo" ? 1 : 1))
+        _tab = State(initialValue: model.greenScreenKind == "video" ? .videos : (model.hasGreenScreen ? .photos : .photos))
     }
+
+    /// The tile of what is behind her now (matched by the file uploaded from this iPhone).
+    private var chosen: GreenScreenChoice.Pick? {
+        guard let uri = model.greenScreenURI else { return nil }
+        let pool = model.greenScreenKind == "video" ? videos : photos
+        return pool.first { pick in
+            if pick.isVideo, let file = pick.localURL { return BackdropVideoStore.shared.file(for: uri) == file }
+            return uri.hasSuffix(pick.file ?? "\u{0}") || UploadedBackgrounds.uri(for: pick) == uri
+        }
+    }
+
+    private var moved: Bool { !model.greenScreenPerson.isIdentity }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(L10n.tr("Background")).font(CS.jakarta(17, .heavy)).foregroundStyle(Self.ink)
-                    Text(L10n.tr("She stays, the background changes")).font(CS.jakarta(12, .medium)).foregroundStyle(Self.gray)
-                }
+            Capsule().fill(Color(fixed: 0xCCD3E5)).frame(width: 40, height: 5)
+                .frame(maxWidth: .infinity).padding(.top, 6)
+            HStack(spacing: 8) {
+                Text(L10n.tr("Green screen")).font(CS.jakarta(17, .heavy)).foregroundStyle(Self.ink)
                 Spacer()
-                Button { apply() } label: {
-                    Group {
-                        if working { ProgressView().tint(.white) } else {
-                            Text(L10n.tr("Apply")).font(CS.jakarta(13, .bold)).foregroundStyle(.white)
-                        }
-                    }
-                    .frame(width: 110, height: 34).background(Self.blue, in: Capsule())
+                Button {
+                    Task { await model.setGreenScreenPerson(PersonPlacement()) }
+                } label: {
+                    Text(verbatim: "↺ " + L10n.tr("Reset")).font(CS.jakarta(14, .bold))
+                        .foregroundStyle(moved ? Self.blue : Color(fixed: 0x99A1B3))
+                        .frame(width: 92, height: 34)
+                        .background(Color.white, in: Capsule())
+                        .overlay(Capsule().stroke(moved ? Self.blue : Color(fixed: 0x99A1B3), lineWidth: 1.5))
                 }
-                .buttonStyle(.plain).disabled(working || (tab != 0 && chosen == nil))
-                .accessibilityIdentifier("backgroundApply")
-            }
-            HStack(spacing: 0) {
-                ForEach(Array(["Off", "Your photo", "Color"].enumerated()), id: \.offset) { index, title in
-                    Button { tab = index; chosen = nil } label: {
-                        Text(L10n.tr(title)).font(CS.jakarta(13, .bold)).foregroundStyle(tab == index ? .white : Self.label)
-                            .frame(maxWidth: .infinity).frame(height: 32)
-                            .background(tab == index ? Self.blue : .clear, in: RoundedRectangle(cornerRadius: 16))
-                    }
-                    .buttonStyle(.plain).accessibilityIdentifier("background_\(index)")
+                .buttonStyle(.plain).disabled(!moved).accessibilityIdentifier("greenScreenReset")
+                Button(action: onClose) {
+                    Text(L10n.tr("Done")).font(CS.jakarta(14, .bold)).foregroundStyle(.white)
+                        .frame(width: 90, height: 34).background(Self.blue, in: Capsule())
                 }
+                .buttonStyle(.plain).accessibilityIdentifier("greenScreenDone")
             }
-            .padding(3).frame(height: 38)
-            .background(Color(fixed: 0xEEF2F8), in: RoundedRectangle(cornerRadius: 19))
+            .padding(.top, 2)
+            Text(L10n.tr("Touch yourself to move, size or turn · Swipe down to close"))
+                .font(CS.jakarta(12, .medium)).foregroundStyle(Self.gray).lineLimit(1).minimumScaleFactor(0.8)
+                .padding(.top, 6)
+            GreenScreenTabs(tab: Binding(get: { tab }, set: { next in
+                tab = next
+                if next == .off { Task { await model.removeGreenScreen() } }
+            }))
             .padding(.top, 12)
-            if tab != 0 { tiles.padding(.top, 12) }
+            if tab != .off {
+                GreenScreenTiles(videos: tab == .videos, items: tab == .videos ? videos : photos, chosen: chosen,
+                                 busy: busy, adding: $adding) { pick in apply(pick) }
+                    .padding(.top, 12)
+            }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 18).padding(.top, 16)
-        .frame(maxWidth: .infinity, alignment: .topLeading).frame(height: 250)
+        .padding(.horizontal, 18).padding(.bottom, 12)
+        .frame(maxWidth: .infinity, alignment: .topLeading).frame(height: 236)
         .background(Color.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color(fixed: 0xE5E8F0), lineWidth: 1))
         .padding(.horizontal, 10)
+        .offset(y: max(0, drag))
+        .gesture(DragGesture(minimumDistance: 12).onChanged { drag = $0.translation.height }.onEnded { value in
+            // Figma 3223:2: swipe down to close (Done does the same).
+            if value.translation.height > 70 || value.predictedEndTranslation.height > 160 { onClose() }
+            withAnimation(.easeOut(duration: 0.2)) { drag = 0 }
+        })
         .onChange(of: adding) { _, item in
             guard let item else { return }
             Task {
-                if let data = try? await item.loadTransferable(type: Data.self),
-                   let pick = GreenScreenChoice.addPhoto(data, name: "Photo \(photos.count + 1)") {
-                    photos = GreenScreenChoice.library
-                    chosen = pick
+                if tab == .videos {
+                    if let imported = try? await item.loadTransferable(type: ImportedVideoFile.self),
+                       let pick = await GreenScreenChoice.addVideo(imported.url, name: "Video \(videos.count + 1)") {
+                        videos = GreenScreenChoice.videos
+                        apply(pick)
+                    }
+                } else if let data = try? await item.loadTransferable(type: Data.self),
+                          let pick = GreenScreenChoice.addPhoto(data, name: "Photo \(photos.count + 1)") {
+                    photos = GreenScreenChoice.photos
+                    apply(pick)
                 }
                 adding = nil
             }
         }
-        .accessibilityIdentifier("backgroundPanel")
-    }
-
-    /// Four tiles 72×72 with the name under them (Figma).
-    private var tiles: some View {
-        HStack(alignment: .top, spacing: 12) {
-            if tab == 1 {
-                ForEach(photos.prefix(3), id: \.file) { pick in
-                    tile(pick) {
-                        if let url = pick.localURL, let image = UIImage(contentsOfFile: url.path) {
-                            Image(uiImage: image).resizable().scaledToFill()
-                        }
-                    }
-                }
-                PhotosPicker(selection: $adding, matching: .images) {
-                    VStack(spacing: 4) {
-                        Color(fixed: 0xF3F5F9).overlay(Text("+").font(CS.jakarta(26, .semibold)).foregroundStyle(Self.label))
-                            .frame(width: 72, height: 72).clipShape(RoundedRectangle(cornerRadius: 14))
-                        Text(" ").font(CS.jakarta(11, .semibold))
-                    }
-                }
-                .accessibilityIdentifier("backgroundAdd")
-            } else {
-                ForEach(GreenScreenChoice.colors, id: \.hex) { colour in
-                    tile(GreenScreenChoice.Pick(kind: "color", file: nil, color: colour.hex, name: colour.name)) {
-                        Color(fixed: UInt32(colour.hex, radix: 16) ?? 0)
-                    }
-                }
-            }
+        .alert(L10n.tr("Couldn't put this background"), isPresented: $failed) {
+            Button(L10n.tr("OK"), role: .cancel) {}
         }
+        .accessibilityIdentifier("greenScreenPanel")
     }
 
-    private func tile<Picture: View>(_ pick: GreenScreenChoice.Pick, @ViewBuilder picture: () -> Picture) -> some View {
-        Button { chosen = pick } label: {
-            VStack(spacing: 4) {
-                picture().frame(width: 72, height: 72).clipShape(RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14)
-                        .stroke(chosen == pick ? Self.blue : Color(fixed: 0xE5E8F0), lineWidth: chosen == pick ? 2 : 1))
-                Text(L10n.tr(pick.name)).font(CS.jakarta(11, .semibold)).foregroundStyle(Self.label).lineLimit(1)
-            }
-            .frame(width: 72)
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func apply() {
-        working = true
+    private func apply(_ pick: GreenScreenChoice.Pick) {
+        guard busy == nil, !pick.same(chosen) else { return }
+        busy = pick
         Task {
-            if tab == 0 {
-                await model.removeGreenScreen()
-            } else if let chosen {
-                _ = await model.applyGreenScreen(chosen)
-            }
-            working = false
-            onClose()
+            let ok = await model.applyGreenScreen(pick)
+            if ok, let uri = model.greenScreenURI { UploadedBackgrounds.remember(pick, uri: uri) }
+            busy = nil
+            failed = !ok
         }
+    }
+}
+
+/// Which of her backgrounds was uploaded to which project file (so its tile shows as chosen).
+enum UploadedBackgrounds {
+    nonisolated(unsafe) private static var map: [String: String] = [:]
+    static func remember(_ pick: GreenScreenChoice.Pick, uri: String) { if let file = pick.file { map[file] = uri } }
+    static func uri(for pick: GreenScreenChoice.Pick) -> String? { pick.file.flatMap { map[$0] } }
+}
+
+// MARK: - Touch yourself to move (Figma 3223:2 hint, 3223:60 while moving)
+
+/// Over the preview while the Green screen panel is open: one finger drags her, two fingers pinch (size) and turn.
+/// The preview follows her fingers live (GreenScreenLive); letting go saves it (one undo step).
+struct GreenScreenGestureLayer: View {
+    @ObservedObject var model: DraftEditorViewModel
+    /// Redraws the paused preview's frame (the compositor reads where she is now).
+    let redraw: () -> Void
+
+    @State private var start: PersonPlacement?
+    @State private var current: PersonPlacement?
+    @State private var drag: CGSize = .zero
+    @State private var pinch: CGFloat = 1
+    @State private var turn: Angle = .zero
+    @State private var hint = true
+
+    var body: some View {
+        GeometryReader { geo in
+            let size = geo.size
+            let shown = current ?? model.greenScreenPerson
+            ZStack {
+                Color.clear.contentShape(Rectangle())
+                if current != nil {
+                    selection(shown, in: size)
+                } else if hint {
+                    touchHint.position(x: size.width / 2 + CGFloat(shown.x) * size.width, y: size.height * 0.55 + CGFloat(shown.y) * size.height)
+                }
+                // Figma: "▶ Your video plays in a loop" (a video behind her) / "Drag · pinch · turn yourself" (moving).
+                if current != nil || model.greenScreenKind == "video" {
+                    Text(verbatim: current != nil ? L10n.tr("Drag · pinch · turn yourself") : "▶ " + L10n.tr("Your video plays in a loop"))
+                        .font(CS.jakarta(11, .bold)).foregroundStyle(.white)
+                        .padding(.horizontal, 12).frame(height: 24)
+                        .background(Color(fixed: 0x0A1020, opacity: 0.75), in: Capsule())
+                        .frame(maxHeight: .infinity, alignment: .top).padding(.top, 10)
+                        .allowsHitTesting(false)
+                }
+            }
+            .gesture(SimultaneousGesture(
+                DragGesture(minimumDistance: 0).onChanged { value in
+                    begin()
+                    drag = value.translation
+                    update(size)
+                }.onEnded { _ in finish() },
+                SimultaneousGesture(
+                    MagnifyGesture().onChanged { value in begin(); pinch = value.magnification; update(size) }
+                        .onEnded { _ in finish() },
+                    RotateGesture().onChanged { value in begin(); turn = value.rotation; update(size) }
+                        .onEnded { _ in finish() })))
+        }
+        .accessibilityIdentifier("greenScreenGestures")
+    }
+
+    /// "☝ Touch to move" on her (Figma 3223:2).
+    private var touchHint: some View {
+        VStack(spacing: 8) {
+            Circle().fill(Color.white.opacity(0.35)).overlay(Circle().stroke(Color.white, lineWidth: 2))
+                .overlay(Text(verbatim: "☝").font(.system(size: 26)))
+                .frame(width: 56, height: 56)
+            Text(L10n.tr("Touch to move")).font(CS.jakarta(12, .bold)).foregroundStyle(.white)
+                .padding(.horizontal, 12).frame(height: 26)
+                .background(Color(fixed: 0x0A1020, opacity: 0.75), in: Capsule())
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// The blue box with corner handles and the turn knob (Figma 3223:60), around her as she is now.
+    private func selection(_ p: PersonPlacement, in size: CGSize) -> some View {
+        let w = size.width * 0.56 * CGFloat(p.scale), h = size.height * 0.75 * CGFloat(p.scale)
+        return ZStack {
+            Rectangle().stroke(Color.white, lineWidth: 1.5).frame(width: w, height: h)
+            ForEach(0..<4, id: \.self) { i in
+                Circle().fill(Color.white).overlay(Circle().stroke(GreenScreenTiles.blue, lineWidth: 1.5))
+                    .frame(width: 10, height: 10)
+                    .offset(x: (i % 2 == 0 ? -1 : 1) * w / 2, y: (i < 2 ? -1 : 1) * h / 2)
+            }
+            Circle().fill(GreenScreenTiles.blue).overlay(Circle().stroke(Color.white, lineWidth: 2))
+                .frame(width: 16, height: 16).offset(y: -h / 2 - 22)
+        }
+        .rotationEffect(.degrees(p.rotation))
+        .position(x: size.width / 2 + CGFloat(p.x) * size.width, y: size.height / 2 + CGFloat(p.y) * size.height)
+        .allowsHitTesting(false)
+    }
+
+    private func begin() {
+        if start == nil { start = model.greenScreenPerson; hint = false }
+    }
+
+    private func update(_ size: CGSize) {
+        guard let start, size.width > 0, size.height > 0 else { return }
+        var next = start
+        next.x = start.x + Double(drag.width / size.width)
+        next.y = start.y + Double(drag.height / size.height)
+        next.scale = start.scale * Double(pinch)
+        next.rotation = start.rotation + turn.degrees
+        next = next.clamped()
+        current = next
+        GreenScreenLive.editor.person = next
+        redraw()
+    }
+
+    private func finish() {
+        guard let done = current else { start = nil; return }
+        start = nil; drag = .zero; pinch = 1; turn = .zero
+        Task {
+            await model.setGreenScreenPerson(done)
+            current = nil
+            GreenScreenLive.editor.person = nil
+            redraw()
+        }
+    }
+}
+
+// MARK: - Export in Green screen mode (Figma 3226:2): post it, or keep it as B-roll
+
+struct GreenScreenExportSheet: View {
+    let onPost: () -> Void
+    let onBroll: () -> Void
+    let onClose: () -> Void
+
+    private static let ink = Color(fixed: 0x0B1020), gray = Color(fixed: 0x6B7385), blue = Color(fixed: 0x1B46FA)
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Color.black.opacity(0.4).ignoresSafeArea().onTapGesture(perform: onClose)
+            VStack(alignment: .leading, spacing: 0) {
+                Capsule().fill(Color(fixed: 0xD9DDE8)).frame(width: 40, height: 5).frame(maxWidth: .infinity).padding(.top, 10)
+                Text(L10n.tr("What do you want to do?")).font(CS.jakarta(20, .bold)).foregroundStyle(Self.ink).padding(.top, 17)
+                option(icon: "↑", title: "Export & post", detail: "TikTok, Instagram, Facebook and more", primary: true,
+                       id: "greenScreenPost", action: onPost).padding(.top, 20)
+                option(icon: "＋", title: "Save as B-roll", detail: "Saves to your Photos. Use it later in Clean Cut + B-roll",
+                       primary: false, id: "greenScreenBroll", action: onBroll).padding(.top, 12)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 24)
+            .frame(maxWidth: .infinity).frame(height: 330, alignment: .top)
+            .background(Color.white, in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
+            .gesture(DragGesture().onEnded { if $0.translation.height > 60 { onClose() } })
+        }
+        .ignoresSafeArea(edges: .bottom)
+        .accessibilityIdentifier("greenScreenExport")
+    }
+
+    private func option(icon: String, title: String, detail: String, primary: Bool, id: String,
+                        action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 18) {
+                Text(verbatim: icon).font(CS.jakarta(26, .bold)).foregroundStyle(primary ? .white : Self.blue).frame(width: 26)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L10n.tr(title)).font(CS.jakarta(17, .bold)).foregroundStyle(primary ? .white : Self.ink)
+                    Text(L10n.tr(detail)).font(CS.jakarta(13, .medium))
+                        .foregroundStyle(primary ? Color(fixed: 0xE0E8FF) : Self.gray)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 20).frame(maxWidth: .infinity).frame(height: 92)
+            .background(primary ? Self.blue : Color(fixed: 0xF2F4FF), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+        .buttonStyle(.plain).accessibilityIdentifier(id)
+    }
+}
+
+/// "✓ Saved to your Photos · Use it as B-roll anytime in Clean Cut + B-roll" (Figma 3225:2).
+struct GreenScreenSavedNotice: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: "✓  " + L10n.tr("Saved to your Photos")).font(CS.jakarta(16, .bold)).foregroundStyle(.white)
+            Text(L10n.tr("Use it as B-roll anytime in Clean Cut + B-roll")).font(CS.jakarta(12, .medium))
+                .foregroundStyle(Color(fixed: 0xCCD6F2))
+        }
+        .padding(.horizontal, 18).frame(maxWidth: .infinity, alignment: .leading).frame(height: 64)
+        .background(Color(fixed: 0x0A1020, opacity: 0.92), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.horizontal, 30)
+        .accessibilityIdentifier("greenScreenSaved")
     }
 }

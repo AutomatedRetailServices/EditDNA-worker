@@ -14,6 +14,9 @@ struct CreateFlowView: View {
     @State private var showingMix = false
     /// Shop board (PO 11 Nov 2026).
     @State private var showingShopBoard = false
+    /// Green screen v3 (PO 8 Dec, Figma 3221:2): its own camera, straight from Create with.
+    @State private var greenScreenCamera: GreenScreenLaunch?
+    @State private var jobAfterGreenScreen: CreateJob?
     @ObservedObject private var router = AppRouter.shared
     @State private var afterCamera: AfterCamera?
     @State private var showingGallery = false
@@ -71,6 +74,7 @@ struct CreateFlowView: View {
                 selectTab: selectTab,
                 askPromoting: ask,
                 onShopBoard: { showingShopBoard = true },
+                onGreenScreen: { upload in greenScreenCamera = GreenScreenLaunch(upload: upload) },
                 onBatchPlan: { kind in galleryMode = kind; galleryPlanAfter = true; showingGallery = true }
             )
             .onChange(of: router.pending) { _, destination in openFromGuide(destination) }
@@ -115,6 +119,20 @@ struct CreateFlowView: View {
             queue.requestedCreateMode = nil
             galleryMode = mode
             showingGallery = true
+        }
+        .fullScreenCover(item: $greenScreenCamera, onDismiss: {
+            if let next = jobAfterGreenScreen { jobAfterGreenScreen = nil; launch(next) }
+        }) { opened in
+            GreenScreenCameraView(onClose: { greenScreenCamera = nil }, onDone: { video, pick in
+                // The whole video, no automatic cut and no captions (free): the clone path with one layer.
+                CloneLayersStore.shared.put(CloneLayers.Output(background: video.url, clones: []), for: video.url)
+                var next = CreateJob(mode: .single, source: .recorded(video), style: StyleChoice())
+                next.promoting = nil
+                next.greenScreen = pick
+                next.straightToEdit = true
+                jobAfterGreenScreen = next
+                greenScreenCamera = nil
+            }, openUploadFirst: opened.upload)
         }
         .fullScreenCover(isPresented: $showingShopBoard) {
             // PO 17 Nov: her saved boards first (and "+ New Shop board" there); none yet = straight to a new one.
@@ -569,7 +587,8 @@ struct CreateFlowView: View {
                 if current.brollShots.isEmpty, current.brollMoreTalks.isEmpty,
                    let layers = CloneLayersStore.shared.take(for: video.url) {
                     let projectID = try await submitter.submitClone(layers, duration: video.duration,
-                                                                    title: Self.cutTitle([video]), appState: appState)
+                                                                    title: Self.cutTitle([video]), appState: appState,
+                                                                    captions: !current.straightToEdit)
                     startTracking(projectID: projectID, videos: [video], thumbnail: thumbnail)
                     return
                 }
@@ -725,6 +744,14 @@ struct CreateJob: Identifiable {
     var planAfter = false
     /// Green screen mode (6 Dec): the background she picked before choosing the video.
     var greenScreen: GreenScreenChoice.Pick? = GreenScreenChoice.current
+    /// Green screen v3 (PO 8 Dec): the video goes straight to Edit -- no automatic cut, no captions (free).
+    var straightToEdit = false
+}
+
+/// Green screen v3: the camera, opened for Record or with the gallery first (Upload).
+struct GreenScreenLaunch: Identifiable {
+    let id = UUID()
+    let upload: Bool
 }
 
 /// The gallery sheet and the mode it opens in (Single / Bulk / Combine).

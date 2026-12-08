@@ -258,7 +258,7 @@ struct DesignScreenshotRoot: View {
         case "split_start":
             SplitStartView(layout: .constant(.twoSide), onClose: {}, onStart: {})
         case "green_screen":
-            GreenScreenStartView(onContinue: {}, onClose: {})
+            GreenScreenCameraView(onClose: {}, onDone: { _, _ in }, previewMode: true)
         case "product_questions":
             ProductQuestionsSheet(onDone: { _ in }, product: KitProduct(name: "Glow Serum", price: "$29", benefit: "Hidrata e ilumina"))
         case "shot_list":

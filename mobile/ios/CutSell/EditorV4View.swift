@@ -26,6 +26,9 @@ struct EditorV4View: View {
     @StateObject private var deviceExport = DeviceExport()
     @State private var exportSettings = ExportSettings()
     @State private var showExport = false
+    /// Green screen v3 (Figma 3226:2): Export asks "Export & post" or "Save as B-roll".
+    @State private var greenScreenExport = false
+    @State private var greenScreenSaved = false
     @State private var exportDefaultSet = false
     @State private var renaming = false
     @State private var newTitle = ""
@@ -115,6 +118,7 @@ struct EditorV4View: View {
                 .animation(.easeOut(duration: 0.22), value: panel)
             }
             .ignoresSafeArea(.container, edges: .bottom)
+            greenScreenExportLayer
             if isVoicePanel {
                 // Figma 1119:2316 / 1120:4: the voice-over sheet in two steps, over the timeline. It closes like the
                 // other panels: drag it down, tap outside it, or its X (a take in progress asks first).
@@ -712,7 +716,7 @@ struct EditorV4View: View {
             // 22 Oct: the export settings open; the video is made on this iPhone from the original.
             Button {
                 playback.pause()
-                showExport = true
+                if GreenScreenChoice.isProject(project.projectID) { greenScreenExport = true } else { showExport = true }
             } label: {
                 Text(L10n.tr("Export"))
                     .font(CS.inter(14, .semibold))
@@ -737,6 +741,57 @@ struct EditorV4View: View {
     private var editingCaptionClip: String? {
         if case .captions(let clipID) = panel { return clipID }
         return nil
+    }
+
+    /// Green screen v3: the Export sheet (Figma 3226:2), the B-roll export's progress, and "Saved to your Photos"
+    /// (Figma 3225:2). "Export & post" opens the app's export screen (TikTok, Share, Photos) unchanged.
+    @ViewBuilder private var greenScreenExportLayer: some View {
+        if greenScreenExport {
+            GreenScreenExportSheet(onPost: {
+                greenScreenExport = false
+                showExport = true
+            }, onBroll: {
+                greenScreenExport = false
+                deviceExport.start(model: model, settings: exportSettings)
+                CutSellDiagnostics.log("greenscreen_save_broll", [:])
+            }, onClose: { greenScreenExport = false })
+            .transition(.opacity).zIndex(20)
+        } else if !showExport, GreenScreenChoice.isProject(project.projectID) {
+            switch deviceExport.phase {
+            case .original(let p), .exporting(let p):
+                brollProgress(L10n.tr("Saving to your Photos…") + " \(Int((p * 100).rounded()))%")
+            case .saving:
+                brollProgress(L10n.tr("Saving to your Photos…"))
+            case .done:
+                GreenScreenSavedNotice().frame(maxHeight: .infinity, alignment: .center)
+                    .onAppear {
+                        greenScreenSaved = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.8) { deviceExport.reset(); greenScreenSaved = false }
+                    }
+                    .onTapGesture { deviceExport.reset() }
+                    .zIndex(20)
+            case .failed(let why):
+                brollProgress(L10n.tr(why), failed: true)
+            case .noSpace:
+                brollProgress(L10n.tr("Not enough space on this iPhone"), failed: true)
+            case .idle:
+                EmptyView()
+            }
+        }
+    }
+
+    private func brollProgress(_ text: String, failed: Bool = false) -> some View {
+        HStack(spacing: 10) {
+            if !failed { ProgressView().controlSize(.small).tint(.white) }
+            Text(text).font(CS.jakarta(14, .bold)).foregroundStyle(.white).lineLimit(2)
+            if failed {
+                Button(L10n.tr("OK")) { deviceExport.reset() }.font(CS.jakarta(14, .bold)).foregroundStyle(CS.cyan)
+            }
+        }
+        .padding(.horizontal, 18).frame(minHeight: 48)
+        .background(Color(fixed: 0x0A1020, opacity: 0.92), in: Capsule())
+        .frame(maxHeight: .infinity, alignment: .center)
+        .zIndex(20)
     }
 
     private var preview: some View {
@@ -785,6 +840,11 @@ struct EditorV4View: View {
                 captionLayer(frame: size)
             }
             textsOnVideo(frame: size)
+            if card == .background, model.hasGreenScreen {
+                // Green screen v3 (Figma 3223:2 / 3223:60): she moves herself with her fingers.
+                GreenScreenGestureLayer(model: model, redraw: { playback.seek(to: playback.currentTime) })
+                    .frame(width: size.width, height: size.height)
+            }
             if model.hasProgressBar, playback.duration > 0 {
                 // Auto-anuncio: the bar the export draws at the top (0.6 % of the height, #1B46FA).
                 Rectangle().fill(Color(fixed: 0x1B46FA))
@@ -1466,7 +1526,8 @@ struct EditorV4View: View {
                     }
                 }
                 if case .style = panel {} else { Spacer(minLength: 0) }
-                ToolbarV4(active: activeTool, menu: toolMenu, onBack: { toolMenu = .main; card = nil }) { tool in toolTapped(tool) }
+                ToolbarV4(active: activeTool, menu: toolMenu, captions: !GreenScreenChoice.isProject(project.projectID),
+                          onBack: { toolMenu = .main; card = nil }) { tool in toolTapped(tool) }
             }
             // White Indigo: the timeline's light grey reaches the toolbar (no white gap); panels stay white.
             .background(timelineShown ? Color(fixed: 0xE9ECF1, opacity: 0.72) : Color(fixed: 0xFFFFFF, opacity: 0.7))
@@ -1489,7 +1550,7 @@ struct EditorV4View: View {
             OverlayAddPanelV5(onPhoto: { openGallery(photos: true) }, onVideo: { openGallery(photos: false) },
                               onBackground: { openCard(.background) }, onClose: { closeCard() })
         case .background:
-            BackgroundPanelV5(model: model, onClose: { closeCard() })
+            GreenScreenPanelV3(model: model, onClose: { closeCard() })
         case .overlay(let id):
             OverlayPanelV5(model: model, overlayID: id, onClose: { closeCard() })
         case .volume:
@@ -1572,7 +1633,8 @@ struct EditorV4View: View {
         case .voiceRecord, .voiceReview, .micPermission: return .voiceOver
         case .none:
             switch card {
-            case .overlayAdd, .overlay, .background: return .overlay
+            case .overlayAdd, .overlay: return .overlay
+            case .background: return .greenScreen
             case .voice: return .voiceOver
             case .audio, .sound: return .audio
             case .volume: return .volume
@@ -1674,6 +1736,7 @@ struct EditorV4View: View {
                 show(.message("Rotated \(next)°", undo: true))
             }
         case .overlay: openOverlayPanel()
+        case .greenScreen: openCard(.background)
         case .voiceOver: openVoiceOver()
         case .audio: openCard(.audio)
         case .volume: openCard(.volume)
@@ -1970,11 +2033,12 @@ enum ToolMenu: Equatable { case main, edit, sound }
 
 enum EditorTool: String, CaseIterable {
     case split, delete, mirror, rotate, overlay, voiceOver, audio, volume, speed, captions, style
-    case edit, sound, text, duplicate
+    case edit, sound, text, duplicate, greenScreen
 
-    static func row(_ menu: ToolMenu) -> [EditorTool] {
+    /// Green screen v3 (PO 8 Dec, Figma 3223:2): its own button; a video made in Green screen has no Captions.
+    static func row(_ menu: ToolMenu, captions: Bool = true) -> [EditorTool] {
         switch menu {
-        case .main: return [.edit, .sound, .text, .captions, .overlay, .style]
+        case .main: return [.edit, .sound, .text, .captions, .overlay, .greenScreen, .style].filter { captions || $0 != .captions }
         case .edit: return [.split, .delete, .duplicate, .mirror, .rotate]
         case .sound: return [.voiceOver, .audio, .volume, .speed]
         }
@@ -1987,6 +2051,7 @@ enum EditorTool: String, CaseIterable {
         case .sound: return "music.note"
         case .text: return "textformat"
         case .duplicate: return "plus.square.on.square"
+        case .greenScreen: return "person.crop.rectangle"
         default: return nil
         }
     }
@@ -2008,6 +2073,7 @@ enum EditorTool: String, CaseIterable {
         case .sound: return "Audio"
         case .text: return "Text"
         case .duplicate: return "Duplicate"
+        case .greenScreen: return "Green screen"
         }
     }
 
@@ -2024,7 +2090,7 @@ enum EditorTool: String, CaseIterable {
         case .speed: return "Ed5Speed"
         case .captions: return "Ed4Captions"
         case .style: return "Ed4Style"
-        case .edit, .sound, .text, .duplicate: return ""
+        case .edit, .sound, .text, .duplicate, .greenScreen: return ""
         }
     }
 }
@@ -2042,6 +2108,8 @@ struct ToolbarV4: View {
 
     let active: EditorTool?
     var menu: ToolMenu = .main
+    /// false in a video made in Green screen v3 (no Captions button).
+    var captions = true
     var onBack: () -> Void = {}
     let onTap: (EditorTool) -> Void
 
@@ -2062,7 +2130,7 @@ struct ToolbarV4: View {
             }
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 0) {
-                ForEach(EditorTool.row(menu), id: \.self) { tool in
+                ForEach(EditorTool.row(menu, captions: captions), id: \.self) { tool in
                     Button { onTap(tool) } label: {
                         VStack(spacing: 5) {
                             // 29 Oct (PO): each tool sits in a small 3D bubble (the open one in blue).
@@ -2084,7 +2152,7 @@ struct ToolbarV4: View {
                                 .lineLimit(1)
                                 .fixedSize()
                         }
-                        .frame(width: menu == .main ? max(56, (UIScreen.main.bounds.width - 10) / CGFloat(EditorTool.row(.main).count)) : 60, height: 62)
+                        .frame(width: menu == .main ? max(52, (UIScreen.main.bounds.width - 10) / CGFloat(EditorTool.row(.main, captions: captions).count)) : 60, height: 62)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(BubblePress())
