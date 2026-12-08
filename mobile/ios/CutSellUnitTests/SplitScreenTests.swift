@@ -1,3 +1,4 @@
+import CoreImage
 import XCTest
 @testable import CutSell
 
