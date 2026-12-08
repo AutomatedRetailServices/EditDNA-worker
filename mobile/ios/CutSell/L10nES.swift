@@ -1968,7 +1968,7 @@ enum L10nES {
         "End with: \"tap the orange basket\"": "Termina: \"toca la canasta naranja\"",
         "Start recording": "Empezar a grabar",
         "Don't show again": "No mostrar otra vez",
-        "A new background behind you: your photo or a color. Free, on your iPhone.": "Un fondo nuevo detrás de ti: tu foto o un color. Gratis, en tu iPhone.",
+        "A new background behind you: your photo or a color.": "Un fondo nuevo detrás de ti: tu foto o un color.",
         "My photos": "Mis fotos",
         "Pick your background": "Elige tu fondo",
         "Stand one step away from the wall": "Ponte a un paso de la pared",

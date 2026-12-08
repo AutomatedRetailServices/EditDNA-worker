@@ -159,7 +159,7 @@ struct GreenScreenStartView: View {
                     .frame(width: 43, height: 19).background(Self.blue, in: RoundedRectangle(cornerRadius: 4))
             }
             .padding(.top, 10)
-            Text(L10n.tr("A new background behind you: your photo or a color. Free, on your iPhone."))
+            Text(L10n.tr("A new background behind you: your photo or a color."))
                 .font(CS.jakarta(15, .medium)).foregroundStyle(Self.gray).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)
             segmented.padding(.top, 18)
