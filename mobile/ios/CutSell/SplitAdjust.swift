@@ -192,8 +192,8 @@ struct SplitAdjustView: View {
         }
         .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 8)
         .frame(maxWidth: .infinity)
-        .background(Color.white.ignoresSafeArea(edges: .bottom),
-                    in: UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24, style: .continuous))
+        .background(UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24, style: .continuous)
+            .fill(Color.white).ignoresSafeArea(edges: .bottom))
         .disabled(busy)
     }
 
