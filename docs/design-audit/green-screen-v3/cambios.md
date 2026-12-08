@@ -20,4 +20,8 @@ Diferencias a revisar con capturas:
   dibuja círculos genéricos.
 - En la cámara, "BG sound" no suena mientras grabas (el micrófono lo grabaría); se oye en el editor y en el video final.
 
-Faltan capturas del simulador para comparar con Figma.
+Captura del simulador (run 48075822826) comparada con Figma 3221:2: misma estructura (✕, barra a la derecha,
+aviso, Upload + grabar, bandeja Photos / Videos / Off con "+"). Se corrigió: pantalla completa (arriba salía blanco),
+la barra empujaba la bandeja fuera de la pantalla, la barra empieza bajo el ✕. En el simulador no hay cámara ni fondos
+guardados (por eso negro y solo "+"). La captura no se sube al repo (es público). Faltan capturas del editor (necesitan
+un proyecto real).
