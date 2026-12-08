@@ -3,6 +3,7 @@ import CoreImage
 import PhotosUI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 // MARK: - Green screen v3 camera (PO 8 Dec 2026, Figma 3221:2)
 //
@@ -259,8 +260,14 @@ struct GreenScreenCameraView: View {
                             .background(Color(fixed: 0x0A1020, opacity: 0.6), in: Capsule())
                             .padding(.bottom, 10)
                     }
-                    // PO 8 Dec: no Upload button on the camera (only record).
-                    recordButton
+                    // PO 8 Dec: the Upload button opens her gallery to put a photo or a video BEHIND her
+                    // (the tray has no "+"); the red button records her.
+                    ZStack {
+                        recordButton
+                        if !camera.isRecording {
+                            HStack { uploadButton; Spacer() }.padding(.leading, 62)
+                        }
+                    }
                     .padding(.bottom, camera.isRecording ? bottom + 40 : 16)
                     if !camera.isRecording { tray(bottom: bottom) }
                 }
@@ -302,14 +309,15 @@ struct GreenScreenCameraView: View {
         .onChange(of: adding) { _, item in
             guard let item else { return }
             Task {
-                if tab == .videos {
+                // From the Upload button: a photo or a video, whichever she chose.
+                if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }) {
                     if let imported = try? await item.loadTransferable(type: ImportedVideoFile.self),
                        let pick = await GreenScreenChoice.addVideo(imported.url, name: "Video \(videos.count + 1)") {
-                        videos = GreenScreenChoice.videos; chosen = pick; closeTray()
+                        videos = GreenScreenChoice.videos; tab = .videos; chosen = pick; closeTray()
                     }
                 } else if let data = try? await item.loadTransferable(type: Data.self),
                           let pick = GreenScreenChoice.addPhoto(data, name: "Photo \(photos.count + 1)") {
-                    photos = GreenScreenChoice.photos; chosen = pick; closeTray()
+                    photos = GreenScreenChoice.photos; tab = .photos; chosen = pick; closeTray()
                 }
                 adding = nil
             }
@@ -464,7 +472,20 @@ struct GreenScreenCameraView: View {
         .buttonStyle(.plain).disabled(working).accessibilityIdentifier("greenScreenRecord")
     }
 
-    // MARK: The tray: Photos | Videos | Off, then Add + her backgrounds
+    private var uploadButton: some View {
+        PhotosPicker(selection: $adding, matching: .any(of: [.images, .videos])) {
+            VStack(spacing: 6) {
+                Image(systemName: "arrow.up").font(.system(size: 22, weight: .bold)).foregroundStyle(Self.blue)
+                    .frame(width: 56, height: 56)
+                    .background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Self.blue, lineWidth: 2))
+                Text(L10n.tr("Upload")).font(CS.jakarta(12, .bold)).foregroundStyle(.white)
+            }
+        }
+        .buttonStyle(.plain).disabled(working).accessibilityIdentifier("greenScreenUpload")
+    }
+
+    // MARK: The tray: Photos | Videos | Off, then her backgrounds
 
     /// PO 8 Dec: once she picks a background the tray goes down by itself (a small "Backgrounds" bar stays).
     private func closeTray() {
@@ -483,7 +504,13 @@ struct GreenScreenCameraView: View {
                 }), order: [.photos, .videos, .off])
                 if tab != .off {
                     GreenScreenTiles(videos: tab == .videos, items: tab == .videos ? videos : photos, chosen: chosen, size: 66,
-                                     addLabel: nil, adding: $adding) { pick in chosen = pick; closeTray() }
+                                     addLabel: nil, showAdd: false, adding: $adding) { pick in chosen = pick; closeTray() }
+                        .overlay {
+                            if (tab == .videos ? videos : photos).isEmpty {
+                                Text(L10n.tr("Tap Upload to add a photo or video")).font(CS.jakarta(13, .semibold))
+                                    .foregroundStyle(Color(fixed: 0x6B7385))
+                            }
+                        }
                         .frame(height: 70)
                 } else {
                     Text(L10n.tr("Your own background")).font(CS.jakarta(13, .semibold)).foregroundStyle(Color(fixed: 0x6B7385))

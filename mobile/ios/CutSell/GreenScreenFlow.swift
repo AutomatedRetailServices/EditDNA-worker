@@ -236,6 +236,8 @@ struct GreenScreenTiles: View {
     var busy: GreenScreenChoice.Pick? = nil
     var size: CGFloat = 76
     var addLabel: String? = "Add"
+    /// The camera has its own Upload button for this (PO 8 Dec), so its tray has no "+".
+    var showAdd = true
     @Binding var adding: PhotosPickerItem?
     let onPick: (GreenScreenChoice.Pick) -> Void
 
@@ -244,6 +246,7 @@ struct GreenScreenTiles: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 10) {
+                if showAdd {
                 PhotosPicker(selection: $adding, matching: videos ? .videos : .images) {
                     VStack(spacing: 4) {
                         RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(fixed: 0xF3F5F9))
@@ -256,6 +259,7 @@ struct GreenScreenTiles: View {
                     }
                 }
                 .accessibilityIdentifier(videos ? "greenScreenAddVideo" : "greenScreenAddPhoto")
+                }
                 ForEach(items, id: \.file) { pick in
                     Button { onPick(pick) } label: { tile(pick) }
                         .buttonStyle(.plain)
