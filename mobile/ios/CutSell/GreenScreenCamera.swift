@@ -225,28 +225,32 @@ struct GreenScreenCameraView: View {
     @State private var countingDown = false
     @State private var working = false
     @State private var denied = false
+    @State private var trayOpen = true
+    @State private var trayDrag: CGFloat = 0
 
     static let maxSeconds = 180
     private static let red = Color(fixed: 0xF23468), blue = Color(fixed: 0x1B46FA)
 
+    /// The iPhone's own insets (the Dynamic Island, the home bar): the screen is drawn edge to edge.
+    private static var insets: UIEdgeInsets {
+        (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first?.safeAreaInsets ?? .zero
+    }
+
     var body: some View {
         GeometryReader { geo in
-            ZStack {
-                Color.black.ignoresSafeArea()
-                livePicture(CGSize(width: geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing,
-                                   height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom))
-                    .ignoresSafeArea()
-                if showGrid { grid.ignoresSafeArea().allowsHitTesting(false) }
+            let top = max(Self.insets.top, 20), bottom = Self.insets.bottom
+            ZStack(alignment: .top) {
+                livePicture(geo.size)
+                if showGrid { grid.allowsHitTesting(false) }
                 if prompter.isOn && prompter.hasScript {
                     TeleprompterOverlay(running: camera.isRecording, onEdit: { if !camera.isRecording { editingScript = true } })
                 }
                 if !camera.isRecording {
                     // The rail floats on the right under the close button (Figma 3221:2); it never pushes the tray.
-                    rail.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                        .padding(.top, geo.safeAreaInsets.top + 48)
+                    rail.frame(maxWidth: .infinity, alignment: .trailing).padding(.top, top + 48)
                 }
                 VStack(spacing: 0) {
-                    topBar.padding(.top, geo.safeAreaInsets.top)
+                    topBar.padding(.top, top)
                     Spacer(minLength: 0)
                     if !camera.isRecording {
                         Text(L10n.tr("Pick a background, then record or upload"))
@@ -261,17 +265,20 @@ struct GreenScreenCameraView: View {
                             HStack { uploadButton; Spacer() }.padding(.leading, 62)
                         }
                     }
-                    .padding(.bottom, camera.isRecording ? 50 : 16)
-                    if !camera.isRecording { tray.padding(.bottom, 0) } else { Color.clear.frame(height: geo.safeAreaInsets.bottom) }
+                    .padding(.bottom, camera.isRecording ? bottom + 40 : 16)
+                    if !camera.isRecording { tray(bottom: bottom) }
                 }
-                .ignoresSafeArea()
+                .frame(width: geo.size.width, height: geo.size.height)
                 if countingDown { ScriptCountdown { countingDown = false; begin() } }
                 if working {
-                    Color.black.opacity(0.5).ignoresSafeArea()
-                    ProgressView().tint(.white)
+                    Color.black.opacity(0.5)
+                    ProgressView().tint(.white).frame(maxHeight: .infinity)
                 }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
         }
+        .ignoresSafeArea()
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .statusBarHidden()
@@ -476,25 +483,42 @@ struct GreenScreenCameraView: View {
 
     // MARK: The tray: Photos | Videos | Off, then Add + her backgrounds
 
-    private var tray: some View {
+    /// The tray slides down to a small bar (more of her picture) and back up (PO 8 Dec: "slide up / down").
+    private func tray(bottom: CGFloat) -> some View {
         VStack(spacing: 12) {
-            GreenScreenTabs(tab: Binding(get: { chosen == nil && tab != .off ? tab : tab }, set: { next in
-                tab = next
-                if next == .off { chosen = nil }
-                else if chosen?.isVideo != (next == .videos) { chosen = (next == .videos ? videos : photos).first }
-            }), order: [.photos, .videos, .off])
-            if tab != .off {
-                GreenScreenTiles(videos: tab == .videos, items: tab == .videos ? videos : photos, chosen: chosen, size: 66,
-                                 addLabel: nil, adding: $adding) { pick in chosen = pick }
-                    .frame(height: 70)
+            Capsule().fill(Color(fixed: 0xCCD3E5)).frame(width: 40, height: 5)
+            if trayOpen {
+                GreenScreenTabs(tab: Binding(get: { tab }, set: { next in
+                    tab = next
+                    if next == .off { chosen = nil }
+                    else if chosen?.isVideo != (next == .videos) { chosen = (next == .videos ? videos : photos).first }
+                }), order: [.photos, .videos, .off])
+                if tab != .off {
+                    GreenScreenTiles(videos: tab == .videos, items: tab == .videos ? videos : photos, chosen: chosen, size: 66,
+                                     addLabel: nil, adding: $adding) { pick in chosen = pick }
+                        .frame(height: 70)
+                } else {
+                    Text(L10n.tr("Your own background")).font(CS.jakarta(13, .semibold)).foregroundStyle(Color(fixed: 0x6B7385))
+                        .frame(height: 70)
+                }
             } else {
-                Text(L10n.tr("Your own background")).font(CS.jakarta(13, .semibold)).foregroundStyle(Color(fixed: 0x6B7385))
-                    .frame(height: 70)
+                Text(L10n.tr("Backgrounds")).font(CS.jakarta(13, .bold)).foregroundStyle(Color(fixed: 0x3A4152))
             }
         }
-        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 34)
+        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, max(bottom, 12) + 4)
         .frame(maxWidth: .infinity)
         .background(Color.white, in: UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24, style: .continuous))
+        .contentShape(Rectangle())
+        .offset(y: max(-30, min(120, trayDrag)))
+        .gesture(DragGesture(minimumDistance: 10).onChanged { trayDrag = $0.translation.height }.onEnded { value in
+            let moved = value.predictedEndTranslation.height
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                if moved > 50 { trayOpen = false } else if moved < -50 { trayOpen = true }
+                trayDrag = 0
+            }
+        })
+        .onTapGesture { if !trayOpen { withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { trayOpen = true } } }
+        .accessibilityIdentifier("greenScreenTray")
     }
 
     // MARK: Actions

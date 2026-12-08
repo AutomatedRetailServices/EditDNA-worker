@@ -1969,6 +1969,7 @@ enum L10nES {
         "Start recording": "Empezar a grabar",
         "Don't show again": "No mostrar otra vez",
         "Pick a background, then record or upload": "Elige un fondo y graba o sube tu video",
+        "Backgrounds": "Fondos",
         "Your own background": "Tu propio fondo",
         "BG sound": "Sonido fondo",
         "Green screen video": "Video green screen",
