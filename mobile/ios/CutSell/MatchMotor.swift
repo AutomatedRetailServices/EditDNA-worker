@@ -344,8 +344,14 @@ enum GreenScreen {
         request.outputPixelFormat = kCVPixelFormatType_OneComponent8
         let handler = VNImageRequestHandler(ciImage: picture.cropped(to: box), options: [:])
         guard (try? handler.perform([request])) != nil, let buffer = request.results?.first?.pixelBuffer else { return picture }
-        var mask = CIImage(cvPixelBuffer: buffer)
-        mask = mask.transformed(by: CGAffineTransform(scaleX: box.width / mask.extent.width, y: box.height / mask.extent.height))
+        let small = CIImage(cvPixelBuffer: buffer)
+        // 7 Dec (PO's screenshot: the edge came out in little squares): the low-resolution mask is enlarged with a
+        // smooth filter and its edge softened a little, instead of being stretched pixel by pixel.
+        let sx = box.width / small.extent.width, sy = box.height / small.extent.height
+        let mask = small.clampedToExtent()
+            .applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: sy, kCIInputAspectRatioKey: sx / sy])
+            .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: max(1.0, min(sx, sy) * 0.6)])
+            .cropped(to: CGRect(x: 0, y: 0, width: box.width, height: box.height))
             .transformed(by: CGAffineTransform(translationX: box.minX, y: box.minY))
         return picture.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: backdrop,
                                                                      kCIInputMaskImageKey: mask]).cropped(to: box)

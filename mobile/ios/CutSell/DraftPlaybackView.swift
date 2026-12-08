@@ -988,7 +988,7 @@ enum PreviewCross {
                             : MatchMotor.crossFrame(out: second, next: picture, style: cross.style, progress: progress, box: box)
                     }
                     if let backdrop = instruction.backdrop {
-                        picture = GreenScreen.apply(picture, backdrop: backdrop, box: box, quality: .fast)
+                        picture = GreenScreen.apply(picture, backdrop: backdrop, box: box, quality: .balanced)
                     }
                     image = picture
                 }

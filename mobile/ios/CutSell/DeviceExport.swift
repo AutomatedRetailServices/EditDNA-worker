@@ -851,7 +851,7 @@ final class ExportFrameRenderer: @unchecked Sendable {
                     ? MatchMotor.crossFrame(out: picture, next: other, style: cross.style, progress: progress, box: frame)
                     : MatchMotor.crossFrame(out: other, next: picture, style: cross.style, progress: progress, box: frame)
             }
-            if let backdrop { picture = GreenScreen.apply(picture, backdrop: backdrop, box: frame) }
+            if let backdrop { picture = GreenScreen.apply(picture, backdrop: backdrop, box: frame, quality: .accurate) }
             image = picture.composited(over: image)
         }
         if !params.layerKey.isEmpty, let layer = layer(for: params, time: time) {
