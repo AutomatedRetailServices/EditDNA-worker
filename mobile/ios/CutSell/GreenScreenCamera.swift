@@ -233,17 +233,20 @@ struct GreenScreenCameraView: View {
         GeometryReader { geo in
             ZStack {
                 Color.black.ignoresSafeArea()
-                livePicture(geo.size).ignoresSafeArea()
+                livePicture(CGSize(width: geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing,
+                                   height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom))
+                    .ignoresSafeArea()
                 if showGrid { grid.ignoresSafeArea().allowsHitTesting(false) }
                 if prompter.isOn && prompter.hasScript {
                     TeleprompterOverlay(running: camera.isRecording, onEdit: { if !camera.isRecording { editingScript = true } })
                 }
+                if !camera.isRecording {
+                    // The rail floats on the right under the close button (Figma 3221:2); it never pushes the tray.
+                    rail.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(.top, geo.safeAreaInsets.top + 60)
+                }
                 VStack(spacing: 0) {
-                    topBar
-                    HStack(alignment: .top) {
-                        Spacer()
-                        if !camera.isRecording { rail.padding(.top, 14) }
-                    }
+                    topBar.padding(.top, geo.safeAreaInsets.top)
                     Spacer(minLength: 0)
                     if !camera.isRecording {
                         Text(L10n.tr("Pick a background, then record or upload"))
@@ -259,8 +262,9 @@ struct GreenScreenCameraView: View {
                         }
                     }
                     .padding(.bottom, camera.isRecording ? 50 : 16)
-                    if !camera.isRecording { tray }
+                    if !camera.isRecording { tray.padding(.bottom, 0) } else { Color.clear.frame(height: geo.safeAreaInsets.bottom) }
                 }
+                .ignoresSafeArea()
                 if countingDown { ScriptCountdown { countingDown = false; begin() } }
                 if working {
                     Color.black.opacity(0.5).ignoresSafeArea()
@@ -268,6 +272,7 @@ struct GreenScreenCameraView: View {
                 }
             }
         }
+        .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .statusBarHidden()
         .task {
@@ -378,7 +383,7 @@ struct GreenScreenCameraView: View {
     // MARK: The rail: the app's camera buttons + Edge and BG sound (Figma 3221:2)
 
     private var rail: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 6) {
             railButton("Flip", image: "IconFlip", size: CGSize(width: 42, height: 34)) {
                 Task {
                     if torchOn { camera.setTorch(false); torchOn = false }
@@ -487,10 +492,9 @@ struct GreenScreenCameraView: View {
                     .frame(height: 70)
             }
         }
-        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 24)
+        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 34)
         .frame(maxWidth: .infinity)
         .background(Color.white, in: UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24, style: .continuous))
-        .ignoresSafeArea(edges: .bottom)
     }
 
     // MARK: Actions
