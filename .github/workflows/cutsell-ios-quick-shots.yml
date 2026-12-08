@@ -11,10 +11,10 @@ permissions:
 
 jobs:
   shots:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 45
     env:
-      SHOTS: "splash edits you"
+      SHOTS: "green_screen"
     steps:
       - uses: actions/checkout@v4
       - name: Select the newest Xcode
