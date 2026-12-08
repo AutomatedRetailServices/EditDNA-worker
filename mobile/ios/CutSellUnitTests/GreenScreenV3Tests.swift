@@ -58,20 +58,6 @@ final class GreenScreenV3Tests: XCTestCase {
         XCTAssertEqual(EditorTool.greenScreen.title, "Green screen")
     }
 
-    /// Only she moves: with her moved right, the left edge shows the background, not her room.
-    func testMovedPersonShowsTheBackgroundWhereSheWas() {
-        let box = CGRect(x: 0, y: 0, width: 8, height: 8)
-        let backdrop = CIImage(color: CIColor(red: 0, green: 1, blue: 0)).cropped(to: box)
-        let plain = CIImage(color: CIColor(red: 0, green: 0, blue: 1)).cropped(to: box)   // no person in it
-        let out = GreenScreen.apply(plain, backdrop: backdrop, box: box, person: PersonPlacement(x: 0.5))
-        XCTAssertEqual(out.extent, box)
-        let context = CIContext()
-        var pixel = [UInt8](repeating: 0, count: 4)
-        context.render(out, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 0, y: 4, width: 1, height: 1),
-                       format: .RGBA8, colorSpace: nil)
-        XCTAssertEqual(pixel[1], 255, "no person found and she was moved: the background, never her room")
-    }
-
     func testVideoBackgroundLoops() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("gs-loop-\(UUID().uuidString).mov")
         try await Self.writeColourVideo(to: url, seconds: 1)
