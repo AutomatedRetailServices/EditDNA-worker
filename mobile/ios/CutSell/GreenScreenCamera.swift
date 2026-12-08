@@ -309,11 +309,11 @@ struct GreenScreenCameraView: View {
                 if tab == .videos {
                     if let imported = try? await item.loadTransferable(type: ImportedVideoFile.self),
                        let pick = await GreenScreenChoice.addVideo(imported.url, name: "Video \(videos.count + 1)") {
-                        videos = GreenScreenChoice.videos; chosen = pick
+                        videos = GreenScreenChoice.videos; chosen = pick; closeTray()
                     }
                 } else if let data = try? await item.loadTransferable(type: Data.self),
                           let pick = GreenScreenChoice.addPhoto(data, name: "Photo \(photos.count + 1)") {
-                    photos = GreenScreenChoice.photos; chosen = pick
+                    photos = GreenScreenChoice.photos; chosen = pick; closeTray()
                 }
                 adding = nil
             }
@@ -483,6 +483,11 @@ struct GreenScreenCameraView: View {
 
     // MARK: The tray: Photos | Videos | Off, then Add + her backgrounds
 
+    /// PO 8 Dec: once she picks a background the tray goes down by itself (a small "Backgrounds" bar stays).
+    private func closeTray() {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { trayOpen = false }
+    }
+
     /// The tray slides down to a small bar (more of her picture) and back up (PO 8 Dec: "slide up / down").
     private func tray(bottom: CGFloat) -> some View {
         VStack(spacing: 12) {
@@ -490,12 +495,12 @@ struct GreenScreenCameraView: View {
             if trayOpen {
                 GreenScreenTabs(tab: Binding(get: { tab }, set: { next in
                     tab = next
-                    if next == .off { chosen = nil }
+                    if next == .off { chosen = nil; closeTray() }
                     else if chosen?.isVideo != (next == .videos) { chosen = (next == .videos ? videos : photos).first }
                 }), order: [.photos, .videos, .off])
                 if tab != .off {
                     GreenScreenTiles(videos: tab == .videos, items: tab == .videos ? videos : photos, chosen: chosen, size: 66,
-                                     addLabel: nil, adding: $adding) { pick in chosen = pick }
+                                     addLabel: nil, adding: $adding) { pick in chosen = pick; closeTray() }
                         .frame(height: 70)
                 } else {
                     Text(L10n.tr("Your own background")).font(CS.jakarta(13, .semibold)).foregroundStyle(Color(fixed: 0x6B7385))
