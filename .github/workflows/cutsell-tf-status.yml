@@ -27,14 +27,13 @@ jobs:
               r = requests.get("https://api.appstoreconnect.apple.com" + p, params=q, headers=H, timeout=60)
               return r.json() if r.content else {}
           app = get("/v1/apps", **{"filter[bundleId]": "ai.cutsell.app"})["data"][0]["id"]
-          b = get("/v1/builds", **{"filter[app]": app, "sort": "-uploadedDate", "limit": 5,
-                                   "include": "buildBetaDetail,preReleaseVersion,betaGroups"})
-          inc = {(i["type"], i["id"]): i for i in b.get("included", [])}
-          for d in b["data"]:
-              a = d["attributes"]; r = d["relationships"]
-              bd = inc.get(("buildBetaDetails", r["buildBetaDetail"]["data"]["id"]), {}).get("attributes", {})
-              pv = inc.get(("preReleaseVersions", r["preReleaseVersion"]["data"]["id"]), {}).get("attributes", {})
-              groups = [inc.get(("betaGroups", g["id"]), {}).get("attributes", {}).get("name") for g in r.get("betaGroups", {}).get("data", [])]
+          b = get("/v1/builds", **{"filter[app]": app, "sort": "-uploadedDate", "limit": 5})
+          if "errors" in b: print("errors", [e.get("detail") for e in b["errors"]])
+          for d in b.get("data", []):
+              a = d["attributes"]; bid = d["id"]
+              bd = get(f"/v1/builds/{bid}/buildBetaDetail").get("data", {}).get("attributes", {})
+              pv = get(f"/v1/builds/{bid}/preReleaseVersion").get("data", {}).get("attributes", {})
+              groups = [g.get("attributes", {}).get("name") for g in get(f"/v1/builds/{bid}/betaGroups").get("data", []) or []]
               print("build", a.get("version"), "version", pv.get("version"), "processing", a.get("processingState"),
                     "expired", a.get("expired"), "encryption", a.get("usesNonExemptEncryption"),
                     "internal", bd.get("internalBuildState"), "external", bd.get("externalBuildState"),
