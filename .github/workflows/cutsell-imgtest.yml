@@ -1,0 +1,41 @@
+name: cutsell-imgtest
+
+# Image-generation price/quality test (PO OK 9 Dec 2026, < US$0.50). Runs only on its own probe branch.
+# Keys come from secrets and are never printed; results leave the runner encrypted (public repo).
+on:
+  push:
+    branches: [probe/image-gen]
+    paths: [tools/imgtest/**, .github/workflows/cutsell-imgtest.yml]
+
+jobs:
+  imgtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests
+      - name: Generate
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python tools/imgtest/imgtest.py out
+      - name: Encrypt results
+        if: always()
+        run: |
+          set -e
+          tar -czf results.tgz out
+          openssl rand -out k.bin 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in results.tgz -out results.tgz.enc -pass file:k.bin
+          openssl pkeyutl -encrypt -pubin -inkey tools/imgtest/result_key.pub.pem -in k.bin -out k.bin.enc \
+            -pkeyopt rsa_padding_mode:oaep
+          mkdir enc && mv results.tgz.enc k.bin.enc enc/
+          rm -rf out results.tgz k.bin
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: imgtest-encrypted
+          path: enc/
+          retention-days: 1
