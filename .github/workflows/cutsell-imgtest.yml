@@ -5,7 +5,7 @@ name: cutsell-imgtest
 on:
   push:
     branches: [probe/image-gen]
-    paths: [tools/imgtest/**, .github/workflows/cutsell-imgtest.yml]
+    paths: [tools/imgtest/imgtest.py, tools/imgtest/run.env]
 
 jobs:
   imgtest:
@@ -21,7 +21,9 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python tools/imgtest/imgtest.py out
+        run: |
+          set -a; [ -f tools/imgtest/run.env ] && . tools/imgtest/run.env; set +a
+          python tools/imgtest/imgtest.py out
       - name: Encrypt results
         if: always()
         run: |
