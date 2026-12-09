@@ -304,6 +304,8 @@ struct ShopAddProductsView: View {
 
     @EnvironmentObject private var appState: AppState
     @State private var pickingPhotos = false
+    /// PO 9 Dec (test build): "Paste your Amazon link" brings the product's photos.
+    @State private var pastingAmazon = false
     /// Photos for this one item (a product from the list or a pasted link).
     @State private var photoFor: UUID?
     /// The item that asks for its photo once the current sheet has finished closing.
@@ -320,6 +322,7 @@ struct ShopAddProductsView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         addPhotosCard
+                        amazonLinkCard
                         if !model.items.isEmpty {
                             Text(verbatim: String(format: L10n.tr("Your items · %d · tap × to remove"), model.items.count))
                                 .font(CS.inter(13, .bold))
@@ -361,6 +364,15 @@ struct ShopAddProductsView: View {
             }
             .ignoresSafeArea()
         }
+        .sheet(isPresented: $pastingAmazon) {
+            AmazonLinkSheet(limit: ShopBoardRules.remaining(model.items), onAdd: { link, name, images in
+                pastingAmazon = false
+                model.addFromAmazon(link: link, name: name, images: images)
+            }, onGallery: {
+                pastingAmazon = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { pickingPhotos = true }
+            }, onClose: { pastingAmazon = false })
+        }
         .onChange(of: model.photoFailures) { _, _ in show(L10n.tr("A photo couldn't be opened. Try another one.")) }
         .accessibilityIdentifier("shopAddProducts")
     }
@@ -370,6 +382,30 @@ struct ShopAddProductsView: View {
     private func show(_ text: String) {
         withAnimation { notice = text }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { withAnimation { if notice == text { notice = nil } } }
+    }
+
+    /// PO 9 Dec (test build, design to follow in Figma): her Amazon link brings the product's photos.
+    private var amazonLinkCard: some View {
+        let left = ShopBoardRules.remaining(model.items)
+        return Button { pastingAmazon = true } label: {
+            HStack(spacing: 14) {
+                Circle().fill(Color(fixed: 0xFF9900)).frame(width: 44, height: 44)
+                    .overlay(Image(systemName: "link").font(.system(size: 18, weight: .bold)).foregroundStyle(.white))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L10n.tr("Paste an Amazon link")).font(CS.inter(16, .heavy)).foregroundStyle(Color(fixed: 0x0B1020))
+                    Text(L10n.tr("Your affiliate link works · we bring the photos"))
+                        .font(CS.inter(12, .medium)).foregroundStyle(Color(fixed: 0x6B7385))
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 18).frame(height: 76)
+            .background(Color.white.opacity(0.85), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color(fixed: 0xE6E9EF), lineWidth: 1))
+            .opacity(left == 0 ? 0.5 : 1)
+        }
+        .buttonStyle(BubblePress())
+        .disabled(left == 0)
+        .accessibilityIdentifier("shopSource_amazon")
     }
 
     /// Figma S2-A: the dashed "Add photos" card (342 wide, radius 22, #1769FF 2 pt dashes 8/6, white 85 %): a 56 pt blue

@@ -158,6 +158,17 @@ final class ShopBoardModel: ObservableObject {
         return item.id
     }
 
+    /// PO 9 Dec (test build): photos read from her Amazon link; each one is an item that keeps her link (her
+    /// affiliate tag) and the product's name, background removed like a photo from her gallery.
+    func addFromAmazon(link: URL, name: String, images: [UIImage]) {
+        for image in images.prefix(ShopBoardRules.remaining(items)) {
+            let item = ShopItem(source: .link, name: name, affiliateLink: link)
+            items.append(item)
+            attach(image, to: item.id, removeIfFails: true)
+        }
+        if affiliateLink.isEmpty { affiliateLink = link.absoluteString }
+    }
+
     /// The photo of an item (picked in Photos): background removed, kind read by Vision. PO 8 Dec: a photo with
     /// several products fills this item with the first and adds one more item per other product (up to 12 in all).
     func attach(_ image: UIImage, to id: UUID, removeIfFails: Bool = false) {
