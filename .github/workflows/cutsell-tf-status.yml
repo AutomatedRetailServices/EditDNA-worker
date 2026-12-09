@@ -1,0 +1,46 @@
+name: CutSell TestFlight status (read only)
+on:
+  push:
+    branches: [testflight/status]
+permissions:
+  contents: read
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - name: Read build states (no secrets printed)
+        run: |
+          python3 -m pip install --quiet PyJWT==2.15.1 requests==2.34.2 "cryptography>=46,<51"
+          python3 - <<'PY'
+          import os, time, jwt, requests
+          key = os.environ["ASC_KEY_P8"]
+          now = int(time.time())
+          tok = jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 900, "aud": "appstoreconnect-v1"},
+                           key, algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
+          H = {"Authorization": "Bearer " + tok}
+          def get(p, **q):
+              r = requests.get("https://api.appstoreconnect.apple.com" + p, params=q, headers=H, timeout=60)
+              return r.json() if r.content else {}
+          app = get("/v1/apps", **{"filter[bundleId]": "ai.cutsell.app"})["data"][0]["id"]
+          b = get("/v1/builds", **{"filter[app]": app, "sort": "-uploadedDate", "limit": 5,
+                                   "include": "buildBetaDetail,preReleaseVersion,betaGroups"})
+          inc = {(i["type"], i["id"]): i for i in b.get("included", [])}
+          for d in b["data"]:
+              a = d["attributes"]; r = d["relationships"]
+              bd = inc.get(("buildBetaDetails", r["buildBetaDetail"]["data"]["id"]), {}).get("attributes", {})
+              pv = inc.get(("preReleaseVersions", r["preReleaseVersion"]["data"]["id"]), {}).get("attributes", {})
+              groups = [inc.get(("betaGroups", g["id"]), {}).get("attributes", {}).get("name") for g in r.get("betaGroups", {}).get("data", [])]
+              print("build", a.get("version"), "version", pv.get("version"), "processing", a.get("processingState"),
+                    "expired", a.get("expired"), "encryption", a.get("usesNonExemptEncryption"),
+                    "internal", bd.get("internalBuildState"), "external", bd.get("externalBuildState"),
+                    "autoNotify", bd.get("autoNotifyEnabled"), "groups", groups, "uploaded", a.get("uploadedDate"))
+          g = get("/v1/betaGroups", **{"filter[app]": app})
+          for x in g.get("data", []):
+              at = x["attributes"]
+              print("group", at.get("name"), "internal", at.get("isInternalGroup"), "allBuilds", at.get("hasAccessToAllBuilds"))
+          PY
