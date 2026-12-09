@@ -42,7 +42,6 @@ GEMINI_MODELS = [("gemini-nano-banana-2.1", 0.0336), ("gemini-3.1-flash-lite-ima
 # USD per million tokens (invideo price summary, Aug 2026). Tried in order; a model the project cannot use answers
 # 403/404 and is not charged (run 1: no access to gpt-image-2).
 OPENAI_MODELS = {"gpt-image-2": {"text_in": 5.0, "image_in": 8.0, "image_out": 30.0},
-                 "gpt-image-1.5": {"text_in": 5.0, "image_in": 8.0, "image_out": 32.0},
                  "gpt-image-1-mini": {"text_in": 2.0, "image_in": 2.5, "image_out": 8.0}}
 ONLY = os.environ.get("IMGTEST_ONLY", "")          # "openai" = run 2 (Google already done in run 1)
 
@@ -114,7 +113,7 @@ def openai_image(scene: str, prompt: str, photo: bytes, quality: str, state: dic
                           data={"model": model, "prompt": f"{KEEP} {prompt}", "quality": quality,
                                 "size": "1024x1536", "n": "1"}, timeout=240)
         seconds = round(time.time() - t, 1)
-        if r.status_code in (403, 404):
+        if r.status_code in (403, 404) or (r.status_code == 400 and "does not exist" in r.text):
             state.setdefault("openai_denied", set()).add(model)
             note(provider="openai", model=model, quality=quality, scene=scene, status=f"no access (http {r.status_code}, not charged)")
             continue
