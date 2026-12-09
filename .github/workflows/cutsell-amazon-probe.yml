@@ -1,0 +1,29 @@
+name: cutsell-amazon-probe
+
+# Reads a product's photos, name and price from an Amazon link (free, no API). Photos leave encrypted.
+on:
+  push:
+    branches: [probe/image-gen]
+    paths: [tools/imgtest/amazon_link.txt]
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests
+      - run: python tools/imgtest/amazon.py "$(cat tools/imgtest/amazon_link.txt)" out
+      - name: Encrypt and keep on the result branch
+        run: |
+          set -e
+          tar -czf results.tgz out
+          openssl rand -out k.bin 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in results.tgz -out results.tgz.enc -pass file:k.bin
+          openssl pkeyutl -encrypt -pubin -inkey tools/imgtest/result_key.pub.pem -in k.bin -out k.bin.enc -pkeyopt rsa_padding_mode:oaep
+          mkdir enc && mv results.tgz.enc k.bin.enc enc/ && rm -rf out results.tgz k.bin
+          cd enc && git init -q -b r && git config user.name cutsell-bot && git config user.email bot@cutsell.invalid
+          git add . && git commit -qm "amazon probe (encrypted)"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:probe/amazon-result
