@@ -158,32 +158,44 @@ final class ShopBoardModel: ObservableObject {
         return item.id
     }
 
-    /// The photo of an item (picked in Photos): background removed, kind read by Vision.
+    /// The photo of an item (picked in Photos): background removed, kind read by Vision. PO 8 Dec: a photo with
+    /// several products fills this item with the first and adds one more item per other product (up to 12 in all).
     func attach(_ image: UIImage, to id: UUID, removeIfFails: Bool = false) {
         busy.insert(id)
         let started = Date()
         Task {
-            let result = await Self.processWithTimeout(image)
+            let results = await Self.processWithTimeout(image)
             do {
                 self.busy.remove(id)
-                CutSellDiagnostics.log(result.map { _ in "shop_photo_processed" } ?? "shop_photo_process_failed", [
+                CutSellDiagnostics.log(results.isEmpty ? "shop_photo_process_failed" : "shop_photo_processed", [
                     "ms": String(Int(Date().timeIntervalSince(started) * 1000)),
-                    "removed": String(result?.removed ?? false),
+                    "removed": String(results.first?.removed ?? false), "products": String(results.count),
                 ])
                 guard let index = self.items.firstIndex(where: { $0.id == id }) else { return }
-                guard let result else {
+                guard let first = results.first else {
                     // Never leave an empty tile behind (PO 14 Nov).
                     if removeIfFails { self.remove(id) }
                     self.photoFailures += 1
                     return
                 }
-                self.items[index].cutout = result.image
-                self.items[index].flat = result.image
-                self.items[index].backgroundRemoved = result.removed
-                self.items[index].kind = result.kind
-                self.items[index].shaped = false
+                Self.fill(&self.items[index], with: first)
+                var at = index
+                for extra in results.dropFirst().prefix(ShopBoardRules.remaining(self.items)) {
+                    var item = ShopItem(source: .photos)
+                    Self.fill(&item, with: extra)
+                    at += 1
+                    self.items.insert(item, at: at)
+                }
             }
         }
+    }
+
+    private static func fill(_ item: inout ShopItem, with result: (image: CGImage, removed: Bool, kind: ShopItemKind)) {
+        item.cutout = result.image
+        item.flat = result.image
+        item.backgroundRemoved = result.removed
+        item.kind = result.kind
+        item.shaped = false
     }
 
     /// `process` with a time limit: after 25 s the photo is used as it is (background kept), so a tile never spins
@@ -194,24 +206,30 @@ final class ShopBoardModel: ObservableObject {
     /// could run. The heavy work now runs on its own queue, one photo at a time (`ShopWork`), and the time limit is
     /// a plain timer, so it always fires.
     nonisolated static func processWithTimeout(_ image: UIImage, seconds: Double = 25)
-        async -> (image: CGImage, removed: Bool, kind: ShopItemKind)? {
+        async -> [(image: CGImage, removed: Bool, kind: ShopItemKind)] {
         await ShopWork.run(timeout: seconds, onTimeout: {
             CutSellDiagnostics.log("shop_photo_process_timeout", [:])
-            return ShopCutout.normalized(image).map { ($0, false, ShopItemKind.unknown) }
-        }) { process(image) }
+            return ShopCutout.normalized(image).map { [($0, false, ShopItemKind.unknown)] } ?? []
+        }) { processAll(image) }
     }
 
     nonisolated static func process(_ image: UIImage) -> (image: CGImage, removed: Bool, kind: ShopItemKind)? {
-        guard let photo = ShopCutout.normalized(image) else { return nil }
-        // A PNG that already has no background (transparent): kept as it is, no Vision pass.
-        if ShopCutout.hasTransparentBackground(photo), let trimmed = ShopCutout.trimmed(photo) {
-            return (trimmed, true, ShopVision.kind(of: trimmed))
+        processAll(image).first
+    }
+
+    /// Every product in the photo, each with its background removed (PO 8 Dec: a photo with several products).
+    nonisolated static func processAll(_ image: UIImage) -> [(image: CGImage, removed: Bool, kind: ShopItemKind)] {
+        guard let photo = ShopCutout.normalized(image) else { return [] }
+        // A PNG that already has no background (transparent): no Vision pass; separate products split apart.
+        if ShopCutout.hasTransparentBackground(photo) {
+            let pieces = ShopCutout.ordered(ShopCutout.separated(photo), height: CGFloat(photo.height))
+            if !pieces.isEmpty { return pieces.map { ($0, true, ShopVision.kind(of: $0)) } }
         }
-        if let cut = try? ShopCutout.removeBackground(photo) {
-            return (cut, true, ShopVision.kind(of: cut))
+        if let cuts = try? ShopCutout.removeBackgroundEach(photo), !cuts.isEmpty {
+            return cuts.map { ($0, true, ShopVision.kind(of: $0)) }
         }
         CutSellDiagnostics.log("shop_background_kept", [:])
-        return (photo, false, ShopVision.kind(of: photo))
+        return [(photo, false, ShopVision.kind(of: photo))]
     }
 
     func remove(_ id: UUID) {

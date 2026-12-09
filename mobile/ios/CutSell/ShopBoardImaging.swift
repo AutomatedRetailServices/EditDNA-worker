@@ -93,6 +93,88 @@ enum ShopCutout {
         return trimmed
     }
 
+    /// PO 8 Dec 2026: a photo with several products gives ONE cut-out PER product. Vision's instances one by one,
+    /// and an instance that is really separate pieces (two products it saw as one) split by where they touch.
+    /// In reading order (top row first, left to right); crumbs dropped.
+    static func removeBackgroundEach(_ image: CGImage, limit: Int = ShopBoardRules.maxItems) throws -> [CGImage] {
+        let request = VNGenerateForegroundInstanceMaskRequest()
+        let handler = VNImageRequestHandler(cgImage: image, options: [:])
+        try handler.perform([request])
+        guard let observation = request.results?.first, !observation.allInstances.isEmpty else { throw ShopCutoutError.noSubject }
+        var pieces: [(box: CGRect, image: CGImage)] = []
+        for instance in observation.allInstances {
+            guard let mask = try? observation.generateScaledMaskForImage(forInstances: IndexSet(integer: instance), from: handler),
+                  let cut = apply(mask: CIImage(cvPixelBuffer: mask), to: image) else { continue }
+            pieces += separated(cut)
+        }
+        let out = ordered(pieces, height: CGFloat(image.height)).prefix(max(1, limit))
+        guard !out.isEmpty else { throw ShopCutoutError.noSubject }
+        return Array(out)
+    }
+
+    /// The opaque pieces of a cut-out that do not touch each other, each trimmed, with where it was (full-size
+    /// pixels). One piece = the whole cut-out. Pieces smaller than 8 % of the biggest (or 0.4 % of the photo) are
+    /// crumbs and dropped.
+    static func separated(_ cut: CGImage, side: Int = 256) -> [(box: CGRect, image: CGImage)] {
+        guard let (bytes, w, h) = rgba(cut, maxSide: side) else { return [] }
+        var label = [Int32](repeating: 0, count: w * h)
+        var sizes: [Int] = [0], boxes: [(Int, Int, Int, Int)] = [(0, 0, 0, 0)]
+        var next: Int32 = 0
+        var stack: [Int] = []
+        for start in 0..<(w * h) where label[start] == 0 && bytes[start * 4 + 3] > 40 {
+            next += 1
+            var count = 0, minX = w, minY = h, maxX = 0, maxY = 0
+            label[start] = next; stack.append(start)
+            while let i = stack.popLast() {
+                count += 1
+                let x = i % w, y = i / w
+                minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+                for (nx, ny) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] where nx >= 0 && ny >= 0 && nx < w && ny < h {
+                    let j = ny * w + nx
+                    if label[j] == 0 && bytes[j * 4 + 3] > 40 { label[j] = next; stack.append(j) }
+                }
+            }
+            sizes.append(count); boxes.append((minX, minY, maxX, maxY))
+        }
+        let biggest = sizes.max() ?? 0
+        let keep = (1..<sizes.count).filter { sizes[$0] >= max(Int(Double(biggest) * 0.08), Int(Double(w * h) * 0.004), 1) }
+        let sx = CGFloat(cut.width) / CGFloat(w), sy = CGFloat(cut.height) / CGFloat(h)
+        func box(_ k: Int) -> CGRect {
+            let b = boxes[k]
+            return CGRect(x: CGFloat(b.0) * sx, y: CGFloat(b.1) * sy, width: CGFloat(b.2 - b.0 + 1) * sx, height: CGFloat(b.3 - b.1 + 1) * sy)
+        }
+        if keep.count <= 1 {
+            guard let k = keep.first, let trimmed = trimmed(cut) else { return [] }
+            return [(box(k), trimmed)]
+        }
+        return keep.compactMap { k in
+            // this piece's own mask (white where it is), enlarged to the cut-out, then trimmed
+            var gray = [UInt8](repeating: 0, count: w * h)
+            for i in 0..<(w * h) where label[i] == Int32(k) { gray[i] = 255 }
+            // a pixel of margin so the edge is not eaten when the small mask is enlarged
+            var grown = gray
+            for y in 0..<h { for x in 0..<w where gray[y * w + x] == 255 {
+                for (nx, ny) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] where nx >= 0 && ny >= 0 && nx < w && ny < h
+                    && label[ny * w + nx] == 0 { grown[ny * w + nx] = 255 }
+            } }
+            guard let provider = CGDataProvider(data: Data(grown) as CFData),
+                  let maskImage = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: w,
+                                          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: 0),
+                                          provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent),
+                  let piece = apply(mask: CIImage(cgImage: maskImage), to: cut), let trimmed = trimmed(piece) else { return nil }
+            return (box(k), trimmed)
+        }
+    }
+
+    /// Top row first, then left to right (a row = pieces whose middles are within a third of the photo's height).
+    static func ordered(_ pieces: [(box: CGRect, image: CGImage)], height: CGFloat) -> [CGImage] {
+        let row = max(1, height / 3)
+        return pieces.sorted { a, b in
+            let ra = Int(a.box.midY / row), rb = Int(b.box.midY / row)
+            return ra != rb ? ra < rb : a.box.minX < b.box.minX
+        }.map(\.image)
+    }
+
     /// The photo with the mask as its alpha (white = keep, black = remove). Pure Core Image, unit-tested.
     static func apply(mask: CIImage, to image: CGImage) -> CGImage? {
         let source = CIImage(cgImage: image)

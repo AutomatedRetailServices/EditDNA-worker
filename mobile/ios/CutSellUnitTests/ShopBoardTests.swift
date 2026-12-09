@@ -683,6 +683,24 @@ final class ShopPhotoLoadingTests: XCTestCase {
         XCTAssertLessThan(result.image.width, 120, "trimmed to the pink product")
     }
 
+    /// PO 8 Dec: one photo with several products gives one item per product, left to right.
+    func testSeveralProductsInOnePhotoComeOutOneByOne() throws {
+        let size = CGSize(width: 400, height: 300)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let png = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            UIColor.systemBlue.setFill(); ctx.fill(CGRect(x: 220, y: 60, width: 120, height: 180))
+            UIColor.systemPink.setFill(); ctx.fill(CGRect(x: 30, y: 80, width: 90, height: 150))
+            UIColor.systemGreen.setFill(); ctx.fill(CGRect(x: 150, y: 290, width: 3, height: 3))   // a crumb
+        }.pngData()!
+        let image = try XCTUnwrap(ShopPhotoLoader.image(from: png))
+        let results = ShopBoardModel.processAll(image)
+        XCTAssertEqual(results.count, 2, "two products, the crumb dropped")
+        XCTAssertTrue(results.allSatisfy(\.removed))
+        XCTAssertLessThan(results[0].image.width, results[1].image.width, "left one (the narrow pink) first")
+        XCTAssertLessThan(results[1].image.width, 140)
+    }
+
     func testOpaquePhotoIsNotTakenAsCutOut() throws {
         let image = try XCTUnwrap(ShopPhotoLoader.image(from: png(transparent: false)))
         let photo = try XCTUnwrap(ShopCutout.normalized(image))
