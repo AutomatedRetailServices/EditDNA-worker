@@ -1,0 +1,36 @@
+name: cutsell-imgtest-fetch
+
+# Moves the ENCRYPTED results of an imgtest run to the probe/image-gen-result branch (only the session's private key
+# opens them; no photo is readable in the repo).
+on:
+  push:
+    branches: [probe/image-gen]
+    paths: [tools/imgtest/fetch_run.txt]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Which run
+        id: run
+        run: echo "id=$(tr -dc 0-9 < tools/imgtest/fetch_run.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: imgtest-encrypted
+          path: enc
+          run-id: ${{ steps.run.outputs.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push encrypted files
+        run: |
+          set -e
+          cd enc
+          git init -q -b probe/image-gen-result
+          git config user.name cutsell-bot && git config user.email bot@cutsell.invalid
+          git add k.bin.enc results.tgz.enc
+          git commit -qm "imgtest ${{ steps.run.outputs.id }} (encrypted)"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:probe/image-gen-result
