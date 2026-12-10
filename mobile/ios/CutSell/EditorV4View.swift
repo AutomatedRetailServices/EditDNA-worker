@@ -1551,8 +1551,10 @@ struct EditorV4View: View {
     private func cardView(_ kind: EditorPanelKind) -> some View {
         switch kind {
         case .overlayAdd:
+            // PO 10 Dec: no "Background" here any more (it was the 6 Dec green screen door; Green screen has its own
+            // button now). Overlay = Photo and Video, like Figma.
             OverlayAddPanelV5(onPhoto: { openGallery(photos: true) }, onVideo: { openGallery(photos: false) },
-                              onBackground: { openCard(.background) }, onClose: { closeCard() })
+                              onClose: { closeCard() })
         case .background:
             GreenScreenPanelV3(model: model, onClose: { closeCard() })
         case .overlay(let id):
