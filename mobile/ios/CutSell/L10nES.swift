@@ -1471,6 +1471,7 @@ enum L10nES {
         "White background, easier in daylight": "Fondo blanco, más cómodo de día",
         "White box, black words": "Caja blanca, letras negras",
         "Whole video": "Todo el video",
+        "This part": "Esta parte",
         "Word color": "Color de las palabras",
         "Word color {}": "Color de palabras {}",
         "Write or paste": "Escribe o pega",

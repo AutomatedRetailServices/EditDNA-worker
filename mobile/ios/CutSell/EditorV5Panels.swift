@@ -34,8 +34,8 @@ enum EditorPanelKind: Equatable {
         switch self {
         case .overlayAdd: return 112
         case .overlay: return isVideoOverlay ? 226 : 214
-        case .volume: return 200
-        case .speed: return 136   // + the Volume hint line (PO 10 Dec)
+        case .volume: return 222   // + This part / Whole video (Figma 27b)
+        case .speed: return 156   // + This part / Whole video (Figma 28b)
         case .voice: return 176   // Figma 1128:272
         case .sound: return 124
         case .audio: return 230
@@ -398,6 +398,8 @@ struct VolumePanelV5: View {
     @ObservedObject var model: DraftEditorViewModel
     /// The selected clip (video, voice, sound or video overlay), or the whole video.
     let target: VolumeTarget
+    let onThisPart: () -> Void
+    let onWhole: () -> Void
     let onClose: () -> Void
     @State private var value: Double = 1
 
@@ -418,6 +420,8 @@ struct VolumePanelV5: View {
             }
             .accessibilityIdentifier("volumeMute")
         }) {
+            // PO 10 Dec (Figma 27b): "This part" / "Whole video" instead of the hint.
+            ScopeChoiceV5(whole: target == .whole, onThisPart: onThisPart, onWhole: onWhole).padding(.top, 10)
             HStack(spacing: 12) {
                 GradientSliderV5(value: $value, maximum: 2) { model.setVolume(target, value) }
                     .opacity(muted ? 0.45 : 1)
@@ -427,12 +431,6 @@ struct VolumePanelV5: View {
                     .accessibilityIdentifier("volumePercent")
             }
             .padding(.top, 8)
-            // PO 27 Oct (like CapCut): nothing selected = the whole video; a part tapped on the timeline = only that part.
-            Text(L10n.tr(target == .whole ? "Tap a part of the video on the timeline to change only that part."
-                                          : "Only this part changes. Tap it again to change the whole video."))
-                .font(.system(size: 12)).foregroundStyle(CS.wiSecondary)
-                .padding(.top, 6)
-                .accessibilityIdentifier("volumeHint")
             if !model.cleanKeys(for: target).isEmpty {
                 CleanUpRowV5(model: model, target: target).padding(.top, 8)
             }
@@ -494,6 +492,8 @@ struct SpeedPanelV5: View {
     @ObservedObject var model: DraftEditorViewModel
     /// PO 10 Dec: the part tapped on the timeline, or nil = the whole video (like Volume, Figma 1119:990).
     let clipID: String?
+    let onThisPart: () -> Void
+    let onWhole: () -> Void
     let onClose: () -> Void
 
     /// "Part 0:04–0:09"
@@ -505,6 +505,7 @@ struct SpeedPanelV5: View {
 
     var body: some View {
         PanelCardV5(title: "Speed", subtitle: clipID == nil ? "Whole video" : partLabel, onClose: onClose) {
+            ScopeChoiceV5(whole: clipID == nil, onThisPart: onThisPart, onWhole: onWhole).padding(.top, 10)
             HStack(spacing: 8) {
                 ForEach(ClipSpeed.choices, id: \.self) { speed in
                     let chosen = clipID.map { model.clipSpeed($0) == speed } ?? (model.wholeVideoSpeed == speed)
@@ -521,16 +522,35 @@ struct SpeedPanelV5: View {
                 }
             }
             .padding(.top, 10)
-            // Same words as Volume: nothing selected = the whole video; a part tapped = only that part.
-            Text(L10n.tr(clipID == nil ? "Tap a part of the video on the timeline to change only that part."
-                                       : "Only this part changes. Tap it again to change the whole video."))
-                .font(.system(size: 12)).foregroundStyle(CS.wiSecondary)
-                .padding(.top, 6)
-                .accessibilityIdentifier("speedHint")
         }
         .frame(height: EditorPanelKind.speed.height())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("speedPanel")
+    }
+}
+
+/// PO 10 Dec (Figma 27b / 28b): two buttons, the same look as the speed buttons.
+struct ScopeChoiceV5: View {
+    let whole: Bool
+    let onThisPart: () -> Void
+    let onWhole: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            option("This part", on: !whole, id: "scopeThisPart", action: onThisPart)
+            option("Whole video", on: whole, id: "scopeWholeVideo", action: onWhole)
+        }
+    }
+
+    private func option(_ title: String, on: Bool, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(L10n.tr(title)).font(.system(size: 15, weight: .medium)).foregroundStyle(on ? Color.white : CS.wiInk)
+                .frame(maxWidth: .infinity).frame(height: 36)
+                .background(on ? Color(hex: 0x1B46FA) : Color(hex: 0x0A1326), in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier(id)
     }
 }
 

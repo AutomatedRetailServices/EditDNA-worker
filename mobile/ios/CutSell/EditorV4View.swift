@@ -38,6 +38,8 @@ struct EditorV4View: View {
     @FocusState private var captionFocused: Bool
     /// Editor v5 panel above the toolbar (overlay, volume, speed, voice-over, sounds…).
     @State private var card: EditorPanelKind?
+    /// PO 10 Dec (Figma 27b / 28b): Speed and Volume work on "This part" or the "Whole video".
+    @State private var wholeScope = false
     /// 3 · 2 · 1 over the video before a voice-over records.
     @State private var countdown: Int?
     /// The voice-over sheet follows a finger dragging it down; past 80 pt it asks to close.
@@ -310,6 +312,7 @@ struct EditorV4View: View {
                 if abs(model.playheadTime - time) >= 0.1 || time == 0 { model.playheadTime = time }
             }
             .onChange(of: selection) { _, newValue in
+                if newValue != nil { wholeScope = false }
                 selectionChanged(newValue)
                 clearKeyPending()
                 // 30 Oct (PO): a video clip selected shows the Edit row (Split, Delete, Duplicate...).
@@ -1555,9 +1558,11 @@ struct EditorV4View: View {
         case .overlay(let id):
             OverlayPanelV5(model: model, overlayID: id, onClose: { closeCard() })
         case .volume:
-            VolumePanelV5(model: model, target: model.volumeTarget(for: selection), onClose: { closeCard() })
+            VolumePanelV5(model: model, target: wholeScope ? .whole : model.volumeTarget(for: selection),
+                          onThisPart: { chooseThisPart() }, onWhole: { wholeScope = true }, onClose: { closeCard() })
         case .speed:
-            SpeedPanelV5(model: model, clipID: selectedVideoClip, onClose: { closeCard() })
+            SpeedPanelV5(model: model, clipID: wholeScope ? nil : selectedVideoClip,
+                         onThisPart: { chooseThisPart() }, onWhole: { wholeScope = true }, onClose: { closeCard() })
         case .voice(let id):
             VoiceClipPanelV5(model: model, clipID: id, onRecordAgain: {
                 recordAgainID = id
@@ -1591,8 +1596,17 @@ struct EditorV4View: View {
         return nil
     }
 
+    /// "This part": the selected part, or the part under the cursor when nothing is selected.
+    private func chooseThisPart() {
+        wholeScope = false
+        if selection == nil, let clip = playback.clipID(at: playback.currentTime) ?? EditorTracks.clipWindows(model).first(where: { playback.currentTime >= $0.start && playback.currentTime < $0.end })?.clipID {
+            selection = .video(clip)
+        }
+    }
+
     private func openCard(_ kind: EditorPanelKind) {
         playback.pause()
+        if kind == .speed || kind == .volume { wholeScope = false }
         if panel == .captions(nil) || panel == .style { panel = .none }
         withAnimation(.easeOut(duration: 0.2)) { card = card == kind ? nil : kind }
     }
