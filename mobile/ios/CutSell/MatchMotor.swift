@@ -320,6 +320,9 @@ final class KitCaptionFonts: @unchecked Sendable {
 /// 6 Dec: green screen (draft `background`): she is cut out with Apple's person segmentation (free, on the iPhone)
 /// and drawn over her photo or a colour. Only the iPhone draws this (preview and phone export).
 enum GreenScreen {
+    /// The longest side of the frame Vision looks at (its masks are smaller than this at every quality).
+    static let analysisSide: CGFloat = 640
+
     /// The background filling `box`: her photo (aspect fill) or a colour.
     static func backdrop(photo: CIImage?, colorHex: String?, box: CGRect) -> CIImage? {
         if let photo, photo.extent.width > 0, photo.extent.height > 0 {
@@ -361,7 +364,16 @@ enum GreenScreen {
         let request = VNGeneratePersonSegmentationRequest()
         request.qualityLevel = quality
         request.outputPixelFormat = kCVPixelFormatType_OneComponent8
-        let handler = VNImageRequestHandler(ciImage: picture.cropped(to: box), options: [:])
+        // PO 10 Dec (play was slow and the sound repeated words): Vision gets a small copy of the frame. Its mask
+        // is small anyway (it is enlarged to the frame below), so the result is the same and each frame is much faster.
+        var input = picture.cropped(to: box)
+        input = input.transformed(by: CGAffineTransform(translationX: -box.minX, y: -box.minY))
+        let long = max(box.width, box.height)
+        if quality != .accurate, long > analysisSide {   // the export (.accurate) keeps the full frame
+            let k = analysisSide / long
+            input = input.transformed(by: CGAffineTransform(scaleX: k, y: k))
+        }
+        let handler = VNImageRequestHandler(ciImage: input, options: [:])
         guard (try? handler.perform([request])) != nil, let buffer = request.results?.first?.pixelBuffer else { return nil }
         let small = CIImage(cvPixelBuffer: buffer)
         // 7 Dec (PO's screenshot: the edge came out in little squares): the low-resolution mask is enlarged with a

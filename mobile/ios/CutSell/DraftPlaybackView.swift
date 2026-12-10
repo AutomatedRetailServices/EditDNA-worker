@@ -993,7 +993,9 @@ enum PreviewCross {
                             : MatchMotor.crossFrame(out: second, next: picture, style: cross.style, progress: progress, box: box)
                     }
                     if let look = instruction.look {
-                        picture = look.apply(picture, at: time, box: box, quality: .balanced)
+                        // PO 10 Dec: .fast like the camera's live view, so play keeps up (30 frames a second) and the
+                        // sound never stutters; the exported video keeps .accurate.
+                        picture = look.apply(picture, at: time, box: box, quality: .fast)
                     }
                     image = picture
                 }
@@ -1013,7 +1015,15 @@ enum PreviewCross {
         guard upright.width > 0, upright.height > 0 else { return nil }
         let composition = AVMutableVideoComposition()
         composition.customVideoCompositorClass = Compositor.self
-        composition.renderSize = CGSize(width: upright.width.rounded(), height: upright.height.rounded())
+        // PO 10 Dec: with a green screen the preview draws at most 1280 px tall (the screen shows it smaller anyway),
+        // so each frame is ready in time; the exported video keeps its full size.
+        var size = CGSize(width: upright.width.rounded(), height: upright.height.rounded())
+        let long = max(size.width, size.height)
+        if look != nil, long > 1280 {
+            let k = 1280 / long
+            size = CGSize(width: (size.width * k / 2).rounded() * 2, height: (size.height * k / 2).rounded() * 2)
+        }
+        composition.renderSize = size
         composition.frameDuration = CMTime(value: 1, timescale: 30)
         composition.instructions = [Instruction(duration: duration, mainTrack: mainTrack, crossTrack: crossTrack, turns: turns,
                                                 crosses: crosses, renderSize: composition.renderSize, cube: cube, grade: grade,
