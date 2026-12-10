@@ -314,7 +314,8 @@ struct EditorV4View: View {
                 clearKeyPending()
                 // 30 Oct (PO): a video clip selected shows the Edit row (Split, Delete, Duplicate...).
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
-                    if case .video = newValue { toolMenu = .edit } else if newValue == nil, toolMenu == .edit { toolMenu = .main }
+                    // PO 10 Dec: in the Audio row (Speed, Volume…) tapping another part keeps the Audio row.
+                    if case .video = newValue, toolMenu != .sound { toolMenu = .edit } else if newValue == nil, toolMenu == .edit { toolMenu = .main }
                 }
             }
             .onChange(of: playback.currentTime) { _, time in
@@ -1741,10 +1742,7 @@ struct EditorV4View: View {
         case .audio: openCard(.audio)
         case .volume: openCard(.volume)
         case .speed:
-            // The selected clip, or the one under the cursor (selected so its handles show).
-            if selectedVideoClip == nil, let clip = playback.clipID(at: playback.currentTime) ?? EditorTracks.clipWindows(model).first(where: { playback.currentTime >= $0.start && playback.currentTime < $0.end })?.clipID {
-                selection = .video(clip)
-            }
+            // PO 10 Dec: a part selected = that part; nothing selected = the whole video (like Volume).
             openCard(.speed)
         case .captions:
             playback.pause()

@@ -35,7 +35,7 @@ enum EditorPanelKind: Equatable {
         case .overlayAdd: return 112
         case .overlay: return isVideoOverlay ? 226 : 214
         case .volume: return 200
-        case .speed: return 112
+        case .speed: return 136   // + the Volume hint line (PO 10 Dec)
         case .voice: return 176   // Figma 1128:272
         case .sound: return 124
         case .audio: return 230
@@ -492,28 +492,41 @@ struct CleanUpRowV5: View {
 
 struct SpeedPanelV5: View {
     @ObservedObject var model: DraftEditorViewModel
+    /// PO 10 Dec: the part tapped on the timeline, or nil = the whole video (like Volume, Figma 1119:990).
     let clipID: String?
     let onClose: () -> Void
 
+    /// "Part 0:04–0:09"
+    private var partLabel: String {
+        guard let clipID, let w = EditorTracks.clipWindows(model).first(where: { $0.clipID == clipID }) else { return "Selected clip" }
+        func t(_ s: Double) -> String { let v = Int(s.rounded()); return "\(v / 60):" + String(format: "%02d", v % 60) }
+        return "Part \(t(w.start))–\(t(w.end))"
+    }
+
     var body: some View {
-        PanelCardV5(title: "Speed", subtitle: clipID == nil ? "Select a clip" : "Selected clip", onClose: onClose) {
+        PanelCardV5(title: "Speed", subtitle: clipID == nil ? "Whole video" : partLabel, onClose: onClose) {
             HStack(spacing: 8) {
                 ForEach(ClipSpeed.choices, id: \.self) { speed in
-                    let chosen = clipID.map { model.clipSpeed($0) == speed } ?? (speed == 1)
+                    let chosen = clipID.map { model.clipSpeed($0) == speed } ?? (model.wholeVideoSpeed == speed)
                     Button {
-                        if let clipID { model.setClipSpeed(clipID: clipID, speed: speed) }
+                        if let clipID { model.setClipSpeed(clipID: clipID, speed: speed) } else { model.setWholeVideoSpeed(speed) }
                     } label: {
                         Text(ClipSpeed.label(speed)).font(.system(size: 15, weight: .medium)).foregroundStyle(chosen ? Color.white : CS.wiInk)
                             .frame(maxWidth: .infinity).frame(height: 42)
                             .background(chosen ? Color(hex: 0x1B46FA) : Color(hex: 0x0A1326), in: RoundedRectangle(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
-                    .disabled(clipID == nil)
                     .accessibilityAddTraits(chosen ? .isSelected : [])
                     .accessibilityIdentifier("speed_\(ClipSpeed.label(speed))")
                 }
             }
             .padding(.top, 10)
+            // Same words as Volume: nothing selected = the whole video; a part tapped = only that part.
+            Text(L10n.tr(clipID == nil ? "Tap a part of the video on the timeline to change only that part."
+                                       : "Only this part changes. Tap it again to change the whole video."))
+                .font(.system(size: 12)).foregroundStyle(CS.wiSecondary)
+                .padding(.top, 6)
+                .accessibilityIdentifier("speedHint")
         }
         .frame(height: EditorPanelKind.speed.height())
         .accessibilityElement(children: .contain)

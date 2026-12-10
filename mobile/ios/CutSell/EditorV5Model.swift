@@ -232,6 +232,25 @@ extension DraftEditorViewModel {
         }
     }
 
+    /// PO 10 Dec: Speed with no part selected = the whole video (every part at the same speed).
+    /// Its value is the speed every part shares (1 when the parts differ, so nothing looks chosen by mistake).
+    var wholeVideoSpeed: Double? {
+        let speeds = Set(selectedClips.map { ClipSpeed.of($0) })
+        return speeds.count == 1 ? speeds.first : nil
+    }
+
+    @discardableResult
+    func setWholeVideoSpeed(_ speed: Double) -> Task<Void, Never> {
+        let value = ClipSpeed.choices.contains(speed) ? speed : 1
+        return applyDraftChange { object in
+            Self.mapClips(&object) { clips in clips.map { clip in
+                var clip = clip
+                clip["speed"] = value == 1 ? nil : .number(value)
+                return clip
+            } }
+        }
+    }
+
     @discardableResult
     func setClipVolume(clipID: String, volume: Double) -> Task<Void, Never> {
         let value = (min(2, max(0, volume)) * 100).rounded() / 100
