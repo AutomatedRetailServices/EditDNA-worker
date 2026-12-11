@@ -548,7 +548,7 @@ final class DraftPlaybackController: ObservableObject {
                 composition.removeTimeRange(CMTimeRange(start: cutEnd, end: composition.duration))
             }
             // Green screen v3 (8 Dec): her background (a photo, a colour or a video in a loop) and where she is.
-            var look = model.hasGreenScreen ? await model.greenScreenLook() : nil
+            var look = (model.hasGreenScreen || model.hasCopies) ? await model.greenScreenLook() : nil
             look?.live = GreenScreenLive.editor
             if superseded() { return }
             if let soundFile = model.greenScreenSoundFile,

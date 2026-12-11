@@ -18,7 +18,7 @@ import Vision
 // A frame: the room, then every copy cut out and placed -- the one speaking from the edit itself, the others from
 // their "listening" loop. Drawn on the iPhone (preview and export), free.
 
-/// Who is in the room, where each one is, and who speaks when.
+/// Who is in the room, where each one is, and who speaks when (or which copy the edit shows).
 struct CopiesScene: @unchecked Sendable {
     struct Copy {
         var person: PersonPlacement
@@ -37,12 +37,15 @@ struct CopiesScene: @unchecked Sendable {
     }
 
     /// Every copy cut out of its own picture and placed over `room`, in order (copy 1 at the back).
-    func draw(speaking picture: CIImage, at time: Double, over room: CIImage, box: CGRect,
+    /// `room` nil (11 Dec): her main take is the room -- the copy it shows is already there, the others are pasted
+    /// on it where she stood (identity) or where she moved them.
+    func draw(speaking picture: CIImage, at time: Double, over room: CIImage?, box: CGRect,
               quality: VNGeneratePersonSegmentationRequest.QualityLevel, sharpEdge: Bool,
               moving: (index: Int, person: PersonPlacement)?) -> CIImage {
-        var canvas = room
+        var canvas = room ?? picture
         let speaking = speaker(at: time)
         for (index, copy) in copies.enumerated() {
+            if room == nil, index == speaking { continue }
             let frame: CIImage?
             if index == speaking {
                 frame = picture
@@ -76,7 +79,15 @@ extension DraftEditorViewModel {
     }
 
     /// A Duplícate project (2 to 4 copies in the same room).
-    var hasCopies: Bool { copiesPeople.count >= 2 && hasGreenScreen }
+    var hasCopies: Bool { copiesPeople.count >= 2 }
+
+    /// Her main take is the room (no room photo): the copy shown by the edit stays where she recorded it.
+    var copiesRoomIsVideo: Bool { !hasGreenScreen }
+
+    /// A copy her fingers cannot move: with her video as the room, the copy shown by the edit IS the room.
+    func copyIsFixed(_ index: Int) -> Bool {
+        copiesRoomIsVideo && selectedClips.contains { copyOf($0) == index }
+    }
 
     var copiesCount: Int { copiesPeople.count }
 

@@ -1766,7 +1766,9 @@ struct EditorV4View: View {
         case .overlay: openOverlayPanel()
         case .greenScreen: openCard(.background)
         case .copies:
-            copySelected = model.copySpeaking(at: playback.currentTime)
+            let speaking = model.copySpeaking(at: playback.currentTime)
+            copySelected = model.copyIsFixed(speaking)
+                ? ((0..<model.copiesCount).first { !model.copyIsFixed($0) } ?? speaking) : speaking
             openCard(.copies)
         case .voiceOver: openVoiceOver()
         case .audio: openCard(.audio)

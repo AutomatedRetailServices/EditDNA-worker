@@ -49,7 +49,8 @@ struct CopiesPanel: View {
                 .buttonStyle(.plain).accessibilityIdentifier("copiesDone")
             }
             .padding(.top, 2)
-            Text(L10n.tr("Touch a copy to select it · Swipe down to close"))
+            Text(L10n.tr(model.copyIsFixed(selected) ? "This copy stays where you recorded it · Swipe down to close"
+                                                     : "Touch a copy to select it · Swipe down to close"))
                 .font(CS.jakarta(12, .medium)).foregroundStyle(Self.gray).lineLimit(1).minimumScaleFactor(0.8)
                 .padding(.top, 6)
             // Copy 1 / Copy 2 (/ 3 / 4)
@@ -89,7 +90,7 @@ struct CopiesPanel: View {
             PhotosPicker(selection: $room, matching: .images, preferredItemEncoding: .current) {
                 HStack(spacing: 6) {
                     if busy { ProgressView().tint(Self.blue) }
-                    Text(L10n.tr("Room: from your video · Change photo")).font(CS.jakarta(14, .bold)).foregroundStyle(Self.blue)
+                    Text(L10n.tr(model.copiesRoomIsVideo ? "Room: your video · Use a photo" : "Room: from your video · Change photo")).font(CS.jakarta(14, .bold)).foregroundStyle(Self.blue)
                 }
                 .frame(maxWidth: .infinity).frame(height: 38)
                 .background(Color.white, in: Capsule())
@@ -150,7 +151,8 @@ struct CopiesGestureLayer: View {
             let size = geo.size
             ZStack {
                 Color.clear.contentShape(Rectangle())
-                ForEach(0..<model.copiesCount, id: \.self) { index in
+                // With her video as the room we don't know where each copy stood on screen: no boxes, the tabs choose.
+                ForEach(model.copiesRoomIsVideo ? [] : Array(0..<model.copiesCount), id: \.self) { index in
                     let p = (index == selected ? current : nil) ?? model.copyPerson(index)
                     outline(p, index: index, chosen: index == selected, in: size)
                 }
@@ -197,10 +199,10 @@ struct CopiesGestureLayer: View {
 
     private func begin(at point: CGPoint?, size: CGSize) {
         guard start == nil else { return }
-        if let point, size.width > 0, size.height > 0 {
+        if let point, size.width > 0, size.height > 0, !model.copiesRoomIsVideo {
             // the copy whose centre is nearest the finger
             var best = selected, distance = CGFloat.infinity
-            for index in 0..<model.copiesCount {
+            for index in 0..<model.copiesCount where !model.copyIsFixed(index) {
                 let p = model.copyPerson(index)
                 let c = CGPoint(x: size.width / 2 + CGFloat(p.x) * size.width, y: size.height * 0.55 + CGFloat(p.y) * size.height)
                 let d = hypot(c.x - point.x, c.y - point.y)
@@ -208,6 +210,7 @@ struct CopiesGestureLayer: View {
             }
             selected = best
         }
+        guard !model.copyIsFixed(selected) else { return }
         start = model.copyPerson(selected)
     }
 

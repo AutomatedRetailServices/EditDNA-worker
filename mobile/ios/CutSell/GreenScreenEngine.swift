@@ -128,7 +128,8 @@ final class VideoBackdrop: @unchecked Sendable {
 
 /// What is behind her and where she is: everything the camera, the preview and the export need to draw a frame.
 struct GreenScreenLook: @unchecked Sendable {
-    enum Source { case still(CIImage), video(VideoBackdrop) }
+    /// `mainVideo` (Duplícate, 11 Dec): no background -- her main take is the room.
+    enum Source { case still(CIImage), video(VideoBackdrop), mainVideo }
 
     let source: Source
     var person = PersonPlacement()
@@ -144,17 +145,18 @@ struct GreenScreenLook: @unchecked Sendable {
         switch source {
         case .still(let image): return GreenScreen.backdrop(photo: image, colorHex: nil, box: box)
         case .video(let video): return video.image(at: time).flatMap { GreenScreen.backdrop(photo: $0, colorHex: nil, box: box) }
+        case .mainVideo: return nil
         }
     }
 
     /// Her (cut out of `picture`) over the background at `time`.
     func apply(_ picture: CIImage, at time: Double, box: CGRect,
                quality: VNGeneratePersonSegmentationRequest.QualityLevel) -> CIImage {
-        guard let backdrop = backdrop(at: time, box: box) else { return picture }
         if let copies {
-            return copies.draw(speaking: picture, at: time, over: backdrop, box: box, quality: quality, sharpEdge: sharpEdge,
-                               moving: live == nil ? nil : CopiesLive.editor.moving)
+            return copies.draw(speaking: picture, at: time, over: backdrop(at: time, box: box), box: box, quality: quality,
+                               sharpEdge: sharpEdge, moving: live == nil ? nil : CopiesLive.editor.moving)
         }
+        guard let backdrop = backdrop(at: time, box: box) else { return picture }
         return GreenScreen.apply(picture, backdrop: backdrop, box: box, quality: quality,
                                  person: live?.person ?? person, sharpEdge: sharpEdge)
     }
@@ -203,8 +205,10 @@ extension DraftEditorViewModel {
     /// Green screen v3: the draft's background, ready to draw (a video background is read from its file on this
     /// iPhone); nil = her own background, or the file is not here yet.
     func greenScreenLook() async -> GreenScreenLook? {
-        guard var look = await backgroundLook() else { return nil }
-        if hasCopies { look.copies = await copiesScene() }
+        guard hasCopies else { return await backgroundLook() }
+        // Duplícate: a room photo when she picked one, else her main take is the room.
+        var look = await backgroundLook() ?? GreenScreenLook(source: .mainVideo)
+        look.copies = await copiesScene()
         return look
     }
 

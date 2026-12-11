@@ -319,7 +319,7 @@ final class DeviceExport: ObservableObject {
 
         // 2) The same timeline, mix and picture as the preview.
         await model.loadGreenScreen()                                      // her background photo, before the frames
-        let look = model.hasGreenScreen ? await model.greenScreenLook() : nil   // (a video one is downloaded here)
+        let look = (model.hasGreenScreen || model.hasCopies) ? await model.greenScreenLook() : nil   // (a video one is downloaded here)
         let built = try await ExportTimeline.build(model: model, assets: assets)
         if let uri = model.colorFilterURI, let link = model.colorFilterLink {
             await ColorFilterStore.shared.load(uri: uri, from: link)      // her colour filter, before the frames
