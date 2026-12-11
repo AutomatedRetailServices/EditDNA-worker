@@ -429,6 +429,15 @@ struct MatchChatView: View {
                     Text(verbatim: "What's on your mind?")
                         .font(CS.jakarta(typing ? 24 : 28, .heavy)).foregroundStyle(.white)
                         .accessibilityIdentifier("matchTitle")
+                    if DuplicateHint.asks(chat.text) {
+                        // Duplícate con Selly (Figma 3234:121): how to record it.
+                        Text(L10n.tr("To duplicate you: keep the phone still · start with 2 s of the empty room"))
+                            .font(CS.jakarta(12, .bold)).foregroundStyle(.white).multilineTextAlignment(.center)
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(Color.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
+                            .padding(.horizontal, 30).padding(.top, 8)
+                            .accessibilityIdentifier("matchDuplicateTip")
+                    }
                     Spacer(minLength: 0)
                 } else {
                     thread
@@ -925,5 +934,14 @@ struct MatchChatView: View {
             CutSellDiagnostics.log("match_save_failed", Retry.fields(error))
             saving = "Couldn't save"
         }
+    }
+}
+
+
+/// Duplícate con Selly (PO 10 Dec): the words that ask for it (the server's duplicate_me.is_duplicate_request).
+enum DuplicateHint {
+    static func asks(_ text: String) -> Bool {
+        text.range(of: #"\b(duplica\w*|duplicate\w*|dupl[ií]c\w*|cl[oó]n\w*|copies|copias|two of me|dos de m[ií]|tres de m[ií]|three of me|talk(ing)? to (my ?self|each other)|hablando (conmigo|entre))\b"#,
+                   options: [.regularExpression, .caseInsensitive]) != nil
     }
 }

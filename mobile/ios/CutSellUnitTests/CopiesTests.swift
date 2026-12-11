@@ -22,4 +22,11 @@ final class CopiesTests: XCTestCase {
         XCTAssertEqual(s.speaker(at: 1), 1)
         XCTAssertEqual(scene([(0, -2)]).speaker(at: 1), 0)
     }
+
+    func testMatchKnowsWhenSheAsksToBeDuplicated() {
+        for text in ["Duplicate me like the reference", "duplícame", "pon dos copias mías", "two of me talking to each other"] {
+            XCTAssertTrue(DuplicateHint.asks(text), text)
+        }
+        XCTAssertFalse(DuplicateHint.asks("make the captions bigger"))
+    }
 }

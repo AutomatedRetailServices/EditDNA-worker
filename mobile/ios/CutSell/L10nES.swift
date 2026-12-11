@@ -1471,6 +1471,7 @@ enum L10nES {
         "White background, easier in daylight": "Fondo blanco, más cómodo de día",
         "White box, black words": "Caja blanca, letras negras",
         "Whole video": "Todo el video",
+        "To duplicate you: keep the phone still · start with 2 s of the empty room": "Para duplicarte: teléfono quieto · empieza con 2 s del cuarto vacío",
         "Copy %d": "Copia %d",
         "Copies": "Copias",
         "Drag · pinch · turn this copy": "Arrastra · pellizca · gira esta copia",
