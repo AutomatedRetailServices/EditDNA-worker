@@ -1,22 +1,23 @@
 """Duplícate con Selly (PO 10 Dec 2026; Figma 3234:121 Match, 3234:219 editor).
 
-She records ONE raw video with the phone still: about 2 s of the empty room, then every role of her skit, one line
-after another. In Match she asks "duplicate me" (with or without a reference). Selly:
+The technique (PO 11 Dec): the SAME person 2 to 4 times in the same space, all on screen at once -- a dialogue with
+herself, a "before / after" (one copy still in the boring dress, the other styling it), anything. She records with
+the phone still, each take in its own spot (one video, take after take). In Match she asks "duplicate me".
 
-1. reads her lines and says which role (character) says each one -- the only model call (~1 cent);
-2. takes a picture of the empty room from the start of her video (the draft's green screen `background`);
-3. makes, for each role, a short silent loop of her in that role (her "listening" pose while another copy talks);
-4. places the copies side by side in the room (she moves them with her fingers in the editor afterwards).
+Selly looks at frames of her video + her lines (one Claude call, ~1-2 cents) and says:
+  * dialogue: which copy says each line (the one talking is the edit; the others loop a quiet moment of theirs);
+  * together: which take is the MAIN one (the edit, with the sound) and the take of each other copy (looped).
 
-The iPhone draws every frame (the room, then each copy cut out of her video with Apple Vision): free.
+The room is her main take itself: the iPhone draws the main take and pastes the other copies on top, cut out with
+Apple Vision, exactly where she stood when she recorded them (she can move them with her fingers). Free.
 
-Draft written:
-    background: {"kind": "photo", "uri": <room .jpg>, "media_id": "room"}
-    copies: {"people": [{"person": {...}, "start_person": {...}, "idle": {"uri": <loop .mp4>}}, ...]}
-    each selected clip: "copy": the role speaking in it
+Draft written (no `background`: the main take is the room):
+    copies: {"people": [{"person": {}, "start_person": {}, "idle": {"uri": <loop .mp4>}}, ...]}
+    each selected clip: "copy": the copy it shows (dialogue: the one talking; together: the main copy)
 """
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import re
@@ -67,6 +68,97 @@ def assign_roles(lines: list[str], request: str, call_model: Callable[[str, str]
     except Exception as exc:   # the model answered badly or not at all: turns, said in the report
         _LOG.warning("duplicate_roles_fallback %s", exc.__class__.__name__)
         return MIN_COPIES, [i % MIN_COPIES for i in range(len(lines))], False
+
+
+PLAN_PROMPT = (
+    "You help a video editor make a 'same person several times in the same room' video. ONE creator recorded with "
+    "the phone still, take after take, standing in a different spot (or wearing a different look) for each copy of "
+    "herself. You get frames of her raw video (with their second) and her spoken lines (with their seconds).\n"
+    "Decide:\n"
+    "- mode 'dialogue' when she talks to herself (lines answer each other), else 'together' (e.g. a before/after: "
+    "one copy stays still while another one acts).\n"
+    "- copies: 2 to 4, in order of first appearance. For each: a short name and 'loop' = [start, end] seconds of a "
+    "moment of that copy alone and NOT talking (shown in a loop while another copy is the main one); for a still "
+    "'before' copy use its whole take (at most 20 s).\n"
+    "- dialogue: 'lines' = the copy saying each line, in order.\n"
+    "- together: 'main' = the copy that acts and carries the video, 'main_take' = [start, end] seconds of its take.\n"
+    "Never invent lines. Answer with JSON only: {\"mode\": ..., \"copies\": [{\"name\": ..., \"loop\": [s, e]}], "
+    "\"lines\": [...], \"main\": i, \"main_take\": [s, e]}"
+)
+
+FRAME_SECONDS = 1.0
+MAX_FRAMES = 30
+
+
+def frames_of(path: str, seconds: float) -> list[tuple[float, str]]:
+    """Small JPEG frames (base64) every FRAME_SECONDS (more spread out for long videos), never stored."""
+    step = max(FRAME_SECONDS, seconds / MAX_FRAMES)
+    out = []
+    at = 0.2
+    while at < seconds and len(out) < MAX_FRAMES:
+        done = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", f"{at:.2f}", "-i", path,
+                               "-frames:v", "1", "-vf", "scale=240:-2", "-q:v", "7", "-f", "image2", "-"],
+                              capture_output=True, timeout=60)
+        if done.returncode == 0 and done.stdout:
+            out.append((round(at, 1), base64.b64encode(done.stdout).decode("ascii")))
+        at += step
+    return out
+
+
+def duration_of(path: str) -> float:
+    done = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+                          capture_output=True, text=True, timeout=60)
+    try:
+        return float(done.stdout.strip())
+    except ValueError:
+        return 0.0
+
+
+def ask_plan(frames: list[tuple[float, str]], clips: list[dict], request: str,
+             call_vision: Callable[[str, list], str], seconds: float) -> Optional[dict]:
+    """Selly's plan (validated), or None."""
+    content: list = []
+    for at, jpeg in frames:
+        content.append({"type": "text", "text": f"{at:.1f} s"})
+        content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": jpeg}})
+    lines = "\n".join(f"{i + 1}. [{float(c.get('start', 0)):.1f}-{float(c.get('end', 0)):.1f} s] "
+                      f"{str(c.get('text') or '')[:160]}" for i, c in enumerate(clips[:120]))
+    content.append({"type": "text", "text": f"Her request: {request[:200]}\nVideo length: {seconds:.1f} s\n"
+                                            f"Her lines:\n{lines or '(no speech)'}"})
+    try:
+        raw = call_vision(PLAN_PROMPT, content)
+        plan = json.loads(raw[raw.index("{"): raw.rindex("}") + 1])
+        return validate_plan(plan, len(clips), seconds)
+    except Exception as exc:
+        _LOG.warning("duplicate_plan_failed %s", exc.__class__.__name__)
+        return None
+
+
+def validate_plan(plan: dict, lines: int, seconds: float) -> dict:
+    mode = plan.get("mode")
+    copies = plan.get("copies")
+    if mode not in ("dialogue", "together") or not isinstance(copies, list) or not MIN_COPIES <= len(copies) <= MAX_COPIES:
+        raise ValueError("plan shape")
+    loops = []
+    for one in copies:
+        start, end = (float(x) for x in one["loop"])
+        start, end = max(0.0, start), min(seconds or end, end)
+        if end - start < 0.4:
+            raise ValueError("loop too short")
+        loops.append((start, min(end, start + 20.0)))
+    out = {"mode": mode, "count": len(copies), "loops": loops, "names": [str(c.get("name") or "")[:30] for c in copies]}
+    if mode == "dialogue":
+        roles = [int(x) for x in plan["lines"]]
+        if len(roles) != lines or any(not 0 <= r < len(copies) for r in roles) or len(set(roles)) < MIN_COPIES:
+            raise ValueError("lines")
+        out["lines"] = roles
+    else:
+        main = int(plan["main"])
+        start, end = (float(x) for x in plan["main_take"])
+        if not 0 <= main < len(copies) or end - start < 1.0:
+            raise ValueError("main")
+        out["main"], out["main_take"] = main, (max(0.0, start), min(seconds or end, end))
+    return out
 
 
 def placements(count: int) -> list[dict]:
@@ -124,49 +216,61 @@ def loop_of(source: str, start: float, end: float, destination: str) -> str:
 
 
 def make_copies(draft: dict, sources: list, request: str, call_model: Callable[[str, str], str], io,
-                still: Callable = still_at, loop: Callable = loop_of) -> dict:
+                call_vision: Optional[Callable[[str, list], str]] = None, still: Callable = still_at,
+                loop: Callable = loop_of, frames: Callable = frames_of, duration: Callable = duration_of) -> dict:
     """The Duplícate project from her draft (Match's answer shape: draft, done, not_done, question, cannot)."""
     out = {"draft": draft, "done": [], "not_done": [], "question": None, "cannot": []}
     clips = [dict(c) for c in draft.get("selected") or [] if isinstance(c, dict)]
-    if len(clips) < 2:
-        out["cannot"] = ["To duplicate you I need at least two lines: say each role one after the other."]
+    usable = [s for s in sources or [] if isinstance(s, dict) and s.get("uri")]
+    if not usable:
+        out["cannot"] = ["I need your video to duplicate you."]
         return out
-    uris = {str(s.get("source_asset_id")): str(s.get("uri") or "") for s in sources or [] if isinstance(s, dict)}
-    count, roles, knew = assign_roles([str(c.get("text") or "") for c in clips], request, call_model)
-    fell_back = not knew
-    by_role = {r: [c for c, role in zip(clips, roles) if role == r] for r in range(count)}
-    local: dict[str, str] = {}
+    main_source = str((min(clips, key=lambda c: int(c.get("source_order", 0))) if clips else {}).get("source_asset_id")
+                      or usable[0].get("source_asset_id"))
+    uris = {str(s.get("source_asset_id")): str(s.get("uri")) for s in usable}
+    not_done = []
     with tempfile.TemporaryDirectory(prefix="duplicate-") as directory:
-        def file_of(source_id: str) -> str:
-            if source_id not in local:
-                if not uris.get(source_id):
-                    raise ValueError("her video is not available")
-                local[source_id] = io.download(uris[source_id], str(Path(directory) / f"src-{len(local)}.mp4"))
-            return local[source_id]
-
         try:
-            room_source, at = room_moment(clips)
-            room_uri = io.upload_picture(still(file_of(room_source), at, str(Path(directory) / "room.jpg")), "room.jpg")
-            places = placements(count)
+            local = io.download(uris.get(main_source) or str(usable[0]["uri"]), str(Path(directory) / "raw.mp4"))
+            seconds = duration(local)
+            plan = ask_plan(frames(local, seconds), clips, request, call_vision, seconds) if call_vision else None
+            if plan is None:
+                if len(clips) < 2:
+                    out["cannot"] = ["I couldn't see your copies in this video. Record each take in its own spot "
+                                     "with the phone still, then ask again."]
+                    return out
+                count, roles, knew = assign_roles([str(c.get("text") or "") for c in clips], request, call_model)
+                by_role = {r: [c for c, role in zip(clips, roles) if role == r] for r in range(count)}
+                plan = {"mode": "dialogue", "count": count, "lines": roles,
+                        "loops": [listening_window(by_role[r])[1:] for r in range(count)]}
+                if not knew:
+                    not_done.append({"action": "duplicate", "reason": "I couldn't tell the copies apart, so they "
+                                                                      "take turns line by line"})
             people = []
-            for r in range(count):
-                source_id, start, end = listening_window(by_role[r])
-                made = loop(file_of(source_id), start, end, str(Path(directory) / f"copy{r + 1}.mp4"))
-                people.append({"person": places[r], "start_person": places[r],
+            for r, (start, end) in enumerate(plan["loops"]):
+                made = loop(local, start, end, str(Path(directory) / f"copy{r + 1}.mp4"))
+                people.append({"person": {}, "start_person": {},
                                "idle": {"uri": io.upload_overlay_video(made, f"copy{r + 1}.mp4")}})
         except Exception as exc:
             _LOG.warning("duplicate_failed %s", exc.__class__.__name__)
-            out["cannot"] = ["I couldn't make your copies from this video. Record it again with the phone still and "
-                             "2 seconds of the empty room first."]
+            out["cannot"] = ["I couldn't make your copies from this video. Record it again with the phone still, "
+                             "each take in its own spot."]
             return out
-    new = dict(draft)
-    new["selected"] = [{**c, "copy": role} for c, role in zip(clips, roles)]
-    new["background"] = {"kind": "photo", "uri": room_uri, "media_id": "room"}
+    new = {k: v for k, v in draft.items() if k != "background"}
+    if plan["mode"] == "dialogue":
+        new["selected"] = [{**c, "copy": role} for c, role in zip(clips, plan["lines"])]
+    else:
+        start, end = plan["main_take"]
+        inside = [{**c, "copy": plan["main"]} for c in clips
+                  if c.get("source_asset_id") == main_source and float(c.get("start", 0)) >= start - 0.3
+                  and float(c.get("end", 0)) <= end + 0.3]
+        if not inside:
+            inside = [{"clip_id": "dup-main", "source_asset_id": main_source, "source_order": 0, "start": start,
+                       "end": end, "text": "", "caption_text": "", "words": [], "copy": plan["main"]}]
+        new["selected"] = inside
     new["copies"] = {"people": people}
     out["draft"] = new
-    out["done"] = [f"Made {count} copies of you in the same room",
-                   "Each line is said by its own copy (move them with your fingers in Edit)"]
-    if fell_back:
-        out["not_done"].append({"action": "duplicate", "reason": "I couldn't tell the roles apart, so the copies take "
-                                                                  "turns line by line"})
+    out["done"] = [f"Made {plan['count']} copies of you in the same room, each where you stood",
+                   "Move any copy with your fingers in Edit (Copies)"]
+    out["not_done"] = not_done
     return out

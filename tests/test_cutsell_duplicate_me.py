@@ -52,43 +52,91 @@ def test_asking_for_it():
     assert not duplicate_me.is_duplicate_request("make the captions bigger")
 
 
-def test_each_line_gets_its_copy_and_the_room_is_the_background():
+FAKES = dict(loop=lambda s, a, b, d: d, frames=lambda path, seconds: [(0.2, "AAAA"), (1.2, "BBBB")],
+             duration=lambda path: 12.0)
+
+
+def _vision(answer, seen=None):
+    def call(system, content):
+        if seen is not None:
+            seen.append(content)
+        return answer
+    return call
+
+
+def test_dialogue_each_line_gets_its_copy_and_her_video_is_the_room():
     io = FakeIO()
-    answer = json.dumps({"characters": 2, "names": ["daughter", "mom"], "lines": [0, 1, 0]})
-    out = duplicate_me.make_copies(_draft(), SOURCES, "duplicate me", _model(answer), io,
-                                   still=lambda s, at, d: d, loop=lambda s, a, b, d: d)
+    seen = []
+    plan = {"mode": "dialogue", "copies": [{"name": "daughter", "loop": [3.9, 5.4]}, {"name": "mom", "loop": [5.8, 7.2]}],
+            "lines": [0, 1, 0]}
+    out = duplicate_me.make_copies(_draft(), SOURCES, "duplicate me", _model("unused"), io,
+                                   call_vision=_vision(json.dumps(plan), seen), **FAKES)
     draft = out["draft"]
     assert [c["copy"] for c in draft["selected"]] == [0, 1, 0]
-    assert draft["background"] == {"kind": "photo", "uri": "s3://bucket/overlays/u/p/match/room.jpg", "media_id": "room"}
+    assert "background" not in draft                       # the main take is the room
     people = draft["copies"]["people"]
-    assert len(people) == 2 and people[0]["person"]["x"] < 0 < people[1]["person"]["x"]
-    assert people[0]["start_person"] == people[0]["person"]
-    assert io.videos == ["copy1.mp4", "copy2.mp4"] and io.pictures == ["room.jpg"]
+    assert len(people) == 2 and all(p["person"] == {} for p in people)   # where she stood
+    assert io.videos == ["copy1.mp4", "copy2.mp4"] and io.pictures == []
+    assert any(block.get("type") == "image" for block in seen[0])        # Selly looked at her frames
     assert out["done"] and not out["cannot"] and not out["not_done"]
-    draft_from_dict(draft)   # the server still accepts the draft
+    draft_from_dict(draft)
 
 
-def test_a_bad_answer_takes_turns_and_says_so():
+def test_together_before_and_after_keeps_only_the_main_take():
+    io = FakeIO()
+    plan = {"mode": "together", "copies": [{"name": "before", "loop": [0.5, 4.0]}, {"name": "styled", "loop": [6, 7]}],
+            "main": 1, "main_take": [5.0, 12.0]}
+    out = duplicate_me.make_copies(_draft(), SOURCES, "duplicate me, before and after", _model("unused"), io,
+                                   call_vision=_vision(json.dumps(plan)), **FAKES)
+    draft = out["draft"]
+    assert [c["clip_id"] for c in draft["selected"]] == ["c2", "c3"]     # the before take is not in the edit
+    assert all(c["copy"] == 1 for c in draft["selected"])
+    assert len(draft["copies"]["people"]) == 2
+    draft_from_dict(draft)
+
+
+def test_together_without_speech_makes_one_clip_of_the_main_take():
+    draft = _draft()
+    draft["selected"] = []
+    plan = {"mode": "together", "copies": [{"name": "before", "loop": [0.5, 4.0]}, {"name": "styled", "loop": [6, 7]}],
+            "main": 1, "main_take": [4.5, 12.0]}
+    out = duplicate_me.make_copies(draft, SOURCES, "duplicate me", _model("unused"), FakeIO(),
+                                   call_vision=_vision(json.dumps(plan)), **FAKES)
+    (clip,) = out["draft"]["selected"]
+    assert (clip["start"], clip["end"], clip["copy"]) == (4.5, 12.0, 1)
+    draft_from_dict(out["draft"])
+
+
+def test_without_selly_s_eyes_the_lines_take_turns_and_she_is_told():
     out = duplicate_me.make_copies(_draft(), SOURCES, "duplicate me", _model("no idea"), FakeIO(),
-                                   still=lambda s, at, d: d, loop=lambda s, a, b, d: d)
+                                   call_vision=_vision("no idea"), **FAKES)
     assert [c["copy"] for c in out["draft"]["selected"]] == [0, 1, 0]
     assert out["not_done"]
 
 
-def test_one_line_cannot_be_duplicated():
-    draft = _draft()
-    draft["selected"] = draft["selected"][:1]
-    out = duplicate_me.make_copies(draft, SOURCES, "duplicate me", _model("{}"), FakeIO())
-    assert out["cannot"] and out["draft"] is draft
+def test_no_video_cannot_be_duplicated():
+    out = duplicate_me.make_copies(_draft(), [], "duplicate me", _model("{}"), FakeIO())
+    assert out["cannot"]
 
 
 def test_a_failure_changes_nothing():
     def broken(*args):
         raise RuntimeError("ffmpeg")
     draft = _draft()
-    out = duplicate_me.make_copies(draft, SOURCES, "duplicate me", _model(json.dumps({"characters": 2, "lines": [0, 1, 0]})),
-                                   FakeIO(), still=broken, loop=broken)
+    plan = {"mode": "dialogue", "copies": [{"loop": [1, 2]}, {"loop": [3, 4]}], "lines": [0, 1, 0]}
+    out = duplicate_me.make_copies(draft, SOURCES, "duplicate me", _model("{}"), FakeIO(),
+                                   call_vision=_vision(json.dumps(plan)), loop=broken,
+                                   frames=FAKES["frames"], duration=FAKES["duration"])
     assert out["cannot"] and out["draft"] is draft and "copies" not in draft
+
+
+def test_a_plan_that_does_not_fit_is_refused():
+    import pytest
+    with pytest.raises(ValueError):
+        duplicate_me.validate_plan({"mode": "dialogue", "copies": [{"loop": [0, 1]}] * 2, "lines": [0, 5, 0]}, 3, 10)
+    with pytest.raises(ValueError):
+        duplicate_me.validate_plan({"mode": "together", "copies": [{"loop": [0, 1]}] * 5, "main": 0,
+                                    "main_take": [0, 5]}, 0, 10)
 
 
 def test_listening_moment_is_her_longest_pause():

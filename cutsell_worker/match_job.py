@@ -502,8 +502,10 @@ def run_match_request(payload: dict, *, call_model: Optional[Callable[[str, str]
                    "cannot": ["I couldn't make the ad right now. Try again in a moment."]}
     elif payload.get("duplicate") is True or duplicate_me.is_duplicate_request(request):
         # Duplícate con Selly (PO 10 Dec): copies of her in the same room, one per role of her skit.
+        if call_vision is None:
+            call_vision = claude_vision_call(usage if usage else {"model": None, "calls": 0, "cost_usd": 0.0})
         out = duplicate_me.make_copies(draft, list(snapshot.get("sources") or []), request, call_model,
-                                       io or KitIO(user_id, project_id))
+                                       io or KitIO(user_id, project_id), call_vision=call_vision)
         try:
             draft_from_dict(out["draft"])
         except ValueError as exc:
