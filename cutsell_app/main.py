@@ -340,6 +340,21 @@ def _hydrate_snapshot_assets(snapshot: dict[str, Any]) -> dict[str, Any]:
                     str(background["uri"]), user_id=user_id, project_id=project_id)["url"]}
             except Exception:
                 draft["background"] = {k: v for k, v in background.items() if k != "preview_url"}
+        # Duplícate con Selly (10 Dec): a short link to each copy's listening loop (the iPhone plays it in a loop).
+        copies = draft.get("copies")
+        if isinstance(copies, dict) and isinstance(copies.get("people"), list):
+            people = []
+            for one in copies["people"]:
+                idle = one.get("idle") if isinstance(one, dict) else None
+                if isinstance(idle, dict) and idle.get("uri"):
+                    try:
+                        idle = {**idle, "preview_url": create_presigned_overlay_download(
+                            str(idle["uri"]), user_id=user_id, project_id=project_id)["url"]}
+                    except Exception:
+                        idle = {k: v for k, v in idle.items() if k != "preview_url"}
+                    one = {**one, "idle": idle}
+                people.append(one)
+            draft["copies"] = {**copies, "people": people}
         # Her Mi kit caption font: a short link for the iPhone to draw the captions in it.
         font_file = draft.get("caption_font_file")
         if isinstance(font_file, dict) and font_file.get("uri"):
@@ -673,6 +688,11 @@ def _strip_signed_links(draft: dict[str, Any]) -> dict[str, Any]:
         signed = out.get(field_name)
         if isinstance(signed, dict) and "preview_url" in signed:
             out[field_name] = {k: v for k, v in signed.items() if k != "preview_url"}
+    copies = out.get("copies")
+    if isinstance(copies, dict) and isinstance(copies.get("people"), list):
+        out["copies"] = {**copies, "people": [
+            {**one, "idle": {k: v for k, v in one["idle"].items() if k != "preview_url"}}
+            if isinstance(one, dict) and isinstance(one.get("idle"), dict) else one for one in copies["people"]]}
     for key, field in (("media_overlays", "preview_url"), ("broll_sources", "playback_url"),
                        ("broll_sources", "playback_expires_in")):
         items = out.get(key)

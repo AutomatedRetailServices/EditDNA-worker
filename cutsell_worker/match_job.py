@@ -21,7 +21,7 @@ import tempfile
 from pathlib import Path
 from typing import Callable, Optional
 
-from . import advanced_edit, reference_style
+from . import advanced_edit, duplicate_me, reference_style
 
 _LOG = logging.getLogger("cutsell.match")
 
@@ -202,6 +202,19 @@ class KitIO:
     def upload(self, local: str, name: str) -> str:
         from .mix_job import _prefix, _put
         return _put(local, f"{_prefix(self.user_id, self.project_id)}kit/{name}", "video/mp4")
+
+    def upload_picture(self, local: str, name: str) -> str:
+        """A picture made by Match (Duplícate's empty room), in the project's overlay folder: the green screen
+        background is read (and signed for the iPhone) only from there."""
+        from .mix_job import _put
+        from .overlay_uploads import overlay_prefix
+        return _put(local, f"{overlay_prefix(user_id=self.user_id, project_id=self.project_id)}match/{name}", "image/jpeg")
+
+    def upload_overlay_video(self, local: str, name: str) -> str:
+        """A short video made by Match for the iPhone to play (Duplícate's listening loops), in the overlay folder."""
+        from .mix_job import _put
+        from .overlay_uploads import overlay_prefix
+        return _put(local, f"{overlay_prefix(user_id=self.user_id, project_id=self.project_id)}match/{name}", "video/mp4")
 
     def upload_source(self, local: str, name: str) -> str:
         """A video Match made from her footage (freeze / reverse), stored as one of this project's sources."""
@@ -487,6 +500,15 @@ def run_match_request(payload: dict, *, call_model: Optional[Callable[[str, str]
             _LOG.warning("match_auto_ad_failed %s", exc.__class__.__name__)
             out = {"draft": draft, "done": [], "not_done": [], "question": None,
                    "cannot": ["I couldn't make the ad right now. Try again in a moment."]}
+    elif payload.get("duplicate") is True or duplicate_me.is_duplicate_request(request):
+        # Duplícate con Selly (PO 10 Dec): copies of her in the same room, one per role of her skit.
+        out = duplicate_me.make_copies(draft, list(snapshot.get("sources") or []), request, call_model,
+                                       io or KitIO(user_id, project_id))
+        try:
+            draft_from_dict(out["draft"])
+        except ValueError as exc:
+            out = {"draft": draft, "done": [], "not_done": [], "question": None,
+                   "cannot": [f"Your copies would not fit the edit ({str(exc)[:80]})."]}
     elif not (reference_uri and generic):
         try:
             out = advanced_edit.handle_request(request, draft, call_model, validate=draft_from_dict, kit=kit)
