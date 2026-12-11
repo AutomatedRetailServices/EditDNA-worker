@@ -90,6 +90,7 @@ def test_together_before_and_after_keeps_only_the_main_take():
                                    call_vision=_vision(json.dumps(plan)), **FAKES)
     draft = out["draft"]
     assert [c["clip_id"] for c in draft["selected"]] == ["c2", "c3"]     # the before take is not in the edit
+    # (her lines cover most of the main take: Clean Cut's cuts stay)
     assert all(c["copy"] == 1 for c in draft["selected"])
     assert len(draft["copies"]["people"]) == 2
     draft_from_dict(draft)
@@ -154,3 +155,12 @@ def test_places_side_by_side():
     for n in (2, 3, 4):
         xs = [p["x"] for p in duplicate_me.placements(n)]
         assert xs == sorted(xs) and len(xs) == n
+
+
+def test_together_with_little_speech_keeps_the_whole_main_take():
+    plan = {"mode": "together", "copies": [{"name": "before", "loop": [0.5, 4.0]}, {"name": "styled", "loop": [6, 7]}],
+            "main": 1, "main_take": [5.0, 30.0]}
+    out = duplicate_me.make_copies(_draft(), SOURCES, "duplicate me", _model("unused"), FakeIO(),
+                                   call_vision=_vision(json.dumps(plan)), **{**FAKES, "duration": lambda p: 30.0})
+    (clip,) = out["draft"]["selected"]
+    assert (clip["start"], clip["end"]) == (5.0, 30.0)

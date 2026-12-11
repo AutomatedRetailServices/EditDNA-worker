@@ -264,7 +264,10 @@ def make_copies(draft: dict, sources: list, request: str, call_model: Callable[[
         inside = [{**c, "copy": plan["main"]} for c in clips
                   if c.get("source_asset_id") == main_source and float(c.get("start", 0)) >= start - 0.3
                   and float(c.get("end", 0)) <= end + 0.3]
-        if not inside:
+        # Clean Cut's clips are kept when they cover most of the main take (she talked: her retakes stay out);
+        # a take with little or no speech (music, a styling) is kept whole -- Clean Cut only sees speech.
+        covered = sum(float(c.get("end", 0)) - float(c.get("start", 0)) for c in inside)
+        if covered < 0.6 * (end - start):
             inside = [{"clip_id": "dup-main", "source_asset_id": main_source, "source_order": 0, "start": start,
                        "end": end, "text": "", "caption_text": "", "words": [], "copy": plan["main"]}]
         new["selected"] = inside
