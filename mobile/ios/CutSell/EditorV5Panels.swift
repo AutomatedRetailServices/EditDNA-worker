@@ -28,6 +28,8 @@ enum EditorPanelKind: Equatable {
     case audio
     /// Green screen (6 Dec, Figma 3201:885): Off / Your photo / Color.
     case background
+    /// Duplícate con Selly (10 Dec, Figma 3234:219): "Your copies".
+    case copies
 
     /// Card height (Figma); the video gets smaller by this much.
     func height(isVideoOverlay: Bool = true) -> CGFloat {
@@ -40,6 +42,7 @@ enum EditorPanelKind: Equatable {
         case .sound: return 124
         case .audio: return 230
         case .background: return 250
+        case .copies: return 244
         }
     }
 }

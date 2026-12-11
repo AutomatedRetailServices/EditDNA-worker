@@ -136,6 +136,8 @@ struct GreenScreenLook: @unchecked Sendable {
     var sharpEdge = false
     /// The editor preview only: while her fingers move her, the frame is drawn where they are now.
     var live: GreenScreenLive?
+    /// Duplícate con Selly (10 Dec): several copies of her in the room (the background is the room photo).
+    var copies: CopiesScene?
 
     /// The background filling `box` at `time` (aspect fill).
     func backdrop(at time: Double, box: CGRect) -> CIImage? {
@@ -149,6 +151,10 @@ struct GreenScreenLook: @unchecked Sendable {
     func apply(_ picture: CIImage, at time: Double, box: CGRect,
                quality: VNGeneratePersonSegmentationRequest.QualityLevel) -> CIImage {
         guard let backdrop = backdrop(at: time, box: box) else { return picture }
+        if let copies {
+            return copies.draw(speaking: picture, at: time, over: backdrop, box: box, quality: quality, sharpEdge: sharpEdge,
+                               moving: live == nil ? nil : CopiesLive.editor.moving)
+        }
         return GreenScreen.apply(picture, backdrop: backdrop, box: box, quality: quality,
                                  person: live?.person ?? person, sharpEdge: sharpEdge)
     }
@@ -197,6 +203,12 @@ extension DraftEditorViewModel {
     /// Green screen v3: the draft's background, ready to draw (a video background is read from its file on this
     /// iPhone); nil = her own background, or the file is not here yet.
     func greenScreenLook() async -> GreenScreenLook? {
+        guard var look = await backgroundLook() else { return nil }
+        if hasCopies { look.copies = await copiesScene() }
+        return look
+    }
+
+    private func backgroundLook() async -> GreenScreenLook? {
         guard let bg = displayDraft?["background"]?.objectValue else { return nil }
         let person = PersonPlacement(json: bg["person"])
         let sharp = bg["edge"]?.stringValue == "sharp"

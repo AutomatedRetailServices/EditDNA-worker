@@ -40,6 +40,8 @@ struct EditorV4View: View {
     @State private var card: EditorPanelKind?
     /// PO 10 Dec (Figma 27b / 28b): Speed and Volume work on "This part" or the "Whole video".
     @State private var wholeScope = false
+    /// Duplícate con Selly (Figma 3234:219): the copy her fingers move.
+    @State private var copySelected = 0
     /// 3 · 2 · 1 over the video before a voice-over records.
     @State private var countdown: Int?
     /// The voice-over sheet follows a finger dragging it down; past 80 pt it asks to close.
@@ -844,6 +846,11 @@ struct EditorV4View: View {
                 captionLayer(frame: size)
             }
             textsOnVideo(frame: size)
+            if card == .copies, model.hasCopies {
+                // Duplícate con Selly (Figma 3234:219): touch a copy and move it with your fingers.
+                CopiesGestureLayer(model: model, selected: $copySelected, redraw: { playback.seek(to: playback.currentTime) })
+                    .frame(width: size.width, height: size.height)
+            }
             if card == .background, model.hasGreenScreen {
                 // Green screen v3 (Figma 3223:2 / 3223:60): she moves herself with her fingers.
                 GreenScreenGestureLayer(model: model, redraw: { playback.seek(to: playback.currentTime) })
@@ -1531,6 +1538,7 @@ struct EditorV4View: View {
                 }
                 if case .style = panel {} else { Spacer(minLength: 0) }
                 ToolbarV4(active: activeTool, menu: toolMenu, captions: !GreenScreenChoice.isProject(project.projectID),
+                          copies: model.hasCopies,
                           onBack: { toolMenu = .main; card = nil }) { tool in toolTapped(tool) }
             }
             // White Indigo: the timeline's light grey reaches the toolbar (no white gap); panels stay white.
@@ -1557,6 +1565,8 @@ struct EditorV4View: View {
                               onClose: { closeCard() })
         case .background:
             GreenScreenPanelV3(model: model, onClose: { closeCard() })
+        case .copies:
+            CopiesPanel(model: model, selected: $copySelected, onClose: { closeCard() })
         case .overlay(let id):
             OverlayPanelV5(model: model, overlayID: id, onClose: { closeCard() })
         case .volume:
@@ -1652,6 +1662,7 @@ struct EditorV4View: View {
             switch card {
             case .overlayAdd, .overlay: return .overlay
             case .background: return .greenScreen
+            case .copies: return .copies
             case .voice: return .voiceOver
             case .audio, .sound: return .audio
             case .volume: return .volume
@@ -1754,6 +1765,9 @@ struct EditorV4View: View {
             }
         case .overlay: openOverlayPanel()
         case .greenScreen: openCard(.background)
+        case .copies:
+            copySelected = model.copySpeaking(at: playback.currentTime)
+            openCard(.copies)
         case .voiceOver: openVoiceOver()
         case .audio: openCard(.audio)
         case .volume: openCard(.volume)
@@ -2048,11 +2062,14 @@ enum ToolMenu: Equatable { case main, edit, sound }
 enum EditorTool: String, CaseIterable {
     case split, delete, mirror, rotate, overlay, voiceOver, audio, volume, speed, captions, style
     case edit, sound, text, duplicate, greenScreen
+    /// Duplícate con Selly (PO 10 Dec, Figma 3234:219): in its place in a project with copies.
+    case copies
 
     /// Green screen v3 (PO 8 Dec, Figma 3223:2): its own button; a video made in Green screen has no Captions.
-    static func row(_ menu: ToolMenu, captions: Bool = true) -> [EditorTool] {
+    static func row(_ menu: ToolMenu, captions: Bool = true, copies: Bool = false) -> [EditorTool] {
         switch menu {
-        case .main: return [.edit, .sound, .text, .captions, .overlay, .greenScreen, .style].filter { captions || $0 != .captions }
+        case .main: return [.edit, .sound, .text, .captions, .overlay, copies ? .copies : .greenScreen, .style]
+            .filter { captions || $0 != .captions }
         case .edit: return [.split, .delete, .duplicate, .mirror, .rotate]
         case .sound: return [.voiceOver, .audio, .volume, .speed]
         }
@@ -2066,6 +2083,7 @@ enum EditorTool: String, CaseIterable {
         case .text: return "textformat"
         case .duplicate: return "plus.square.on.square"
         case .greenScreen: return "person.crop.rectangle"
+        case .copies: return "person.2"
         default: return nil
         }
     }
@@ -2088,6 +2106,7 @@ enum EditorTool: String, CaseIterable {
         case .text: return "Text"
         case .duplicate: return "Duplicate"
         case .greenScreen: return "Green screen"
+        case .copies: return "Copies"
         }
     }
 
@@ -2104,7 +2123,7 @@ enum EditorTool: String, CaseIterable {
         case .speed: return "Ed5Speed"
         case .captions: return "Ed4Captions"
         case .style: return "Ed4Style"
-        case .edit, .sound, .text, .duplicate, .greenScreen: return ""
+        case .edit, .sound, .text, .duplicate, .greenScreen, .copies: return ""
         }
     }
 }
@@ -2124,6 +2143,8 @@ struct ToolbarV4: View {
     var menu: ToolMenu = .main
     /// false in a video made in Green screen v3 (no Captions button).
     var captions = true
+    /// Duplícate con Selly: "Copies" instead of "Green screen".
+    var copies = false
     var onBack: () -> Void = {}
     let onTap: (EditorTool) -> Void
 
@@ -2144,7 +2165,7 @@ struct ToolbarV4: View {
             }
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 0) {
-                ForEach(EditorTool.row(menu, captions: captions), id: \.self) { tool in
+                ForEach(EditorTool.row(menu, captions: captions, copies: copies), id: \.self) { tool in
                     Button { onTap(tool) } label: {
                         VStack(spacing: 5) {
                             // 29 Oct (PO): each tool sits in a small 3D bubble (the open one in blue).
@@ -2166,7 +2187,7 @@ struct ToolbarV4: View {
                                 .lineLimit(1)
                                 .fixedSize()
                         }
-                        .frame(width: menu == .main ? max(52, (UIScreen.main.bounds.width - 10) / CGFloat(EditorTool.row(.main, captions: captions).count)) : 60, height: 62)
+                        .frame(width: menu == .main ? max(52, (UIScreen.main.bounds.width - 10) / CGFloat(EditorTool.row(.main, captions: captions, copies: copies).count)) : 60, height: 62)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(BubblePress())
