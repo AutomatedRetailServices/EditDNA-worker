@@ -298,3 +298,24 @@ def test_every_screen_draws_inside_the_frame(tmp_path):
             spec = replace(spec, photo_file=photo.as_uri())
         frames = mg.draw_frames(spec)
         assert mg.review(frames, spec) == [], spec.template
+
+
+def test_a_screen_moves_her_video_down_while_it_shows_and_the_move_goes_with_it():
+    """Figma 3246:121: her picture starts at 393 of 693 pt while a screen shows; removing the screen removes it."""
+    draft = _draft()
+    out, _ = ae._apply_one(draft, {"type": "add_graphic", "template": "search", "start": 1, "seconds": 3,
+                                   "fields": {"query": "sérum", "result": "Glow Serum"}}, kit={})
+    overlay_id = out[ae.PENDING][0]["overlay_id"]
+    keys = [k for k in out["keyframes"] if k.get("group") == ae.camera_group(overlay_id)]
+    assert keys and max(k.get("y", 0) for k in keys) == pytest.approx(393 / 693, abs=1e-3)
+    # changing it does not stack a second move
+    out2, _ = ae._apply_one(out, {"type": "add_graphic", "template": "price", "start": 5, "fields": {"price": "$29"}}, kit={})
+    assert len({k["group"] for k in out2["keyframes"] if str(k.get("group", "")).endswith("-cam")}) == 2
+    # a graphic that is not a screen leaves her video alone
+    out3, _ = ae._apply_one(draft, {"type": "add_graphic", "template": "big_word", "start": 1, "fields": {"text": "WOW"}}, kit={})
+    assert not [k for k in out3.get("keyframes") or [] if str(k.get("group", "")).endswith("-cam")]
+    # removing the screen removes the move
+    placed = {**out, "media_overlays": [{"overlay_id": overlay_id, "motion_graphic": {"template": "search"}}]}
+    placed.pop(ae.PENDING)
+    gone, _ = ae._apply_one(placed, {"type": "remove_graphic", "overlay_id": overlay_id}, kit={})
+    assert not [k for k in gone.get("keyframes") or [] if k.get("group") == ae.camera_group(overlay_id)]

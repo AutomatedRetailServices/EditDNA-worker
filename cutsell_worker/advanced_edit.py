@@ -622,6 +622,7 @@ def _graphic(draft: dict, action: Mapping[str, Any], kind: str, kit=None) -> tup
         if not any(str(o.get("overlay_id")) == overlay_id for o in existing):
             raise ActionError(f"graphic {overlay_id or '?'} is not in the edit")
         out["media_overlays"] = [o for o in out.get("media_overlays") or [] if str(o.get("overlay_id")) != overlay_id]
+        out["keyframes"] = [k for k in out.get("keyframes") or [] if str(k.get("group") or "") != camera_group(overlay_id)]
         return out, "Removed a graphic"
     if kind == "update_graphic":
         overlay_id = str(action.get("overlay_id") or "")
@@ -680,9 +681,34 @@ def _graphic(draft: dict, action: Mapping[str, Any], kind: str, kit=None) -> tup
     pending.append({"overlay_id": overlay_id, "start": round(start, 3), "spec": spec_dict,
                     "replace": kind == "update_graphic"})
     out[PENDING] = pending
+    if spec.template in mg.MOVES_VIDEO:
+        out = _video_down(out, overlay_id, start, start + seconds)
     label = spec.template.replace("_", " ")
     said = (f"Changed the {label} graphic" if kind == "update_graphic" else f"Added a {label} graphic at {start:.1f} s")
     return out, said + (f" (left out: {'; '.join(left_out)})" if left_out else "")
+
+
+def camera_group(overlay_id: str) -> str:
+    return f"{overlay_id}-cam"
+
+
+def _video_down(draft: dict, overlay_id: str, start: float, end: float) -> dict:
+    """While a screen shows, her video moves down and the screen sits on top (Figma 3246:121: her picture starts
+    at 393 of 693 pt). Cut in dry, back softly at the end (the same move as the Auto-ad "split" cards). The move
+    belongs to the graphic: changing or removing the graphic changes or removes it."""
+    group = camera_group(overlay_id)
+    draft = {**draft, "keyframes": [k for k in draft.get("keyframes") or [] if str(k.get("group") or "") != group]}
+    before = {str(k.get("group") or "") for k in _video_keyframes(draft)}
+    on = {"y": mg.VIDEO_DOWN}
+    moved, _ = _camera(draft, {"type": "camera", "start": start, "end": end,
+                               "keys": [{"at": 0.0, "y": 0.0, "curve": "hold"}, {"at": 0.02, **on, "curve": "hold"},
+                                        {"at": 0.85, **on, "curve": "ease_in_out"}, {"at": 1.0, "y": 0.0}]})
+    n = 0
+    for key in moved.get("keyframes") or []:
+        if isinstance(key, dict) and key.get("target") == "video" and str(key.get("group") or "") not in before:
+            n += 1
+            key["group"], key["keyframe_id"] = group, f"{group}-{n}"
+    return moved
 
 
 def spoken_text(draft: Mapping[str, Any]) -> str:
@@ -1032,7 +1058,8 @@ Rules:
 - Screens (add_graphic) when she talks about it, filled ONLY with her words: search (she searched / "search it
   like..."), notification (something arrived / sold), message (what people ask her and her answer), product (she
   names the product; needs media_id = one of her_media photos of it), cart_list (she lists things she used),
-  review (a real review she reads or tells; stars only if she says them). No prices on screens.
+  review (a real review she reads or tells; stars only if she says them). No prices on screens. Screens and the
+  price move her video down by themselves while they show: do not add a camera move for them.
 - If the request is unclear (e.g. "remove the bad part" with several candidates), return no actions and put
   ONE short question with options in "question".
 """

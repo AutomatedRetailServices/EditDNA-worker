@@ -148,6 +148,9 @@ def draw_pending_graphics(draft: dict, *, user_id: str, project_id: str,
                 except Exception as exc:     # mg.GraphicError says why; anything else is reported plainly
                     failed.append(str(exc)[:160] if isinstance(exc, mg.GraphicError)
                                   else f"the {item['spec'].get('template', 'graphic')} graphic could not be drawn")
+                    if not item.get("replace"):          # a screen that is not drawn does not move her video either
+                        draft["keyframes"] = [k for k in draft.get("keyframes") or []
+                                              if str(k.get("group") or "") != advanced_edit.camera_group(item["overlay_id"])]
                     continue
                 previous = next((o for o in overlays if str(o.get("overlay_id")) == item["overlay_id"]), None)
                 new = mg.overlay_for(spec, overlay_id=item["overlay_id"], uri=uri, start=float(item["start"]),

@@ -68,7 +68,12 @@ TEMPLATES: dict[str, dict] = {
 }
 SCREENS = ("search", "notification", "message", "product", "cart_list", "review")
 #: Where each Figma screen sits (its centre in the 693 pt phone of Figma 3246:121): the top part, above her face.
-SCREEN_Y = {"search": 0.18, "notification": 0.225, "message": 0.22, "product": 0.28, "cart_list": 0.28, "review": 0.26}
+SCREEN_Y = {"search": 0.18, "notification": 0.225, "message": 0.22, "product": 0.28, "cart_list": 0.28, "review": 0.26,
+            "price": 0.24}
+#: These graphics move her video down while they show (Figma 3246:121: her picture starts at 393 of 693 pt) and
+#: sit on top: the screens and the price (card 7).
+MOVES_VIDEO = SCREENS + ("price",)
+VIDEO_DOWN = round(393 / 693, 3)
 #: Templates that fill the frame on purpose (not "covering too much").
 FULL_FRAME = ("before_after", "big_word")
 TEMPLATE_NAMES = tuple(TEMPLATES) + ("generated",)
@@ -486,7 +491,17 @@ def page_html(spec: GraphicSpec) -> str:
     out_at = max(0.4, spec.seconds - 0.35) * 1000
     body, script = "", ""
     t = spec.template
-    if t == "price":
+    if t == "price" and not f.get("old_price") and not f.get("label"):
+        # Figma 3246:231 (card 7): blue pill 200 x 96 pt, radius 40, "$29" ExtraBold 56 white; the note under it
+        body = (f'<div class="box" id="b"><div class="scr" style="text-align:center">'
+                f'<div id="price" style="display:inline-flex;align-items:center;justify-content:center;min-width:200px;height:96px;'
+                f'box-sizing:border-box;padding:0 30px;border-radius:40px;background:{BLUE};font-weight:800;font-size:56px;'
+                f'color:#fff;white-space:nowrap">{_e(f["price"])}</div>'
+                + (f'<div id="note" class="note" style="margin-top:14px;font-size:13px;color:#fff;opacity:.8">{_e(f["note"])}</div>'
+                   if f.get("note") else "") + '</div></div>')
+        script = ("anim(document.getElementById('price'), [{transform:'scale(0)'},{transform:'scale(1.08)'},{transform:'scale(1)'}], 450);"
+                  + ("anim(document.getElementById('note'), [{opacity:0},{opacity:.8}], 300, 350);" if f.get("note") else ""))
+    elif t == "price":
         old = f'<div id="old" class="shadow" style="font-size:38px;text-decoration:line-through;opacity:.85;margin-bottom:6px">{_e(f["old_price"])}</div>' if f.get("old_price") else ""
         label = f'<div id="label" class="pill white" style="font-size:30px;margin-top:14px;display:inline-block">{_e(f["label"])}</div>' if f.get("label") else ""
         body = f'<div class="box" id="b">{old}<div id="price" class="pill" style="font-size:120px;padding:10px 46px;border-radius:40px">{_e(f["price"])}</div><br>{label}</div>'
@@ -646,7 +661,7 @@ def page_html(spec: GraphicSpec) -> str:
         body = f'<div id="gen" style="position:absolute;left:0;top:0;width:{WIDTH}px;height:{HEIGHT}px">{spec.svg}</div>'
         script = ("const g=document.querySelector('#gen svg'); if(g){ g.setAttribute('width','%d'); g.setAttribute('height','%d'); }"
                   % (WIDTH, HEIGHT))
-    if f.get("note") and t not in SCREENS:
+    if f.get("note") and t not in SCREENS and "id=\"note\"" not in body:
         body = _with_note(body, f["note"])
         script += "anim(document.getElementById('note'), [{opacity:0},{opacity:.8}], 300, 350);"
     if t in SCREENS or f.get("note"):
