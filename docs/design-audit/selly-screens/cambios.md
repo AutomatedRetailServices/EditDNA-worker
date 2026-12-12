@@ -22,7 +22,7 @@ Figma (archivo rXfUuJQgwZIZJTuONvU1Z7, página "📱 Diseño nuevo · 2 dic"):
 (estrellas solo si ella las dice). Medidas copiadas de Figma en puntos y escaladas a 720 px (×720/390), fuente
 Plus Jakarta Sans (los mismos archivos del iPhone, licencia OFL). Íconos dibujados (SVG), sin emojis.
 Se dibujan en el servidor como las otras gráficas; el iPhone las reproduce como capa y se editan en el panel de
-gráficas. Iconos de lugar por defecto: el centro de cada tarjeta en Figma.
+gráficas. Lugar por defecto: el centro de cada tarjeta en Figma.
 
 ## Pruebas
 tests/test_cutsell_motion_graphics.py: regla de precio (números, idioma, oferta, contador), pantallas sin precio,
