@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -131,6 +132,11 @@ def draw_pending_graphics(draft: dict, *, user_id: str, project_id: str,
                         from dataclasses import replace
                         font_local = kit_io().download(kit_font["uri"], str(Path(directory) / f"{kit_font['file_id']}{Path(kit_font['uri']).suffix}"))
                         spec = replace(spec, font_file=Path(font_local).as_uri())
+                    photo = item["spec"].get("photo")
+                    if photo:
+                        from dataclasses import replace
+                        photo_local = kit_io().download(photo["uri"], str(Path(directory) / f"photo-{re.sub(r'[^A-Za-z0-9_-]', '', str(photo['media_id']))}{Path(photo['uri'].split('?')[0]).suffix or '.jpg'}"))
+                        spec = replace(spec, photo_file=Path(photo_local).as_uri())
                     import hashlib
                     digest = hashlib.sha256(json.dumps(spec.as_dict(), sort_keys=True).encode()).hexdigest()[:12]
                     local = str(Path(directory) / f"{item['overlay_id']}.mp4")
@@ -148,6 +154,8 @@ def draw_pending_graphics(draft: dict, *, user_id: str, project_id: str,
                                      layer=int(previous.get("layer") or layer) if previous else layer)
                 if item["spec"].get("kit_font"):
                     new["motion_graphic"]["kit_font"] = dict(item["spec"]["kit_font"])
+                if item["spec"].get("photo"):
+                    new["motion_graphic"]["photo"] = dict(item["spec"]["photo"])
                 if previous is not None:
                     overlays[overlays.index(previous)] = new
                 else:

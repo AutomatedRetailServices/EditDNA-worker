@@ -76,11 +76,11 @@ ACTIONS: dict[str, str] = {
                        "no knob values}"),
     "remove_transition": "Remove a transition. {transition_id | all: true}",
     "add_graphic": ("Animated graphic (motion graphics) as its own line. {template: GRAPHICS, fields: {...}, start: "
-                    "timeline s, seconds?: 0.8..10, y?: 0.08..0.92 (vertical centre), scale?: 0.5..1.8, color?: #RRGGBB, "
+                    "timeline s, media_id?: product only, seconds?: 0.8..10, y?: 0.08..0.92 (vertical centre), scale?: 0.5..1.8, color?: #RRGGBB, "
                     "font?: FONTS} Fields per template: GRAPHIC_FIELDS. Use template generated only when none fits: "
                     "{template: generated, svg: one <svg viewBox='0 0 720 1280'> with shapes/text and SMIL or CSS "
                     "animation (no script, no images, no links), seconds}"),
-    "update_graphic": "Change an animated graphic (it is drawn again). {overlay_id, fields?, y?, scale?, color?, font?, seconds?}",
+    "update_graphic": "Change an animated graphic (it is drawn again). {overlay_id, fields?, media_id?, y?, scale?, color?, font?, seconds?}",
     "remove_graphic": "Remove an animated graphic. {overlay_id}",
     "apply_style": "Apply one of HER saved styles (Mi kit). {style_id}",
     "use_kit_file": ("Use a file from HER kit. logo/sticker: picture on top {file_id, start, end, x?: 0..1, y?: 0..1, "
@@ -643,6 +643,22 @@ def _graphic(draft: dict, action: Mapping[str, Any], kind: str, kit=None) -> tup
         ids = [str(o.get("overlay_id")) for o in out.get("media_overlays") or [] if isinstance(o, dict)]
         ids += [str(p.get("overlay_id")) for p in pending]
         overlay_id = _new_id("graphic", ids)
+    photo = None
+    if raw.get("template") == "product" or (kind == "update_graphic" and current["motion_graphic"].get("template") == "product"):
+        media_id = str(action.get("media_id") or "")
+        if media_id:
+            media = next((m for m in (kit or {}).get("media") or [] if m.get("media_id") == media_id), None)
+            if media is None or media.get("kind") != "photo":
+                raise ActionError("the product card needs one of her product photos in this project (media_id)")
+            photo = {"media_id": media["media_id"], "uri": media["uri"]}
+        elif kind == "update_graphic" and current["motion_graphic"].get("photo"):
+            photo = dict(current["motion_graphic"]["photo"])
+        else:
+            raise ActionError("the product card needs one of her product photos in this project (media_id)")
+    try:
+        raw, left_out = mg.apply_price_rule(raw, spoken_text(draft), str(draft.get("language_hint") or ""))
+    except mg.GraphicError as exc:
+        raise ActionError(str(exc)) from None
     kit_font = None
     if str(raw.get("font") or "").startswith("kit:"):
         file_id = str(raw["font"])[4:]
@@ -659,11 +675,30 @@ def _graphic(draft: dict, action: Mapping[str, Any], kind: str, kit=None) -> tup
     spec_dict = {**spec.as_dict(), "seconds": seconds}
     if kit_font is not None:
         spec_dict["kit_font"] = {"file_id": kit_font["file_id"], "uri": kit_font["uri"]}
+    if photo is not None:
+        spec_dict["photo"] = photo
     pending.append({"overlay_id": overlay_id, "start": round(start, 3), "spec": spec_dict,
                     "replace": kind == "update_graphic"})
     out[PENDING] = pending
     label = spec.template.replace("_", " ")
-    return out, (f"Changed the {label} graphic" if kind == "update_graphic" else f"Added a {label} graphic at {start:.1f} s")
+    said = (f"Changed the {label} graphic" if kind == "update_graphic" else f"Added a {label} graphic at {start:.1f} s")
+    return out, said + (f" (left out: {'; '.join(left_out)})" if left_out else "")
+
+
+def spoken_text(draft: Mapping[str, Any]) -> str:
+    """Everything she says in the edit (the words of the clips on the timeline): the TikTok price rule checks a
+    price against it."""
+    words = []
+    for clip, _t0, _t1 in timeline(draft):
+        c0, c1 = float(clip["start"]), float(clip["end"])
+        for w in clip.get("words") or []:
+            try:
+                start = float(w.get("s", w.get("start")))
+            except (TypeError, ValueError, AttributeError):
+                continue
+            if c0 - 1e-6 <= start < c1:
+                words.append(str(w.get("w", w.get("text", ""))).strip())
+    return " ".join(w for w in words if w)
 
 
 PENDING_KIT = "_pending_kit"      # her kit files the worker copies into this project (match_job.use_pending_kit)
@@ -992,6 +1027,12 @@ Rules:
   asks otherwise; use her files and styles by their ids when she mentions them ("my logo", "my style").
 - "her_media" (if present) are the photos and videos she uploaded to THIS project: show them with add_broll by
   media_id ("put my product photo when I say the price").
+- TikTok price rule: a price (price, old_price, a $ counter, an offer with a number) ONLY if she says that number
+  in her words; never "was / now", "cheapest" or a discount she does not say. CutSell adds "price may vary" itself.
+- Screens (add_graphic) when she talks about it, filled ONLY with her words: search (she searched / "search it
+  like..."), notification (something arrived / sold), message (what people ask her and her answer), product (she
+  names the product; needs media_id = one of her_media photos of it), cart_list (she lists things she used),
+  review (a real review she reads or tells; stars only if she says them). No prices on screens.
 - If the request is unclear (e.g. "remove the bad part" with several candidates), return no actions and put
   ONE short question with options in "question".
 """

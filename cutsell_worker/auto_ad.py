@@ -77,6 +77,8 @@ a product. Write the storyboard of animated cards for her video. Answer ONLY wit
 - "item_words": the word index where each item of a list comes in.
 - "punch_words": up to 6 strong words for a quick zoom on her face.
 - NEVER invent numbers, prices, reviews or claims: only what is in her words or in "product" (what she typed).
+- TikTok rule: a price ONLY if she SAYS it (never a price she only typed), never "was / now" or a discount she
+  does not say.
 """
 
 
@@ -228,14 +230,12 @@ def check_storyboard(raw_cards, board: Board) -> tuple[list[dict], list[str]]:
 
 
 def cta_card(board: Board) -> dict:
-    """The last 3 s: the price she said (or typed for this product) + "tap the orange basket" + the arrow."""
+    """The last 3 s: the price ONLY if she says it (TikTok rule, PO 12 Dec: a typed price is never shown -- it may
+    not match checkout) + "tap the orange basket" + the arrow."""
     fields: dict = {}
-    price = board.product.get("price", "")
     said_price = next((w for w, _, _ in board.words if "$" in w and numbers_in(w)), "")
     if said_price:
         fields["price"] = re.sub(r"[^\d$.,]", "", said_price)
-    elif price and numbers_in(price):
-        fields["price"] = price if "$" in price else f"${price}"
     spanish = bool(re.search(r"\b(el|la|que|es|y|esta|muy|para)\b", board.said))
     fields["text"] = "Toca la canasta naranja" if spanish else "Tap the orange basket"
     return {"card": "affiliate_cta", "start": round(max(0.0, board.duration - CTA_SECONDS), 3),

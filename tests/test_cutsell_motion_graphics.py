@@ -136,18 +136,31 @@ def test_graphic_actions_queue_then_the_job_draws_and_places_them():
     draft_from_dict(saved)
     # change its text: the same line is drawn again
     model2 = lambda s, u: json.dumps({"actions": [{"type": "update_graphic", "overlay_id": graphic[0]["overlay_id"],  # noqa: E731
-                                                   "fields": {"price": "$19"}}]})
+                                                   "fields": {"label": "Solo hoy"}}]})
 
     class Store2(Store):
         def get_draft_snapshot(self, **_):
             return {"draft": saved, "revision": 2}
 
     store2 = Store2()
-    out2 = run_match_request({"user_id": "u", "project_id": "p1", "request": "mejor 19"}, call_model=model2,
+    out2 = run_match_request({"user_id": "u", "project_id": "p1", "request": "pon solo hoy"}, call_model=model2,
                              store=store2, make_graphic=make, upload_graphic=lambda l, n: f"s3://b/g/{n}")
     assert out2["done"] == ["Changed the price graphic"]
     after = [o for o in store2.saved[-1]["media_overlays"] if o.get("motion_graphic")]
-    assert len(after) == 1 and after[0]["motion_graphic"]["fields"]["price"] == "$19"
+    fields = after[0]["motion_graphic"]["fields"]
+    assert len(after) == 1 and fields["price"] == "$29" and fields["label"] == "Solo hoy"
+    assert fields["note"] == "el precio puede variar"      # TikTok rule: a price she said, with the note
+    # a price she never said is refused (TikTok rule)
+    model3 = lambda s, u: json.dumps({"actions": [{"type": "update_graphic", "overlay_id": graphic[0]["overlay_id"],  # noqa: E731
+                                                   "fields": {"price": "$19"}}]})
+
+    class Store3(Store):
+        def get_draft_snapshot(self, **_):
+            return {"draft": store2.saved[-1], "revision": 3}
+
+    out3 = run_match_request({"user_id": "u", "project_id": "p1", "request": "mejor 19"}, call_model=model3,
+                             store=Store3(), make_graphic=make, upload_graphic=lambda l, n: f"s3://b/g/{n}")
+    assert out3["done"] == [] and any("not said" in n for n in out3["not_done"])
 
 
 def test_prompt_lists_graphics_and_their_fields():
@@ -164,7 +177,7 @@ def test_direct_graphic_edit_needs_no_model(monkeypatch):
     seen = []
     monkeypatch.setattr(queueing, "enqueue_match", lambda payload, **kw: seen.append(payload) or QueueSubmission("j", "q"))
     r = TestClient(api.app).post("/v1/match/graphics", json={"project_id": "p1", "user_id": "u", "overlay_id": "graphic-1",
-                                                             "fields": {"price": "$19"}})
+                                                             "fields": {"price": "$29", "label": "Hoy"}})
     assert r.status_code == 202 and seen[0]["direct_actions"][0]["type"] == "update_graphic"
 
     draft = _draft()
@@ -187,4 +200,101 @@ def test_direct_graphic_edit_needs_no_model(monkeypatch):
                             call_model=lambda s, u: pytest.fail("no model call"), store=store, kit={},
                             make_graphic=lambda spec, dest: (dest, spec), upload_graphic=lambda l, n: f"s3://b/{n}")
     assert out["done"] == ["Changed the price graphic"]                    # remove_clip is not a direct action
-    assert store.saved[-1]["media_overlays"][0]["motion_graphic"]["fields"]["price"] == "$19"
+    assert store.saved[-1]["media_overlays"][0]["motion_graphic"]["fields"]["label"] == "Hoy"
+    # typed in the editor but never said in the video: refused too (TikTok rule, PO 12 Dec)
+    out = run_match_request({**seen[0], "direct_actions": [{"type": "update_graphic", "overlay_id": "graphic-1",
+                                                             "fields": {"price": "$19"}}]},
+                            call_model=lambda s, u: pytest.fail("no model call"), store=Store(), kit={},
+                            make_graphic=lambda spec, dest: (dest, spec), upload_graphic=lambda l, n: f"s3://b/{n}")
+    assert out["done"] == [] and any("not said" in n for n in out["not_done"])
+
+
+# ---------------------------------------------------------------- TikTok price rule + screens (PO 12 Dec 2026)
+
+@pytest.mark.parametrize("value, said, ok", [
+    ("$29", "y cuesta 29 dólares", True),
+    ("$19.99", "solo $19,99 hoy", True),
+    ("19,99", "it's 19.99", True),
+    ("$1,299", "it was 1299", True),
+    ("$29", "cuesta veintinueve", False),       # spelled out: not shown (safe side)
+    ("$19", "cuesta 29", False),
+    ("Solo hoy", "solo hoy", False),           # no number = not a price
+])
+def test_a_price_counts_only_when_she_says_that_number(value, said, ok):
+    assert mg.is_said(value, said) is ok
+
+
+def test_price_rule_drops_what_she_did_not_say_and_adds_the_note():
+    raw, dropped = mg.apply_price_rule({"template": "price", "fields": {"price": "$29", "old_price": "$49",
+                                                                         "note": "free!"}}, "y cuesta 29, me encanta")
+    assert raw["fields"] == {"price": "$29", "note": "el precio puede variar"}
+    assert dropped and "old price" in dropped[0]
+    raw, _ = mg.apply_price_rule({"template": "affiliate_cta", "fields": {"price": "$29", "text": "Tap the basket"}},
+                                 "this is the best and it costs 29")
+    assert raw["fields"]["note"] == "price may vary"
+    raw, dropped = mg.apply_price_rule({"template": "affiliate_cta", "fields": {"price": "$29", "text": "Toca"}}, "lo amo")
+    assert "price" not in raw["fields"] and "note" not in raw["fields"] and dropped
+    with pytest.raises(mg.GraphicError):
+        mg.apply_price_rule({"template": "price", "fields": {"price": "$29"}}, "lo amo")
+    with pytest.raises(mg.GraphicError):
+        mg.apply_price_rule({"template": "offer", "fields": {"text": "50% OFF"}}, "está buenísimo")
+    raw, _ = mg.apply_price_rule({"template": "offer", "fields": {"text": "50% OFF"}}, "hoy tiene 50% de descuento")
+    assert raw["fields"]["text"] == "50% OFF"
+    with pytest.raises(mg.GraphicError):
+        mg.apply_price_rule({"template": "counter", "fields": {"to": 29, "prefix": "$"}}, "barato")
+    raw, _ = mg.apply_price_rule({"template": "counter", "fields": {"to": 2000, "suffix": "+"}}, "lo amo")
+    assert "note" not in raw["fields"]          # how many sold is not a price
+    assert mg.price_note("cuesta 29", "en") == "price may vary"
+
+
+def test_screens_are_templates_with_their_place_and_no_price():
+    for name in mg.SCREENS:
+        meta = mg.TEMPLATES[name]
+        assert not {"price", "old_price", "note"} & set(meta["fields"])
+    spec = mg.spec_from_dict({"template": "review", "fields": {"text": "La amo", "stars": 9}})
+    assert dict(spec.fields)["stars"] == 5 and spec.y == mg.SCREEN_Y["review"]
+    with pytest.raises(mg.GraphicError):
+        mg.spec_from_dict({"template": "search", "fields": {"query": "sérum"}})        # needs the result too
+    with pytest.raises(mg.GraphicError):
+        mg.page_html(mg.spec_from_dict({"template": "product", "fields": {"name": "Sérum", "button": "Lo quiero"}}))
+
+
+def test_product_screen_needs_her_photo_and_keeps_it(tmp_path):
+    draft = _draft()
+    kit = {"media": [{"media_id": "m1", "kind": "photo", "uri": "s3://b/u/m1.jpg", "name": "serum"},
+                     {"media_id": "v1", "kind": "video", "uri": "s3://b/u/v1.mp4"}]}
+    action = {"type": "add_graphic", "template": "product", "fields": {"name": "Sérum", "button": "Lo quiero"}, "start": 1}
+    with pytest.raises(ae.ActionError):
+        ae._apply_one(draft, action, kit=kit)
+    with pytest.raises(ae.ActionError):
+        ae._apply_one(draft, {**action, "media_id": "v1"}, kit=kit)
+    out, said = ae._apply_one(draft, {**action, "media_id": "m1"}, kit=kit)
+    pending = out[ae.PENDING][0]
+    assert pending["spec"]["photo"] == {"media_id": "m1", "uri": "s3://b/u/m1.jpg"} and "product" in said
+
+
+def test_spoken_text_is_her_words_on_the_timeline():
+    assert "cuesta 29" in ae.spoken_text(_draft())
+
+
+@needs_browser
+def test_every_screen_draws_inside_the_frame(tmp_path):
+    from dataclasses import replace
+    from PIL import Image
+    photo = tmp_path / "p.jpg"
+    Image.new("RGB", (400, 300), (230, 140, 90)).save(photo)
+    specs = [
+        {"template": "search", "fields": {"query": "sérum vitamina C para manchas", "result": "Glow Serum"}},
+        {"template": "notification", "fields": {"title": "Tu pedido llegó", "text": "entregado hoy", "time": "ahora"}},
+        {"template": "message", "fields": {"question": "¿dónde lo compraste?", "answer": "link en mi bio", "seen": "Visto"}},
+        {"template": "product", "fields": {"name": "Sérum vitamina C", "button": "Lo quiero"}},
+        {"template": "cart_list", "fields": {"title": "Mi rutina", "items": ["Limpiador", "Sérum", "Protector"]}},
+        {"template": "review", "fields": {"text": "Es el mejor sérum que he probado", "author": "María G.", "stars": 5}},
+        {"template": "price", "fields": {"price": "$29", "note": "el precio puede variar"}},
+    ]
+    for raw in specs:
+        spec = mg.spec_from_dict(raw)
+        if spec.template == "product":
+            spec = replace(spec, photo_file=photo.as_uri())
+        frames = mg.draw_frames(spec)
+        assert mg.review(frames, spec) == [], spec.template
