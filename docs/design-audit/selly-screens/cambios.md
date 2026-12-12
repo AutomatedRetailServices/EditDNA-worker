@@ -27,3 +27,12 @@ gráficas. Lugar por defecto: el centro de cada tarjeta en Figma.
 ## Pruebas
 tests/test_cutsell_motion_graphics.py: regla de precio (números, idioma, oferta, contador), pantallas sin precio,
 producto pide foto suya, las 7 se dibujan dentro del cuadro (navegador real). NO desplegado: espera OK.
+
+## 12 dic (tarde): como Figma también en el video (PO "si")
+- La PO preguntó si el video se ve como el diseño: no del todo (la tarjeta salía ENCIMA de su video). Ahora, mientras
+  sale una pantalla o el precio, su video baja a 393/693 del alto (como en Figma) y la tarjeta queda arriba; al
+  final vuelve suave (el mismo movimiento de las tarjetas "split" del Auto-anuncio). El movimiento es parte de la
+  gráfica: cambiarla o quitarla lo cambia o lo quita; si no se puede dibujar, tampoco se mueve el video.
+- Precio = diseño de la tarjeta 7 (pastilla azul recta + «el precio puede variar»). Si ella dijo un precio anterior
+  (tachado) o hay etiqueta, se usa el diseño viejo de precio (Figma no tiene esa variante).
+- Diferencia chica: arriba queda negro (#000) y en Figma es azul muy oscuro (#0B0D1A).
