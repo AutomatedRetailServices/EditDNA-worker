@@ -1,4 +1,5 @@
 import Photos
+import PhotosUI
 import Speech
 import SwiftUI
 import AVFoundation
@@ -35,6 +36,10 @@ final class MatchChat: ObservableObject {
 
     @Published var video: LocalVideo?
     @Published var videoThumb: UIImage?
+    /// Figma 3236:121 (PO 12 Dec): before the first cut she adds her talking videos and her B-roll; each tile has
+    /// its tag (tap to change). One project goes to the cut: the talking videos joined + the B-roll on top, placed
+    /// by the B-roll engine over the phrase it matches (broll_overlay.py).
+    @Published var items: [MatchItem] = []
     @Published var reference: LocalVideo?
     @Published var referenceThumb: UIImage?
     @Published var text = ""
@@ -58,6 +63,7 @@ final class MatchChat: ObservableObject {
     /// Auto-anuncio (6 Dec): Selly's 3 questions about the product (key in Mi kit, name to start with).
     @Published var askProduct: AskedProduct?
     private var adProduct: KitProduct?
+    private var sentBroll = false
     private var productAsked = false
 
     struct AskedProduct: Identifiable {
@@ -71,14 +77,16 @@ final class MatchChat: ObservableObject {
     var started: Bool { !messages.isEmpty }
     var canSend: Bool {
         working == nil && loadingVideo == nil && loadingReference == nil && (reference == nil || referenceConsent)
-            && (!text.trimmingCharacters(in: .whitespaces).isEmpty || (projectID == nil && video != nil) || addedVideo != nil)
+            && (projectID != nil || MatchSources.hasTalking(items))
+            && (!text.trimmingCharacters(in: .whitespaces).isEmpty || projectID == nil || addedVideo != nil)
     }
 
     /// Why Send cannot go yet (shown above the box when it is tapped anyway).
     var sendHint: String {
         if working != nil { return "I'm still on it, one moment." }
         if loadingVideo != nil || loadingReference != nil { return "Still getting your video from Photos…" }
-        if projectID == nil && video == nil { return "Add your video with + first." }
+        if projectID == nil && items.isEmpty { return "Add your video with + first." }
+        if projectID == nil && !MatchSources.hasTalking(items) { return "Add a talking video with + Talking." }
         if reference != nil && !referenceConsent { return "Tick the box: you use that video only as a style reference." }
         return "Tell me what to change."
     }
@@ -98,8 +106,9 @@ final class MatchChat: ObservableObject {
                     else if self?.loadingVideo != nil { self?.loadingVideo = percent }
                 }
             })
-            if asReference { await setReference(picked) } else { await setVideo(picked) }
-            if !asReference, projectID != nil { askSecondVideo = true }
+            if asReference { await setReference(picked) }
+            else if projectID == nil { await add(picked, broll: false) }
+            else { await setVideo(picked); askSecondVideo = true }
             CutSellDiagnostics.log("match_attach_done", ["kind": asReference ? "reference" : "video"])
         } catch {
             CutSellDiagnostics.log("match_attach_failed", Retry.fields(error, ["kind": asReference ? "reference" : "video"]))
@@ -116,6 +125,54 @@ final class MatchChat: ObservableObject {
         videoThumb = await CutTracker.firstFrame(of: picked.previewURL ?? picked.url)
     }
 
+    func add(_ picked: LocalVideo, broll: Bool) async {
+        let thumb = picked.isPhoto ? UIImage(contentsOfFile: picked.url.path) : await CutTracker.firstFrame(of: picked.previewURL ?? picked.url)
+        items.append(MatchItem(video: picked, thumb: thumb, broll: broll || picked.isPhoto))
+    }
+
+    /// "+ Talking" (several videos from the gallery, in her order).
+    func attachTalking(_ assets: [PHAsset]) async {
+        for asset in assets { await attach(asset, asReference: false) }
+    }
+
+    /// "+ B-roll" (photos or videos): copied out of Photos one by one, tagged B-roll.
+    func attachBroll(_ identifiers: [String]) async {
+        notice = nil
+        let found = PHAsset.fetchAssets(withLocalIdentifiers: identifiers, options: nil)
+        var assets: [PHAsset] = []
+        found.enumerateObjects { asset, _, _ in assets.append(asset) }
+        let ordered = identifiers.compactMap { id in assets.first { $0.localIdentifier == id } }
+        guard !ordered.isEmpty else { notice = "Allow CutSell to see those photos and videos, then try again."; return }
+        for asset in ordered {
+            loadingVideo = 0
+            defer { loadingVideo = nil }
+            do {
+                let picked: LocalVideo
+                if asset.mediaType == .image {
+                    picked = try await BrollGallery.exportPhoto(asset)
+                } else {
+                    picked = try await GalleryExport.export(asset, name: nil, progress: { value in
+                        Task { @MainActor [weak self] in if self?.loadingVideo != nil { self?.loadingVideo = Int((value * 100).rounded()) } }
+                    })
+                }
+                await add(picked, broll: true)
+                CutSellDiagnostics.log("match_attach_done", ["kind": asset.mediaType == .image ? "broll_photo" : "broll_video"])
+            } catch {
+                CutSellDiagnostics.log("match_attach_failed", Retry.fields(error, ["kind": "broll"]))
+                notice = "I couldn't get that from Photos. Check your connection and try again."
+            }
+        }
+    }
+
+    /// Tap on a tile's tag: Talking <-> B-roll (a photo is always B-roll).
+    func toggleTag(_ id: UUID) {
+        guard let index = items.firstIndex(where: { $0.id == id }), !items[index].video.isPhoto else { return }
+        items[index].broll.toggle()
+        CutSellDiagnostics.log("match_tag_changed", ["tag": items[index].broll ? "broll" : "talking"])
+    }
+
+    func remove(_ id: UUID) { items.removeAll { $0.id == id } }
+
     func setReference(_ picked: LocalVideo) async {
         reference = picked
         referenceConsent = false
@@ -125,8 +182,8 @@ final class MatchChat: ObservableObject {
     /// "+ New" (Figma 3202:263): a new chat. The video made here stays in History (⟲).
     func startNew() {
         guard working == nil else { return }
-        messages = []; projectID = nil; video = nil; videoThumb = nil; reference = nil; referenceThumb = nil
-        referenceConsent = false; savedStyle = false; text = ""; notice = nil; addedVideo = nil; askSecondVideo = false
+        messages = []; projectID = nil; video = nil; videoThumb = nil; reference = nil; referenceThumb = nil; items = []
+        referenceConsent = false; savedStyle = false; text = ""; notice = nil; addedVideo = nil; askSecondVideo = false; sentBroll = false
         CutSellDiagnostics.log("match_new_chat", [:])
     }
 
@@ -134,7 +191,7 @@ final class MatchChat: ObservableObject {
     func editNewVideo(appState: AppState) async {
         let keep = video, thumb = videoThumb
         startNew()
-        video = keep; videoThumb = thumb
+        if let keep { items = [MatchItem(video: keep, thumb: thumb, broll: false)] }
         CutSellDiagnostics.log("match_second_video", ["choice": "edit_new"])
         await send(appState: appState)
     }
@@ -171,7 +228,8 @@ final class MatchChat: ObservableObject {
     }
 
     func send(appState: AppState) async {
-        CutSellDiagnostics.log("match_send_tapped", ["can_send": canSend ? "yes" : "no", "video": video == nil ? "no" : "yes",
+        CutSellDiagnostics.log("match_send_tapped", ["can_send": canSend ? "yes" : "no", "video": items.isEmpty && video == nil ? "no" : "yes",
+                                                     "broll": String(items.filter(\.broll).count),
                                                      "reference": reference == nil ? "no" : "yes",
                                                      "project": projectID == nil ? "no" : "yes",
                                                      "signed_in": appState.session == nil ? "no" : "yes"])
@@ -196,28 +254,32 @@ final class MatchChat: ObservableObject {
         adProduct = nil
         let hasReference = reference != nil
         messages.append(.user(id: UUID(), text: request,
-                              video: projectID == nil ? video.map { "Video " + Self.clock($0.duration) }
+                              video: projectID == nil ? MatchSources.summary(items)
                                   : addedVideo.map { "New video " + Self.clock($0.duration) },
                               reference: reference.map { "Reference " + Self.clock($0.duration) }))
         text = ""
         do {
             if projectID == nil {
-                guard let video else {
+                guard MatchSources.hasTalking(items) else {
                     messages.append(.selly(id: UUID(), text: "Add your video with + and I'll get to work."))
                     return
                 }
+                let upload = MatchSources.upload(items)
+                sentBroll = items.contains(where: \.broll)
                 working = (.cut, 0, "Cutting your video…")
-                let id = try await submitter.submit(videos: [video], title: nil, mode: CutSubmitter.singleMode,
+                let id = try await submitter.submit(videos: upload.videos, title: nil, mode: upload.multiple ? CutSubmitter.multipleMode : CutSubmitter.singleMode,
                                                     audioOverlap: false, resumeProjectID: nil, appState: appState,
                                                     progressRange: 0...0.4, label: "Match")
                 projectID = id
                 MatchHistory.add(id)
                 try await waitForCut(jobID: submitter.lastJobID)
+                items = []
             }
             guard let projectID else { return }
             if request.isEmpty && !hasReference {
                 working = nil
-                messages.append(.result(id: UUID(), answer: Answer(done: ["Clean cut: mess-ups, pauses and retakes out"])))
+                messages.append(.result(id: UUID(), answer: Answer(done: ["Clean cut: mess-ups, pauses and retakes out"]
+                    + (sentBroll ? ["B-roll placed over the words it matches, where it fits"] : []))))
                 return
             }
             var body: [String: JSONValue] = ["project_id": .string(projectID), "user_id": .string(session.userID),
@@ -409,6 +471,10 @@ struct MatchChatView: View {
     @State private var saving: String?
 
     enum PickKind: String, Identifiable { case video, reference; var id: String { rawValue } }
+    @State private var brollPicks: [PhotosPickerItem] = []
+    @State private var pickingBroll = false
+    /// Figma 3236:121 / 3241:121 soft fill of the pills, tiles and mic.
+    static let soft = Color(fixed: 0xEEF2FF)
 
     static let top = Color(fixed: 0x1B46FA)
     static let bottom = Color(fixed: 0xBACEFF)
@@ -424,11 +490,23 @@ struct MatchChatView: View {
                     Spacer(minLength: 0)
                     sellyStage(file: "selly_home_v3.mp4", still: "selly_home_final.png")
                         .frame(height: typing ? 110 : 250)
-                    Text(verbatim: "Hi, I'm Selly")
-                        .font(CS.jakarta(15, .semibold)).foregroundStyle(.white.opacity(0.9)).padding(.top, 8)
-                    Text(verbatim: "What's on your mind?")
-                        .font(CS.jakarta(typing ? 24 : 28, .heavy)).foregroundStyle(.white)
-                        .accessibilityIdentifier("matchTitle")
+                    let suggesting = MatchSuggestions.show(typing: typing, text: chat.text, started: chat.started)
+                    if !suggesting {
+                        Text(verbatim: "Hi, I'm Selly")
+                            .font(CS.jakarta(15, .semibold)).foregroundStyle(.white.opacity(0.9)).padding(.top, 8)
+                        Text(verbatim: "What's on your mind?")
+                            .font(CS.jakarta(typing ? 24 : 28, .heavy)).foregroundStyle(.white)
+                            .accessibilityIdentifier("matchTitle")
+                    }
+                    if !chat.items.isEmpty && !DuplicateHint.asks(chat.text) {
+                        // Figma 3236:238: the tip while she adds her videos.
+                        Text(L10n.tr("Add your talking videos and your B-roll"))
+                            .font(CS.jakarta(12, .heavy)).foregroundStyle(.white).multilineTextAlignment(.center)
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(Color.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
+                            .padding(.horizontal, 30).padding(.top, 8)
+                            .accessibilityIdentifier("matchBrollTip")
+                    }
                     if DuplicateHint.asks(chat.text) {
                         // Duplícate con Selly (Figma 3234:121): how to record it.
                         Text(L10n.tr("To duplicate you: keep the phone still · start with 2 s of the empty room"))
@@ -439,6 +517,7 @@ struct MatchChatView: View {
                             .accessibilityIdentifier("matchDuplicateTip")
                     }
                     Spacer(minLength: 0)
+                    if suggesting { suggestions.padding(.bottom, 32) }     // Figma 3241:121: 32 pt above the box
                 } else {
                     thread
                 }
@@ -453,12 +532,17 @@ struct MatchChatView: View {
                 onCancel: { picking = nil },
                 onCreate: { _, assets, _, _ in
                     picking = nil
+                    if kind == .video && chat.projectID == nil {
+                        Task { await chat.attachTalking(assets) }        // "+ Talking": several, in her order
+                        return
+                    }
                     guard let asset = assets.first else { return }
                     Task { await chat.attach(asset, asReference: kind == .reference) }
                 },
                 initialMode: .single,
-                pickTitle: { _ in kind == .video ? "Use this video" : "Use as reference" },
-                pickLimit: 1
+                pickTitle: { count in kind == .reference ? "Use as reference"
+                    : chat.projectID == nil && count > 1 ? String(format: L10n.tr("Add %d talking videos"), count) : "Use this video" },
+                pickLimit: kind == .video && chat.projectID == nil ? 10 : 1
             )
         }
         .fullScreenCover(item: $openEditor) { project in
@@ -473,6 +557,13 @@ struct MatchChatView: View {
         }
         .sheet(isPresented: $chat.askSecondVideo, onDismiss: { if chat.video != nil, chat.projectID != nil { chat.cancelSecondVideo() } }) {
             secondVideoSheet.presentationDetents([.height(350)]).presentationCornerRadius(28)
+        }
+        .photosPicker(isPresented: $pickingBroll, selection: $brollPicks, maxSelectionCount: 10, selectionBehavior: .ordered,
+                      matching: .any(of: [.videos, .images]), preferredItemEncoding: .current, photoLibrary: .shared())
+        .onChange(of: brollPicks) { _, picks in
+            let ids = picks.compactMap(\.itemIdentifier)
+            brollPicks = []
+            if !ids.isEmpty { Task { await chat.attachBroll(ids) } }
         }
         .confirmationDialog("Add", isPresented: $showAddMenu) {
             Button("Your video") { pickAfterMenu(.video) }
@@ -770,7 +861,7 @@ struct MatchChatView: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 10) {
-            let hasAttachments = (chat.video != nil || chat.loadingVideo != nil) && chat.projectID == nil
+            let hasAttachments = (!chat.items.isEmpty || chat.loadingVideo != nil) && chat.projectID == nil
                 || chat.reference != nil || chat.loadingReference != nil
             if let notice = chat.notice {
                 Text(notice).font(CS.jakarta(12, .semibold)).foregroundStyle(CS.accent)
@@ -778,18 +869,20 @@ struct MatchChatView: View {
                     .accessibilityIdentifier("matchNotice")
             }
             if hasAttachments {
-                HStack(spacing: 10) {
-                    if let percent = chat.loadingVideo, chat.projectID == nil {
-                        loadingChip(title: "Video", percent: percent)
-                    } else if let video = chat.video, chat.projectID == nil {
-                        chip(title: "Video", detail: MatchChat.clock(video.duration), thumb: chat.videoThumb) { chat.video = nil }
+                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) {
+                    if chat.projectID == nil {
+                        let titles = MatchSources.titles(chat.items)
+                        ForEach(Array(chat.items.enumerated()), id: \.element.id) { index, item in
+                            tile(item, title: titles[index])
+                        }
+                        if let percent = chat.loadingVideo { loadingChip(title: "Video", percent: percent) }
                     }
                     if let percent = chat.loadingReference {
                         loadingChip(title: "Reference", percent: percent)
                     } else if let reference = chat.reference {
                         chip(title: "Reference", detail: MatchChat.clock(reference.duration), thumb: chat.referenceThumb) { chat.reference = nil }
                     }
-                }
+                } }
             }
             if chat.reference != nil {
                 // Figma 3186:75: her promise, required to copy a style (kept with the time on the server).
@@ -822,7 +915,7 @@ struct MatchChatView: View {
                 Image(systemName: "mic.fill").font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(talk.listening ? .white : CS.wiInk)
                     .frame(width: 40, height: 40)
-                    .background(Circle().fill(talk.listening ? CS.accent : CS.accentSoft))
+                    .background(Circle().fill(talk.listening ? CS.accent : Self.soft))
                     .gesture(DragGesture(minimumDistance: 0)
                         .onChanged { _ in talk.start { words in chat.text = words } }
                         .onEnded { _ in talk.stop() })
@@ -836,7 +929,10 @@ struct MatchChatView: View {
             }
             if typing || hasAttachments {
                 HStack(spacing: 8) {
-                    if chat.projectID == nil { addPill("+ Video") { picking = .video } }
+                    if chat.projectID == nil {
+                        addPill("🎙 + Talking") { picking = .video }
+                        addPill("🎞 + B-roll") { pickingBroll = true }
+                    }
                     addPill("+ Reference") { picking = .reference }
                 }
             }
@@ -878,9 +974,66 @@ struct MatchChatView: View {
 
     private func addPill(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(verbatim: title).font(CS.jakarta(12, .semibold)).foregroundStyle(CS.wiInk)
-                .padding(.horizontal, 12).frame(minHeight: 28).background(Capsule().fill(CS.accentSoft))
+            Text(L10n.tr(title)).font(CS.jakarta(12, .semibold)).foregroundStyle(CS.wiInk)
+                .padding(.horizontal, 12).frame(minHeight: 28).background(Capsule().fill(Self.soft))
         }
+    }
+
+    /// Figma 3236:217: 102 x 64, radius 12, thumbnail 26, name + length, "×", and the tag (tap to change).
+    private func tile(_ item: MatchItem, title: String) -> some View {
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 12).fill(Self.soft)
+            Group {
+                if let thumb = item.thumb { Image(uiImage: thumb).resizable().scaledToFill() } else { Color(fixed: 0x2E3040) }
+            }
+            .frame(width: 26, height: 26).clipShape(RoundedRectangle(cornerRadius: 6)).offset(x: 6, y: 6)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: title).font(CS.jakarta(12, .bold)).foregroundStyle(CS.wiInk).lineLimit(1)
+                Text(item.video.isPhoto ? L10n.tr("Photo") : MatchChat.clock(item.video.duration))
+                    .font(CS.jakarta(11, .medium)).foregroundStyle(CS.wiSecondary)
+            }
+            .offset(x: 38, y: 6)
+            Button { chat.remove(item.id) } label: {
+                Text(verbatim: "×").font(CS.jakarta(12, .medium)).foregroundStyle(CS.wiSecondary)
+                    .frame(width: 22, height: 22)
+            }
+            .offset(x: 82, y: 0)
+            .accessibilityLabel("Remove \(title)")
+            Button { chat.toggleTag(item.id) } label: {
+                Text(item.broll ? L10n.tr("🎞 B-roll") : L10n.tr("🎙 Talking"))
+                    .font(CS.jakarta(11, .bold)).foregroundStyle(item.broll ? CS.wiInk : .white)
+                    .padding(.horizontal, 8).frame(height: 20)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(item.broll ? Color(fixed: 0xEDF2F7) : CS.accent))
+            }
+            .buttonStyle(.plain)
+            .offset(x: 6, y: 38)
+            .accessibilityIdentifier("matchTag")
+        }
+        .frame(width: 102, height: 64)
+    }
+
+    /// Figma 3241:121: "Try:" and the suggestions, translucent, above the box; a tap writes it there.
+    private var suggestions: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(L10n.tr("Try:")).font(CS.jakarta(12, .medium)).foregroundStyle(.white.opacity(0.85))
+                .padding(.leading, 4).padding(.bottom, -6)
+            ForEach(MatchSuggestions.all) { item in
+                Button {
+                    chat.text = item.text
+                    CutSellDiagnostics.log("match_suggestion", ["id": item.icon])
+                } label: {
+                    Text(verbatim: item.icon + "  " + item.label)
+                        .font(CS.jakarta(14, .heavy)).foregroundStyle(.white).lineLimit(1)
+                        .padding(.horizontal, 15).frame(height: 40)
+                        .background(RoundedRectangle(cornerRadius: 18).fill(.white.opacity(0.20)))
+                        .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.35), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("matchSuggestion")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20).padding(.top, 8)
     }
 
     private var history: some View {
@@ -943,5 +1096,70 @@ enum DuplicateHint {
     static func asks(_ text: String) -> Bool {
         text.range(of: #"\b(duplica\w*|duplicate\w*|dupl[ií]c\w*|cl[oó]n\w*|copies|copias|two of me|dos de m[ií]|tres de m[ií]|three of me|talk(ing)? to (my ?self|each other)|hablando (conmigo|entre))\b"#,
                    options: [.regularExpression, .caseInsensitive]) != nil
+    }
+}
+
+
+/// One thing she added before the first cut (Figma 3236:121): a talking video or B-roll (video or photo).
+struct MatchItem: Identifiable, Equatable {
+    let id = UUID()
+    var video: LocalVideo
+    var thumb: UIImage?
+    var broll: Bool
+
+    static func == (a: MatchItem, b: MatchItem) -> Bool { a.id == b.id && a.broll == b.broll }
+}
+
+/// What goes to the cut from Match's tiles (pure, tested).
+enum MatchSources {
+    static func hasTalking(_ items: [MatchItem]) -> Bool { items.contains { !$0.broll } }
+
+    /// The talking videos (joined in her order) + the B-roll (numbered, placed freely by meaning: Selly decides
+    /// where, not her order) -> one project. Several sources = the multiple-videos cut.
+    static func upload(_ items: [MatchItem]) -> (videos: [LocalVideo], multiple: Bool) {
+        let talks = items.filter { !$0.broll }.map(\.video)
+        let shots = items.filter(\.broll).map(\.video)
+        let videos = shots.isEmpty ? talks : BrollAfterStop.uploadVideos(talks: talks, shots: shots, keepOrder: false)
+        return (videos, videos.count > 1)
+    }
+
+    /// "Video 1", "Video 2", "Photo 1" (Figma 3236:121), counted by kind in her order.
+    static func titles(_ items: [MatchItem]) -> [String] {
+        var videos = 0, photos = 0
+        return items.map { item in
+            if item.video.isPhoto { photos += 1; return String(format: L10n.tr("Photo %d"), photos) }
+            videos += 1
+            return String(format: L10n.tr("Video %d"), videos)
+        }
+    }
+
+    /// The line on her message: "Video 0:48" for one video, else "3 videos · 1 B-roll".
+    static func summary(_ items: [MatchItem]) -> String? {
+        guard !items.isEmpty else { return nil }
+        if items.count == 1 { return "Video " + MatchChat.clock(items[0].video.duration) }
+        let broll = items.filter(\.broll).count
+        let line = String(format: L10n.tr("%d videos"), items.count)
+        return broll > 0 ? line + " · " + String(format: L10n.tr("%d B-roll"), broll) : line
+    }
+}
+
+/// Figma 3241:121 (PO 12 Dec): when she taps to write and the box is empty, suggestions rise above it; a tap
+/// writes it in the box and she can change it. Only what Match really does (no "make an ad", no Clean Cut: the
+/// app does that by itself).
+enum MatchSuggestions {
+    struct Item: Identifiable, Equatable {
+        let icon: String
+        let label: String      // what the pill shows
+        let text: String       // what a tap writes
+        var id: String { label }
+    }
+
+    static var all: [Item] { [
+        Item(icon: "🎬", label: L10n.tr("Edit my video like this reference…"), text: L10n.tr("Edit my video like this reference")),
+        Item(icon: "👯", label: L10n.tr("Duplicate me: two of me in the same room…"), text: L10n.tr("Duplicate me: two of me in the same room")),
+    ] }
+
+    static func show(typing: Bool, text: String, started: Bool) -> Bool {
+        typing && !started && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 }
