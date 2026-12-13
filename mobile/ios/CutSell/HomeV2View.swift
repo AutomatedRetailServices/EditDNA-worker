@@ -541,14 +541,14 @@ struct HomeV2View: View {
                                 Text(L10n.tr(menu.mode.title)).font(CS.inter(12, .heavy))
                                 Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
                             }
-                            .foregroundStyle(.white)
+                            .foregroundStyle(CS.wiInk)
                             .padding(.horizontal, 14).padding(.vertical, 7)
-                            .background(Color.white.opacity(0.2), in: Capsule())
-                            .overlay(Capsule().stroke(Color.white.opacity(0.45), lineWidth: 1))
+                            .background(Color.white, in: Capsule())                       // Nav v3: on the light part
+                            .overlay(Capsule().stroke(Color(fixed: 0xE6E9EF), lineWidth: 1))
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("homeModeChip")
-                        Text(L10n.tr(menu.mode.homePhrase)).font(CS.inter(12, .medium)).foregroundStyle(Color(fixed: 0xEEF2FF))
+                        Text(L10n.tr(menu.mode.homePhrase)).font(CS.inter(12, .medium)).foregroundStyle(CS.wiSecondary)
                             .multilineTextAlignment(.center)
                     }
                     .padding(.bottom, 14)
@@ -806,6 +806,7 @@ struct HomeV2View: View {
             }
             .frame(width: 100, height: 34)
             .background(Color(fixed: background), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .shadow(color: Color(fixed: 0x0B1020, opacity: 0.10), radius: 6, y: 4)      // Nav v3: on the light part
         }
         .buttonStyle(BubblePress())
         .accessibilityIdentifier(id)
@@ -820,7 +821,7 @@ struct HomeV2View: View {
                         .shadow(color: Color(fixed: 0x0E1F6B, opacity: 0.25), radius: 10, y: 4)
                     inner()
                 }
-                Text(L10n.tr(title)).font(CS.inter(12, .semibold)).foregroundStyle(.white)
+                Text(L10n.tr(title)).font(CS.inter(12, .semibold)).foregroundStyle(CS.wiInk)   // Nav v3: light part
             }
         }
         .buttonStyle(BubblePress())
@@ -846,16 +847,44 @@ struct HomeV2View: View {
 /// Brand gradient (#0B23A8 → #1B46FA → #2E7AFF → #D1E5FF) with faint product shapes (guitar, heels, bags, $,
 /// sunglasses, sneakers, lipstick, camera, SALE tags), drawn with system symbols (lipstick: our own shape).
 struct HomeV2Backdrop: View {
+    enum Style { case fade, deep }
+    /// 13 Dec (PO, Figma Nav v3 3261:2 / 3261:143 / 3261:238, "exactooo"): like ChatGPT's dot screen but with the
+    /// CutSell blue -- #1B46FA at the top fading to white (~70 %), a soft blue glow in the middle; shopping icons
+    /// white on the blue part, blue on the light part. `.deep` = the 6 Dec gradient (Selly's chat once it started).
+    var style: Style = .fade
+
     var body: some View {
         ZStack {
-            // 6 Dec (PO, Figma 3192:99 "ELEGIDA"): deep blue → the cart icon's blue → blue → soft light blue.
-            LinearGradient(stops: [
-                .init(color: Color(fixed: 0x0B23A8), location: 0),
-                .init(color: Color(fixed: 0x1B46FA), location: 0.40),
-                .init(color: Color(fixed: 0x2E7AFF), location: 0.75),
-                .init(color: Color(fixed: 0xD1E5FF), location: 1),
-            ], startPoint: .top, endPoint: .bottom)
-            ProductShapes(color: Color.white.opacity(0.07))
+            switch style {
+            case .fade:
+                LinearGradient(stops: [
+                    .init(color: Color(fixed: 0x1B46FA), location: 0),
+                    .init(color: Color(fixed: 0x1F4BFA), location: 0.30),
+                    .init(color: Color(fixed: 0x7A93FC), location: 0.46),
+                    .init(color: Color(fixed: 0xC4D1FE), location: 0.56),
+                    .init(color: Color(fixed: 0xE9EEFF), location: 0.64),
+                    .init(color: Color(fixed: 0xF7F9FF), location: 0.72),
+                    .init(color: .white, location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+                GeometryReader { geo in
+                    // Figma: a 620 × 520 radial glow of #1B46FA (85 % → 0) centred a little above the middle.
+                    Ellipse()
+                        .fill(RadialGradient(colors: [Color(fixed: 0x1B46FA, opacity: 0.85), Color(fixed: 0x1B46FA, opacity: 0)],
+                                             center: .center, startRadius: 0, endRadius: geo.size.width * 0.8))
+                        .frame(width: geo.size.width * 1.59, height: geo.size.height * 0.62)
+                        .position(x: geo.size.width / 2, y: geo.size.height * 0.48)
+                }
+                ProductShapes(color: Color.white.opacity(0.10), lowerColor: Color(fixed: 0x1B46FA, opacity: 0.16))
+            case .deep:
+                // 6 Dec (PO, Figma 3192:99 "ELEGIDA"): deep blue → the cart icon's blue → blue → soft light blue.
+                LinearGradient(stops: [
+                    .init(color: Color(fixed: 0x0B23A8), location: 0),
+                    .init(color: Color(fixed: 0x1B46FA), location: 0.40),
+                    .init(color: Color(fixed: 0x2E7AFF), location: 0.75),
+                    .init(color: Color(fixed: 0xD1E5FF), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+                ProductShapes(color: Color.white.opacity(0.07))
+            }
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)
@@ -866,6 +895,8 @@ struct HomeV2Backdrop: View {
 /// White 7 % on the blue screens, blue 6 % on All tools' light background.
 struct ProductShapes: View {
     let color: Color
+    /// Nav v3: the icons in the lower (light) half take this colour instead.
+    var lowerColor: Color?
     private let shapes: [(String, CGFloat, CGFloat, CGFloat, Double)] = [
         ("dollarsign", 0.18, 0.12, 58, -12), ("guitars", 0.86, 0.30, 70, 18), ("tag", 0.12, 0.34, 60, -24),
         ("handbag", 0.16, 0.62, 76, 8), ("eyeglasses", 0.84, 0.56, 66, -10), ("shoe", 0.70, 0.78, 72, 6),
@@ -881,7 +912,7 @@ struct ProductShapes: View {
                 ForEach(Array(shapes.enumerated()), id: \.offset) { _, shape in
                     Image(systemName: shape.0)
                         .font(.system(size: shape.3, weight: .regular))
-                        .foregroundStyle(color)
+                        .foregroundStyle(shape.2 > 0.5 ? (lowerColor ?? color) : color)
                         .rotationEffect(.degrees(shape.4))
                         .position(x: geo.size.width * shape.1, y: geo.size.height * shape.2)
                 }

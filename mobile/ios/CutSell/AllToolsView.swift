@@ -51,18 +51,16 @@ struct AllToolsView: View {
 
     var body: some View {
         ZStack {
-            Color(fixed: 0xF7F8FB).ignoresSafeArea()
-            ProductShapes(color: CS.accent.opacity(0.06)).ignoresSafeArea()
+            HomeV2Backdrop(style: .fade)            // Nav v3 (13 Dec, Figma 3261:238): the same blue as Home and Selly
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
-                        Text(L10n.tr("All tools")).font(CS.jakarta(28, .heavy)).foregroundStyle(CS.wiInk)
+                        Text(L10n.tr("All tools")).font(CS.jakarta(28, .heavy)).foregroundStyle(.white)
                         Spacer()
                         Button { selectTab(.you) } label: {
-                            Image(systemName: "gearshape").font(.system(size: 19, weight: .semibold)).foregroundStyle(CS.wiInk)
+                            Image(systemName: "gearshape").font(.system(size: 19, weight: .semibold)).foregroundStyle(.white)
                                 .frame(width: 44, height: 44)
-                                .background(Circle().fill(.white))
-                                .overlay(Circle().stroke(Color(fixed: 0xE6E9EF), lineWidth: 1))
+                                .background(Circle().fill(.white.opacity(0.22)))
                         }
                         .accessibilityLabel(L10n.tr("Profile"))
                         .accessibilityIdentifier("toolsProfile")
@@ -110,6 +108,7 @@ struct AllToolsView: View {
             .frame(maxWidth: .infinity, minHeight: 116, alignment: .topLeading)
             .background(RoundedRectangle(cornerRadius: 24).fill(.white))
             .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color(fixed: 0xE6E9EF), lineWidth: 1))
+            .shadow(color: Color(fixed: 0x0B1020, opacity: 0.06), radius: 7, y: 4)
             .opacity(soon ? 0.55 : 1)
         }
         .buttonStyle(.plain)

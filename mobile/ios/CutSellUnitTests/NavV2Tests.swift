@@ -68,3 +68,12 @@ final class NavV2Tests: XCTestCase {
         XCTAssertFalse(all.contains { $0.lowercased().contains("sell more") })
     }
 }
+
+final class NavV3Tests: XCTestCase {
+    /// Nav v3 (PO 13 Dec, "exactooo"): the fading backdrop is the default; the deep one stays for the chat.
+    func testFadeIsTheDefaultBackdrop() {
+        XCTAssertEqual(String(describing: HomeV2Backdrop().style), "fade")
+        XCTAssertEqual(String(describing: HomeV2Backdrop(style: .deep).style), "deep")
+        XCTAssertFalse(SellyGreetingView(name: "").onLight)
+    }
+}

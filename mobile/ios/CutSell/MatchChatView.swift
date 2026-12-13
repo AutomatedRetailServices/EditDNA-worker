@@ -486,7 +486,9 @@ struct MatchChatView: View {
         ZStack {
             // 7 Dec (PO on build 135: "Match es plain, sin el diseño del resto"): the Home backdrop (blue gradient,
             // glows and the faint product icons) behind the chat too.
-            HomeV2Backdrop()
+            // Nav v3 (13 Dec): the fading backdrop on the start screen; the chat keeps the deep blue (its white
+            // bubbles and text need it).
+            HomeV2Backdrop(style: chat.started ? .deep : .fade)
             VStack(spacing: 0) {
                 topBar
                 if !chat.started {
@@ -496,7 +498,7 @@ struct MatchChatView: View {
                     let suggesting = MatchSuggestions.show(typing: typing, text: chat.text, started: chat.started)
                     if !suggesting {
                         // Nav v2 (PO 13 Dec, Figma 3256:282): the two-line greeting, like ChatGPT.
-                        SellyGreetingView(name: firstName, compact: typing)
+                        SellyGreetingView(name: firstName, compact: typing, onLight: true)
                             .padding(.top, 8)
                             .accessibilityIdentifier("matchTitle")
                     }
@@ -943,6 +945,7 @@ struct MatchChatView: View {
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 28).fill(.white).shadow(color: Color(fixed: 0x1A1A4D, opacity: 0.15), radius: 20, y: 6))
+        .overlay(RoundedRectangle(cornerRadius: 28).stroke(Color(fixed: 0xE6E9EF), lineWidth: 1))   // Nav v3: on white
     }
 
     private func chip(title: String, detail: String, thumb: UIImage?, remove: @escaping () -> Void) -> some View {

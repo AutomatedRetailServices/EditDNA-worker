@@ -130,12 +130,16 @@ import SwiftUI
 struct SellyGreetingView: View {
     let name: String
     var compact = false
+    /// Nav v3: on the light part of the screen the greeting is ink (#0B1020) and grey (#5D6170).
+    var onLight = false
     @State private var lines: SellyGreeting.Lines?
 
     var body: some View {
         VStack(spacing: 4) {
-            Text(verbatim: lines?.first ?? " ").font(CS.jakarta(compact ? 20 : 24, .semibold)).foregroundStyle(.white)
-            Text(verbatim: lines?.second ?? " ").font(CS.jakarta(compact ? 18 : 22, .medium)).foregroundStyle(.white.opacity(0.72))
+            Text(verbatim: lines?.first ?? " ").font(CS.jakarta(compact ? 20 : 24, .semibold))
+                .foregroundStyle(onLight ? Color(fixed: 0x0B1020) : .white)
+            Text(verbatim: lines?.second ?? " ").font(CS.jakarta(compact ? 18 : 22, .medium))
+                .foregroundStyle(onLight ? Color(fixed: 0x5D6170) : .white.opacity(0.72))
         }
         .multilineTextAlignment(.center)
         .lineLimit(2)
