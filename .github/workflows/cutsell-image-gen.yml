@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   compare:
@@ -52,11 +52,13 @@ jobs:
           summary="$(tail -n 25 run_output.txt | tr '\n' ' | ' | cut -c1-3500)"
           if [ "$status" -ne 0 ]; then echo "::error title=modal run failed::$summary"; else echo "::notice title=modal run finished::$summary"; fi
           exit "$status"
-      - name: Encrypted result (only this blob leaves the runner)
+      - name: Encrypted result (only this blob leaves the runner, on a throwaway branch)
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: image-gen-encrypted
-          path: experiments/image_gen/result.enc
-          retention-days: 3
-          if-no-files-found: ignore
+        working-directory: experiments/image_gen
+        run: |
+          [ -f result.enc ] || exit 0
+          mkdir /tmp/out && cp result.enc /tmp/out/ && cd /tmp/out
+          git init -q && git checkout -q -b exp/image-gen-out
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add result.enc
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "encrypted test result"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" exp/image-gen-out
