@@ -54,7 +54,7 @@ jobs:
             exit 1
           fi
           set +e
-          modal run modal_image_gen.py --prefix "$S3_PREFIX" --only-fetch 2>&1 | tee run_output.txt
+          modal run modal_image_gen.py --prefix "$S3_PREFIX" 2>&1 | tee run_output.txt
           status=${PIPESTATUS[0]}
           # Also as an annotation (readable through the API). The output never holds video text or keys.
           summary="$(tail -n 25 run_output.txt | tr '\n' ' | ' | cut -c1-3500)"
