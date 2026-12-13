@@ -67,14 +67,27 @@ def run(prefix):
         s3.put_object(Bucket=bucket, Key=key, Body=data, ContentType="image/" + ("jpeg" if ext == "jpg" else ext))
         return key
 
-    # OpenAI GPT Image 2, low
+    # OpenAI GPT Image 2, low. Round 1 said "model_not_found" for "gpt-image-2": list the image models this
+    # project can use and take the GPT Image 2 family one.
+    models = []
     if okey:
+        try:
+            d = _req("https://api.openai.com/v1/models", headers={"Authorization": "Bearer " + okey}, timeout=60)
+            models = sorted(m["id"] for m in d["data"] if "image" in m["id"])
+        except urllib.error.HTTPError as e:
+            out["openai_models_error"] = _code(e)
+    out["openai_image_models"] = models
+    print("openai image models:", models)
+    pick = next((m for m in ("gpt-image-2", "gpt-image-2.5-sunburst", "gpt-image-2.6-sunburst", "gpt-image-2.5-flare",
+                             "gpt-image-2.6-flare", "gpt-image-1.5", "gpt-image-1-mini") if m in models), None)
+    out["openai_model_used"] = pick
+    if okey and pick and os.environ.get("ROUND", "2"):
         for scene, prompt in SCENES.items():
             t0 = time.time()
-            row = {"provider": "openai", "model": "gpt-image-2", "quality": "low", "scene": scene}
+            row = {"provider": "openai", "model": pick, "quality": "low", "scene": scene}
             try:
                 d = _req("https://api.openai.com/v1/images/generations",
-                         {"model": "gpt-image-2", "prompt": prompt, "size": "1024x1536", "quality": "low", "n": 1},
+                         {"model": pick, "prompt": prompt, "size": "1024x1536", "quality": "low", "n": 1},
                          {"Authorization": "Bearer " + okey})
                 img = base64.b64decode(d["data"][0]["b64_json"])
                 row.update(key=save(f"openai_low_{scene}", img, "png"), bytes=len(img), usage=d.get("usage"))
@@ -86,8 +99,8 @@ def run(prefix):
             out["results"].append(row)
             print(row.get("provider"), row.get("scene"), row.get("seconds"), row.get("error", "ok"), row.get("usage"))
 
-    # kie.ai Seedream 5.5, 1K
-    if kkey:
+    # kie.ai Seedream 5.5, 1K (round 1 already done: 4 images, 14.4 credits)
+    if kkey and False:
         head = {"Authorization": "Bearer " + kkey}
         try:
             credit = _req("https://api.kie.ai/api/v1/chat/credit", headers=head, timeout=60)
@@ -129,7 +142,7 @@ def run(prefix):
         except Exception:
             pass
 
-    s3.put_object(Bucket=bucket, Key=f"{prefix}resultado.json", Body=json.dumps(out, indent=1).encode(),
+    s3.put_object(Bucket=bucket, Key=f"{prefix}resultado_openai.json", Body=json.dumps(out, indent=1).encode(),
                   ContentType="application/json")
     print("openai key:", bool(okey), "| kie key:", bool(kkey), "| kie env names:", out["env_names_kie"],
           "| credit:", out.get("kie_credit_before"), "->", out.get("kie_credit_after"))
