@@ -1477,7 +1477,6 @@ enum L10nES {
         "Copy %d": "Copia %d",
         "Video %d": "Video %d",
         "Photo %d": "Foto %d",
-        "Photo": "Foto",
         "%d videos": "%d videos",
         "%d B-roll": "%d B-roll",
         "🎙 Talking": "🎙 Hablando",
