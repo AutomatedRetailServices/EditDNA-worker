@@ -5,10 +5,12 @@ import SwiftUI
 /// Shop board and Plan left the bar (they live in the Create menu as Shop board / Week Plan) but stay
 /// reachable by code (routes, reminders, guides), so they keep their cases.
 enum MainTab: String, CaseIterable, Hashable {
-    case create, edits, home, match, shopBoard, plan, you
+    case create, edits, home, match, shopBoard, plan, you, tools
 
-    /// The four tabs drawn in the bar, in order.
-    static let barTabs: [MainTab] = [.create, .edits, .home, .match, .you]
+    /// 13 Dec (PO, Figma Nav v2 3256:121/282/316, like ChatGPT): three buttons -- Home (the start screen),
+    /// Selly in the middle (the chat, before "Match") and All tools (every function). Create, Edits, Plan, Shop
+    /// board and Profile are reached from All tools (Profile also from Home's top button and the ⚙).
+    static let barTabs: [MainTab] = [.home, .match, .tools]
 
     var title: String {
         switch self {
@@ -19,6 +21,7 @@ enum MainTab: String, CaseIterable, Hashable {
         case .shopBoard: return "Shop\nboards"     // two lines under the icon (PO 12 Nov)
         case .plan: return "Plan"
         case .you: return "Profile"
+        case .tools: return "All tools"
         }
     }
 
@@ -32,6 +35,7 @@ enum MainTab: String, CaseIterable, Hashable {
         case .shopBoard: return "WITabShopBoard"
         case .plan: return "WITabPlan"
         case .you: return "WITabProfile"
+        case .tools: return "WITabCreate"
         }
     }
 }
@@ -75,6 +79,8 @@ struct MainTabView: View {
                 PlanView(selectTab: select)
             case .you:
                 YouView(selectTab: select)
+            case .tools:
+                AllToolsView(selectTab: select)
             }
         }
         .overlay(alignment: .bottom) {
@@ -234,10 +240,135 @@ struct ReadyBanner: View {
     }
 }
 
-/// Bottom tab bar. 28 Oct (PO): a floating white capsule; the active tab in a soft blue bubble.
-/// White Indigo bottom bar (Figma 1164:59 "Nav/White"): floating, white, radius 24, 1 pt #E6E9EF border, soft
-/// shadow; 4 tabs with the label centred under its icon; active = #1769FF + a dot, inactive = black icon, #6B7385 label.
+/// Bottom bar, Nav v2 (PO 13 Dec, Figma 3256:121): a floating white capsule (300 × 64, 1 pt #E6E9EF, soft shadow)
+/// with three icons and no words, like ChatGPT -- Home, Selly (a simple cart with two eyes) and All tools (four
+/// circles). The picked one is filled and sits on a soft blue pill (84 × 48).
 struct CSTabBar: View {
+    let current: MainTab
+    let select: (MainTab) -> Void
+    @ObservedObject private var menu = CreateMenuState.shared
+
+    /// Home is lit on the start screen (no mode); a mode picked from All tools, Edits, Plan, Shop board and
+    /// Profile all live under All tools.
+    static func lit(_ item: MainTab, current: MainTab, modeChosen: Bool) -> Bool {
+        switch item {
+        case .home: return current == .create && !modeChosen
+        case .match: return current == .match
+        default: return !(current == .match || (current == .create && !modeChosen))
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 16) {
+            ForEach(MainTab.barTabs, id: \.self) { item in
+                let isActive = Self.lit(item, current: current, modeChosen: menu.modeChosen)
+                Button {
+                    if item == .home { CreateMenuState.shared.goHome() }
+                    select(item)
+                } label: {
+                    NavIcon(tab: item, filled: isActive)
+                        .frame(width: 84, height: 48)
+                        .background(isActive ? CS.accentSoft : .clear, in: Capsule())
+                        .contentShape(Capsule())
+                        .animation(.spring(response: 0.3, dampingFraction: 0.75), value: isActive)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.tr(item == .match ? "Selly" : item.title))
+                .accessibilityAddTraits(isActive ? .isSelected : [])
+                .accessibilityIdentifier("tab_\(item.rawValue)")
+            }
+        }
+        .frame(width: 300, height: 64)
+        .background(Color.white, in: Capsule())
+        .overlay(Capsule().stroke(Color(fixed: 0xE6E9EF), lineWidth: 1))
+        .shadow(color: Color(fixed: 0x0A0F21, opacity: 0.10), radius: 10, x: 0, y: 6)
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 2)
+    }
+}
+
+/// The three bar icons, drawn in code (Figma 3256:388): line when not picked, filled when picked; ink #0B1020.
+struct NavIcon: View {
+    let tab: MainTab
+    let filled: Bool
+    private let ink = Color(fixed: 0x0B1020)
+
+    var body: some View {
+        switch tab {
+        case .home:
+            ZStack {
+                if filled { HomeShape().fill(ink) }
+                HomeShape().stroke(ink, style: StrokeStyle(lineWidth: 2.2, lineJoin: .round))
+            }
+            .frame(width: 26, height: 26)
+        case .match:
+            SellyCartIcon(filled: filled, ink: ink).frame(width: 30, height: 28)
+        default:
+            Canvas { context, size in
+                let s = size.width / 26
+                for (x, y) in [(7.5, 7.5), (18.5, 7.5), (7.5, 18.5), (18.5, 18.5)] {
+                    let circle = Path(ellipseIn: CGRect(x: (x - 4) * s, y: (y - 4) * s, width: 8 * s, height: 8 * s))
+                    if filled { context.fill(circle, with: .color(ink)) }
+                    context.stroke(circle, with: .color(ink), lineWidth: 2.2 * s)
+                }
+            }
+            .frame(width: 26, height: 26)
+        }
+    }
+}
+
+/// The house of Figma 3256:388 (26 pt box).
+struct HomeShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let s = rect.width / 26
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * s, y: rect.minY + y * s) }
+        var path = Path()
+        path.move(to: p(4, 11.5)); path.addLine(to: p(13, 4)); path.addLine(to: p(22, 11.5))
+        path.addLine(to: p(22, 21)); path.addQuadCurve(to: p(20.5, 22.5), control: p(22, 22.5))
+        path.addLine(to: p(16, 22.5)); path.addLine(to: p(16, 16)); path.addQuadCurve(to: p(14.5, 14.5), control: p(16, 14.5))
+        path.addLine(to: p(11.5, 14.5)); path.addQuadCurve(to: p(10, 16), control: p(10, 14.5)); path.addLine(to: p(10, 22.5))
+        path.addLine(to: p(5.5, 22.5)); path.addQuadCurve(to: p(4, 21), control: p(4, 22.5)); path.closeSubpath()
+        return path
+    }
+}
+
+/// Selly's icon (Figma 3256:388): a simple cart with two eyes; filled = solid cart, white eyes.
+struct SellyCartIcon: View {
+    let filled: Bool
+    var ink = Color(fixed: 0x0B1020)
+
+    var body: some View {
+        Canvas { context, size in
+            let s = size.width / 30
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * s, y: y * s) }
+            var basket = Path()
+            basket.move(to: p(2.5, 3.5)); basket.addLine(to: p(6, 3.5)); basket.addLine(to: p(8.6, 17.2))
+            basket.addQuadCurve(to: p(10.6, 18.8), control: p(8.9, 18.8)); basket.addLine(to: p(23, 18.8))
+            basket.addQuadCurve(to: p(24.95, 17.25), control: p(24.6, 18.8)); basket.addLine(to: p(27, 8)); basket.addLine(to: p(7.2, 8))
+            let line = StrokeStyle(lineWidth: 2.2 * s, lineCap: .round, lineJoin: .round)
+            if filled {
+                var body = Path()
+                body.move(to: p(7.2, 8)); body.addLine(to: p(27, 8)); body.addLine(to: p(24.95, 17.25))
+                body.addQuadCurve(to: p(23, 18.8), control: p(24.6, 18.8)); body.addLine(to: p(10.6, 18.8))
+                body.addQuadCurve(to: p(8.6, 17.2), control: p(8.9, 18.8)); body.closeSubpath()
+                context.fill(body, with: .color(ink))
+            }
+            context.stroke(basket, with: .color(ink), style: line)
+            let eye = filled ? Color.white : ink
+            for x in [14.2, 19.4] {
+                context.fill(Path(ellipseIn: CGRect(x: (x - 1.25) * s, y: (12.6 - 1.7) * s, width: 2.5 * s, height: 3.4 * s)), with: .color(eye))
+            }
+            for x in [11.5, 21.5] {
+                let wheel = Path(ellipseIn: CGRect(x: (x - 2) * s, y: (23.6 - 2) * s, width: 4 * s, height: 4 * s))
+                if filled { context.fill(wheel, with: .color(ink)) } else { context.stroke(wheel, with: .color(ink), lineWidth: 2 * s) }
+            }
+        }
+    }
+}
+
+/// The old bar (before Nav v2), kept for the design screenshots only.
+struct CSTabBarV1: View {
+
     let current: MainTab
     let select: (MainTab) -> Void
     @ObservedObject private var menu = CreateMenuState.shared

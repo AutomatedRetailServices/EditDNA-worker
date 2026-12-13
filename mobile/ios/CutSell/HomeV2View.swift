@@ -481,6 +481,8 @@ final class CreateMenuState: ObservableObject {
     var cloneNext = false
     /// A mode was picked in the menu (Home then shows that mode; the chip shows only then, PO 30 Nov).
     @Published var modeChosen = false
+    /// Nav v2 (13 Dec): Green screen picked in All tools -- Home opens its camera, as the Create menu card does.
+    @Published var openGreenScreen = false
 
     /// 3 Dec (PO): the Home tab -- back to the start screen (Selly's show, no mode).
     func goHome() {
@@ -560,6 +562,11 @@ struct HomeV2View: View {
         .task { await assets.ensure() }
         .task { await account.refresh(session: appState.session) }
         .task(id: modeChosen) { if !modeChosen { await runIdleShow() } }
+        .onChange(of: menu.openGreenScreen, initial: true) { _, open in
+            guard open else { return }
+            menu.openGreenScreen = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { onGreenScreen(false) }
+        }
         .safeAreaInset(edge: .bottom) { CSTabBar(current: .create, select: selectTab) }
         .sheet(isPresented: $menu.showMenu) {
             CreateWithMenu(selected: modeChosen ? menu.mode : nil) { mode in
@@ -592,19 +599,27 @@ struct HomeV2View: View {
     // MARK: Header: logo + greeting by the phone's clock (PO 30 Nov)
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let logo = assets.url("cutsell_logo_white3d.png"), let image = UIImage(contentsOfFile: logo.path) {
-                Image(uiImage: image).resizable().interpolation(.high).scaledToFit().frame(height: 34)
-                    .accessibilityLabel(L10n.tr("CutSell.ai"))
-            } else {
-                Text(verbatim: "CutSell.ai").font(.system(size: 28, weight: .heavy, design: .rounded)).foregroundStyle(.white)
+        VStack(spacing: 18) {
+            HStack {
+                if let logo = assets.url("cutsell_logo_white3d.png"), let image = UIImage(contentsOfFile: logo.path) {
+                    Image(uiImage: image).resizable().interpolation(.high).scaledToFit().frame(height: 34)
+                        .accessibilityLabel(L10n.tr("CutSell.ai"))
+                } else {
+                    Text(verbatim: "CutSell.ai").font(.system(size: 28, weight: .heavy, design: .rounded)).foregroundStyle(.white)
+                }
+                Spacer()
+                // Nav v2 (PO 13 Dec, Figma 3256:121): Profile from Home's top button.
+                Button { selectTab(.you) } label: {
+                    Image(systemName: "person").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
+                        .frame(width: 44, height: 44).background(Circle().fill(.white.opacity(0.22)))
+                }
+                .accessibilityLabel(L10n.tr("Profile"))
+                .accessibilityIdentifier("homeProfile")
             }
-            Text(Self.greeting(name: firstName))
-                .font(.system(size: 17, weight: .regular, design: .rounded))
-                .foregroundStyle(.white)
+            // Nav v2: the two-line greeting, like ChatGPT (the same words as on Selly).
+            SellyGreetingView(name: firstName, compact: true)
                 .accessibilityIdentifier("homeGreeting")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 12)
     }
 
@@ -831,6 +846,26 @@ struct HomeV2View: View {
 /// Brand gradient (#0B23A8 → #1B46FA → #2E7AFF → #D1E5FF) with faint product shapes (guitar, heels, bags, $,
 /// sunglasses, sneakers, lipstick, camera, SALE tags), drawn with system symbols (lipstick: our own shape).
 struct HomeV2Backdrop: View {
+    var body: some View {
+        ZStack {
+            // 6 Dec (PO, Figma 3192:99 "ELEGIDA"): deep blue → the cart icon's blue → blue → soft light blue.
+            LinearGradient(stops: [
+                .init(color: Color(fixed: 0x0B23A8), location: 0),
+                .init(color: Color(fixed: 0x1B46FA), location: 0.40),
+                .init(color: Color(fixed: 0x2E7AFF), location: 0.75),
+                .init(color: Color(fixed: 0xD1E5FF), location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+            ProductShapes(color: Color.white.opacity(0.07))
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
+
+/// The faint shopping icons of every screen (Figma 3192:99 "Iconos de productos"; PO 13 Dec: on all the screens).
+/// White 7 % on the blue screens, blue 6 % on All tools' light background.
+struct ProductShapes: View {
+    let color: Color
     private let shapes: [(String, CGFloat, CGFloat, CGFloat, Double)] = [
         ("dollarsign", 0.18, 0.12, 58, -12), ("guitars", 0.86, 0.30, 70, 18), ("tag", 0.12, 0.34, 60, -24),
         ("handbag", 0.16, 0.62, 76, 8), ("eyeglasses", 0.84, 0.56, 66, -10), ("shoe", 0.70, 0.78, 72, 6),
@@ -843,28 +878,21 @@ struct HomeV2Backdrop: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                // 6 Dec (PO, Figma 3192:99 "ELEGIDA"): deep blue → the cart icon's blue → blue → soft light blue.
-                LinearGradient(stops: [
-                    .init(color: Color(fixed: 0x0B23A8), location: 0),
-                    .init(color: Color(fixed: 0x1B46FA), location: 0.40),
-                    .init(color: Color(fixed: 0x2E7AFF), location: 0.75),
-                    .init(color: Color(fixed: 0xD1E5FF), location: 1),
-                ], startPoint: .top, endPoint: .bottom)
                 ForEach(Array(shapes.enumerated()), id: \.offset) { _, shape in
                     Image(systemName: shape.0)
                         .font(.system(size: shape.3, weight: .regular))
-                        .foregroundStyle(Color.white.opacity(0.07))
+                        .foregroundStyle(color)
                         .rotationEffect(.degrees(shape.4))
                         .position(x: geo.size.width * shape.1, y: geo.size.height * shape.2)
                 }
                 LipstickShape()
-                    .stroke(Color.white.opacity(0.07), style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
+                    .stroke(color, style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
                     .frame(width: lipstick.2, height: lipstick.2)
                     .rotationEffect(.degrees(lipstick.3))
                     .position(x: geo.size.width * lipstick.0, y: geo.size.height * lipstick.1)
             }
         }
-        .ignoresSafeArea()
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }

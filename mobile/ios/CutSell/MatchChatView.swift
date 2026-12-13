@@ -476,6 +476,9 @@ struct MatchChatView: View {
     /// Figma 3236:121 / 3241:121 soft fill of the pills, tiles and mic.
     static let soft = Color(fixed: 0xEEF2FF)
 
+    @ObservedObject private var account = AccountProfile.shared
+    private var firstName: String { account.name.split(separator: " ").first.map(String.init) ?? "" }
+
     static let top = Color(fixed: 0x1B46FA)
     static let bottom = Color(fixed: 0xBACEFF)
 
@@ -492,10 +495,9 @@ struct MatchChatView: View {
                         .frame(height: typing ? 110 : 250)
                     let suggesting = MatchSuggestions.show(typing: typing, text: chat.text, started: chat.started)
                     if !suggesting {
-                        Text(verbatim: "Hi, I'm Selly")
-                            .font(CS.jakarta(15, .semibold)).foregroundStyle(.white.opacity(0.9)).padding(.top, 8)
-                        Text(verbatim: "What's on your mind?")
-                            .font(CS.jakarta(typing ? 24 : 28, .heavy)).foregroundStyle(.white)
+                        // Nav v2 (PO 13 Dec, Figma 3256:282): the two-line greeting, like ChatGPT.
+                        SellyGreetingView(name: firstName, compact: typing)
+                            .padding(.top, 8)
                             .accessibilityIdentifier("matchTitle")
                     }
                     if !chat.items.isEmpty && !DuplicateHint.asks(chat.text) {
@@ -524,6 +526,8 @@ struct MatchChatView: View {
                 composer.padding(.horizontal, 16).padding(.bottom, 8)
             }
         }
+        // Nav v2 (PO 13 Dec, Figma 3256:282): the bar under the box (hidden while the keyboard is up).
+        .safeAreaInset(edge: .bottom) { if !typing { CSTabBar(current: .match, select: selectTab) } }
         .animation(.easeOut(duration: 0.2), value: typing)
         .task { await assets.ensure() }
         .onAppear { if let prefill = MatchPrefill.take() { chat.text = prefill } }
@@ -580,7 +584,7 @@ struct MatchChatView: View {
 
     private var topBar: some View {
         HStack {
-            glassButton("chevron.left", label: "Back") { selectTab(.home) }
+            // Nav v2 (13 Dec): Selly is a tab now -- no Back (the bar is below).
             Spacer()
             if chat.started {
                 Text(verbatim: "Selly").font(CS.jakarta(17, .bold)).foregroundStyle(.white)
