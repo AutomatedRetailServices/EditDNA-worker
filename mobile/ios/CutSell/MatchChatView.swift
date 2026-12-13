@@ -494,7 +494,7 @@ struct MatchChatView: View {
                 if !chat.started {
                     Spacer(minLength: 0)
                     sellyStage(file: "selly_home_v3.mp4", still: "selly_home_final.png")
-                        .frame(height: typing ? 110 : 162)          // Nav v5 (Figma 3267:133): smaller, above the greeting
+                        .frame(height: typing ? 110 : 240)          // PO 13 dic: the same video and size as Home
                     let suggesting = MatchSuggestions.show(typing: typing, text: chat.text, started: chat.started)
                     if !suggesting {
                         // Nav v2 (PO 13 Dec, Figma 3256:282): the two-line greeting, like ChatGPT.
@@ -618,7 +618,8 @@ struct MatchChatView: View {
     @ViewBuilder private func sellyStage(file: String, still: String) -> some View {
         ZStack {
             if let url = assets.sellyURL(file) {
-                SellyVideo(url: url, loopSeconds: 4.0, poster: assets.sellyURL(still), skipIntro: true, neutralShadows: true).id(file)
+                // PO 13 Dec: the same video as Home: Selly arrives, then the selfie loop.
+                SellyVideo(url: url, loopSeconds: 4.0, poster: assets.sellyURL(still), skipIntro: false, neutralShadows: true).id(file)
             } else if let url = assets.sellyURL(still) {
                 SellyStill(url: url, neutralShadows: true)
             }
