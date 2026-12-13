@@ -81,7 +81,7 @@ def run(prefix):
     pick = next((m for m in ("gpt-image-2", "gpt-image-2.5-sunburst", "gpt-image-2.6-sunburst", "gpt-image-2.5-flare",
                              "gpt-image-2.6-flare", "gpt-image-1.5", "gpt-image-1-mini") if m in models), None)
     out["openai_model_used"] = pick
-    if okey and pick and os.environ.get("ROUND", "2"):
+    if okey and pick:
         for scene, prompt in SCENES.items():
             t0 = time.time()
             row = {"provider": "openai", "model": pick, "quality": "low", "scene": scene}
@@ -149,6 +149,33 @@ def run(prefix):
     print("ok:", sum(1 for r in out["results"] if "key" in r), "of", len(out["results"]))
 
 
+@app.function(image=image, secrets=[modal.Secret.from_name("cutsell-worker")], timeout=600)
+def fetch(prefix):
+    """The test's own generated images (no customer media) + the result json, to be encrypted on the runner."""
+    import boto3
+    s3 = boto3.client("s3", region_name=os.environ.get("AWS_REGION") or "us-east-1")
+    bucket = os.environ["S3_BUCKET"]
+    keys = [o["Key"] for o in s3.list_objects_v2(Bucket=bucket, Prefix=prefix).get("Contents", [])]
+    return {k.split("/")[-1]: s3.get_object(Bucket=bucket, Key=k)["Body"].read() for k in keys}
+
+
 @app.local_entrypoint()
-def main(prefix: str = "pruebas/image-gen/"):
-    run.remote(prefix)
+def main(prefix: str = "pruebas/image-gen/", only_fetch: bool = False):
+    if not only_fetch:
+        run.remote(prefix)
+    files = fetch.remote(prefix)
+    # Only an encrypted blob leaves the runner (RSA-OAEP + AES-GCM, public key in this folder; the private key
+    # never touches the repository).
+    import io, zipfile
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+    key, nonce = AESGCM.generate_key(bit_length=256), os.urandom(12)
+    pub = serialization.load_pem_public_key(open("result_pub.pem", "rb").read())
+    wrapped = pub.encrypt(key, padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
+    open("result.enc", "wb").write(len(wrapped).to_bytes(2, "big") + wrapped + nonce + AESGCM(key).encrypt(nonce, buf.getvalue(), None))
+    print("encrypted files:", len(files))
