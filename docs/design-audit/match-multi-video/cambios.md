@@ -21,4 +21,4 @@ Figma (rXfUuJQgwZIZJTuONvU1Z7): 3236:121 y 3241:121, marcados APROBADO 12 dic.
 
 ## Pruebas
 CutSellUnitTests/MatchSourcesTests.swift (orden y etiquetas que van al corte, títulos, foto siempre B-roll, cuándo
-salen las sugerencias). iOS commit 6aaed854.
+salen las sugerencias). iOS commits 6aaed854, 288d82b0, 66d52c88. CI iPhone 49048840050 verde (todas las pruebas, incluidas las 6 nuevas).
