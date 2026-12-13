@@ -149,7 +149,7 @@ final class MatchChat: ObservableObject {
             do {
                 let picked: LocalVideo
                 if asset.mediaType == .image {
-                    picked = try await BrollGallery.exportPhoto(asset)
+                    picked = try await BrollMediaLibrary.exportPhoto(asset)
                 } else {
                     picked = try await GalleryExport.export(asset, name: nil, progress: { value in
                         Task { @MainActor [weak self] in if self?.loadingVideo != nil { self?.loadingVideo = Int((value * 100).rounded()) } }
@@ -1114,6 +1114,11 @@ struct MatchItem: Identifiable, Equatable {
 enum MatchSources {
     static func hasTalking(_ items: [MatchItem]) -> Bool { items.contains { !$0.broll } }
 
+    static func clock(_ seconds: Double) -> String {
+        let s = Int(seconds.rounded())
+        return String(format: "%d:%02d", s / 60, s % 60)
+    }
+
     /// The talking videos (joined in her order) + the B-roll (numbered, placed freely by meaning: Selly decides
     /// where, not her order) -> one project. Several sources = the multiple-videos cut.
     static func upload(_ items: [MatchItem]) -> (videos: [LocalVideo], multiple: Bool) {
@@ -1136,7 +1141,7 @@ enum MatchSources {
     /// The line on her message: "Video 0:48" for one video, else "3 videos · 1 B-roll".
     static func summary(_ items: [MatchItem]) -> String? {
         guard !items.isEmpty else { return nil }
-        if items.count == 1 { return "Video " + MatchChat.clock(items[0].video.duration) }
+        if items.count == 1 { return "Video " + clock(items[0].video.duration) }
         let broll = items.filter(\.broll).count
         let line = String(format: L10n.tr("%d videos"), items.count)
         return broll > 0 ? line + " · " + String(format: L10n.tr("%d B-roll"), broll) : line
