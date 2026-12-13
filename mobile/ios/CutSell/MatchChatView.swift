@@ -494,12 +494,12 @@ struct MatchChatView: View {
                 if !chat.started {
                     Spacer(minLength: 0)
                     sellyStage(file: "selly_home_v3.mp4", still: "selly_home_final.png")
-                        .frame(height: typing ? 110 : 250)
+                        .frame(height: typing ? 110 : 162)          // Nav v5 (Figma 3267:133): smaller, above the greeting
                     let suggesting = MatchSuggestions.show(typing: typing, text: chat.text, started: chat.started)
                     if !suggesting {
                         // Nav v2 (PO 13 Dec, Figma 3256:282): the two-line greeting, like ChatGPT.
-                        SellyGreetingView(name: firstName, compact: typing, onLight: true)
-                            .padding(.top, 8)
+                        SellyGreetingView(name: firstName, compact: typing)
+                            .padding(.top, 16)
                             .accessibilityIdentifier("matchTitle")
                     }
                     if !chat.items.isEmpty && !DuplicateHint.asks(chat.text) {

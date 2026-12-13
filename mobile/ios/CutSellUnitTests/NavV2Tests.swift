@@ -77,3 +77,12 @@ final class NavV3Tests: XCTestCase {
         XCTAssertFalse(SellyGreetingView(name: "").onLight)
     }
 }
+
+final class NavV5Tests: XCTestCase {
+    /// Nav v5 (PO 13 Dec, Figma 3267:2 / 3267:133): the greeting measured from ChatGPT, readable on the blue.
+    func testGreetingLikeChatGPT() {
+        XCTAssertEqual(SellyGreetingView.size, 20)
+        XCTAssertEqual(SellyGreetingView.lineGap + 24, 29)
+        XCTAssertEqual(SellyGreetingView.secondColor, 0xBFC6EE)
+    }
+}

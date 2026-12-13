@@ -531,7 +531,13 @@ struct HomeV2View: View {
             VStack(spacing: 0) {
                 header
                 Spacer(minLength: 8)
+                // Nav v5 (PO 13 Dec, Figma 3267:2): Selly, then the greeting under her in the middle, like ChatGPT;
+                // Record / Upload stay low, over the bar, as before.
                 stage
+                    .frame(maxHeight: 240)
+                SellyGreetingView(name: firstName)
+                    .padding(.top, 12)
+                    .accessibilityIdentifier("homeGreeting")
                 Spacer(minLength: 8)
                 if modeChosen {
                     VStack(spacing: 6) {
@@ -599,7 +605,7 @@ struct HomeV2View: View {
     // MARK: Header: logo + greeting by the phone's clock (PO 30 Nov)
 
     private var header: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 0) {
             HStack {
                 if let logo = assets.url("cutsell_logo_white3d.png"), let image = UIImage(contentsOfFile: logo.path) {
                     Image(uiImage: image).resizable().interpolation(.high).scaledToFit().frame(height: 34)
@@ -616,9 +622,6 @@ struct HomeV2View: View {
                 .accessibilityLabel(L10n.tr("Profile"))
                 .accessibilityIdentifier("homeProfile")
             }
-            // Nav v2: the two-line greeting, like ChatGPT (the same words as on Selly).
-            SellyGreetingView(name: firstName, compact: true)
-                .accessibilityIdentifier("homeGreeting")
         }
         .padding(.top, 12)
     }

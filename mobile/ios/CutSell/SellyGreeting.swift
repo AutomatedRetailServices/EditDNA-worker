@@ -130,19 +130,26 @@ import SwiftUI
 struct SellyGreetingView: View {
     let name: String
     var compact = false
-    /// Nav v3: on the light part of the screen the greeting is ink (#0B1020) and grey (#5D6170).
+    /// Kept for old callers; Nav v5 (PO 13 Dec, Figma 3267:2 / 3267:133) puts the greeting on the blue everywhere.
     var onLight = false
     @State private var lines: SellyGreeting.Lines?
 
+    /// Nav v5 (PO 13 Dec, measured from ChatGPT): SF Pro 20 Regular on both lines, tracking -0.45,
+    /// baselines 29 pt apart; white over the soft lilac #BFC6EE so both read on the CutSell blue.
+    static let size: CGFloat = 20
+    static let lineGap: CGFloat = 29 - 24           // 29 pt baselines minus SF Pro 20's own line height (~24)
+    static let secondColor: UInt32 = 0xBFC6EE
+
     var body: some View {
-        VStack(spacing: 4) {
-            Text(verbatim: lines?.first ?? " ").font(CS.jakarta(compact ? 20 : 24, .semibold))
-                .foregroundStyle(onLight ? Color(fixed: 0x0B1020) : .white)
-            Text(verbatim: lines?.second ?? " ").font(CS.jakarta(compact ? 18 : 22, .medium))
-                .foregroundStyle(onLight ? Color(fixed: 0x5D6170) : .white.opacity(0.72))
+        let size = compact ? Self.size - 2 : Self.size
+        VStack(spacing: Self.lineGap) {
+            Text(verbatim: lines?.first ?? " ").font(.system(size: size, weight: .regular)).tracking(-0.45)
+                .foregroundStyle(.white)
+            Text(verbatim: lines?.second ?? " ").font(.system(size: size, weight: .regular)).tracking(-0.45)
+                .foregroundStyle(Color(fixed: Self.secondColor))
         }
         .multilineTextAlignment(.center)
-        .lineLimit(2)
+        .lineLimit(1)
         .minimumScaleFactor(0.8)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
