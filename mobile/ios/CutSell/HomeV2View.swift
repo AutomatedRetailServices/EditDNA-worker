@@ -851,31 +851,35 @@ struct HomeV2View: View {
 /// sunglasses, sneakers, lipstick, camera, SALE tags), drawn with system symbols (lipstick: our own shape).
 struct HomeV2Backdrop: View {
     enum Style { case fade, deep }
-    /// 13 Dec (PO, Figma Nav v3 3261:2 / 3261:143 / 3261:238, "exactooo"): like ChatGPT's dot screen but with the
-    /// CutSell blue -- #1B46FA at the top fading to white (~70 %), a soft blue glow in the middle; shopping icons
+    /// 13 Dec (PO, Nav v3, "exactooo"): like ChatGPT's dot screen but with the CutSell blue; 14 Dec: the shape
+    /// re-measured from her ChatGPT screenshot (a blue dome over white, see `.fade`); shopping icons
     /// white on the blue part, blue on the light part. `.deep` = the 6 Dec gradient (Selly's chat once it started).
     var style: Style = .fade
+
+    /// The dome's edge (location = elliptical radius / 1.46, opacity of #1B46FA = 1 - smoothstep).
+    static let domeEdge: [(location: CGFloat, opacity: Double)] = [
+        (0, 1), (0.6748, 1), (0.729, 0.926), (0.7832, 0.741), (0.8374, 0.5), (0.8916, 0.259), (0.9458, 0.074), (1, 0),
+    ]
+    static var domeStops: [Gradient.Stop] {
+        domeEdge.map { Gradient.Stop(color: Color(fixed: 0x1B46FA, opacity: $0.opacity), location: $0.location) }
+    }
 
     var body: some View {
         ZStack {
             switch style {
             case .fade:
-                LinearGradient(stops: [
-                    .init(color: Color(fixed: 0x1B46FA), location: 0),
-                    .init(color: Color(fixed: 0x1F4BFA), location: 0.30),
-                    .init(color: Color(fixed: 0x7A93FC), location: 0.46),
-                    .init(color: Color(fixed: 0xC4D1FE), location: 0.56),
-                    .init(color: Color(fixed: 0xE9EEFF), location: 0.64),
-                    .init(color: Color(fixed: 0xF7F9FF), location: 0.72),
-                    .init(color: .white, location: 1),
-                ], startPoint: .top, endPoint: .bottom)
+                // 14 Dec (PO: "esta no es la degradación"): ChatGPT's dot screen measured from her screenshot -- a
+                // big blue dome over white, solid at the top, its curved edge fading to white (sides first, the
+                // middle lower, white by ~75 %). Fit: centre (50 %, -44 %), radii 0.878 W × 0.85 H, solid to
+                // d = 0.985, white from d = 1.46 (smoothstep). Her blue #1B46FA instead of ChatGPT's.
+                Color.white
                 GeometryReader { geo in
-                    // Figma: a 620 × 520 radial glow of #1B46FA (85 % → 0) centred a little above the middle.
-                    Ellipse()
-                        .fill(RadialGradient(colors: [Color(fixed: 0x1B46FA, opacity: 0.85), Color(fixed: 0x1B46FA, opacity: 0)],
-                                             center: .center, startRadius: 0, endRadius: geo.size.width * 0.8))
-                        .frame(width: geo.size.width * 1.59, height: geo.size.height * 0.62)
-                        .position(x: geo.size.width / 2, y: geo.size.height * 0.48)
+                    let w = geo.size.width, h = geo.size.height
+                    Rectangle()
+                        .fill(EllipticalGradient(stops: Self.domeStops, center: .center,
+                                                 startRadiusFraction: 0, endRadiusFraction: 0.5))
+                        .frame(width: 2 * 0.878 * 1.46 * w, height: 2 * 0.85 * 1.46 * h)
+                        .position(x: w / 2, y: -0.44 * h)
                 }
                 ProductShapes(color: Color.white.opacity(0.10), lowerColor: Color(fixed: 0x1B46FA, opacity: 0.16))
             case .deep:

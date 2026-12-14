@@ -86,3 +86,18 @@ final class NavV5Tests: XCTestCase {
         XCTAssertEqual(SellyGreetingView.secondColor, 0xBFC6EE)
     }
 }
+
+final class DomeBackdropTests: XCTestCase {
+    /// 14 Dec (PO): the fade is ChatGPT's dome (solid blue, then a smooth edge to white), in her blue.
+    func testDomeFadesSmoothlyToWhite() {
+        let edge = HomeV2Backdrop.domeEdge
+        XCTAssertEqual(edge.first?.opacity, 1)
+        XCTAssertEqual(edge.last?.opacity, 0)
+        XCTAssertEqual(edge.last?.location, 1)
+        for (a, b) in zip(edge, edge.dropFirst()) {
+            XCTAssertLessThanOrEqual(b.opacity, a.opacity)
+            XCTAssertGreaterThan(b.location, a.location)
+        }
+        XCTAssertEqual(HomeV2Backdrop.domeStops.count, edge.count)
+    }
+}
