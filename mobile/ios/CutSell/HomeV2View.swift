@@ -224,8 +224,8 @@ struct SellyPlacement<Stage: View, Greeting: View>: View {
         let top = 0.552 * size.height - 830 / 1280 * h
         return CGRect(x: midX - w / 2, y: top, width: w, height: h)
     }
-    static let greetingLine1: CGFloat = 0.649
-    static let bubbleOrigin = CGPoint(x: 0.115, y: 0.237)
+    static var greetingLine1: CGFloat { 0.649 }
+    static var bubbleOrigin: CGPoint { CGPoint(x: 0.115, y: 0.237) }
 
     var body: some View {
         GeometryReader { geo in
