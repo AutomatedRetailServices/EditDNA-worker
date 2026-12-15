@@ -207,6 +207,103 @@ struct SellyBubble: View {
     }
 }
 
+/// Nav v7 (PO 15 Dec, Figma 3271:2): where Selly, her bubble and the greeting sit, by the WHOLE screen (like the
+/// "Meet your dot" screen she measured): the cart's wheels at 55.2 % of the height, its face in the middle, its
+/// width 62 % of the screen; the greeting's first line centred at 64.9 %; the bubble up and left of the cart.
+struct SellyPlacement<Stage: View, Greeting: View>: View {
+    @ViewBuilder var stage: () -> Stage
+    /// The cart's 720 × 1280 canvas; otherwise a 240-pt stage (a mode's video) standing on the same line.
+    var isCart = true
+    var bubble: String?
+    @ViewBuilder var greeting: () -> Greeting
+
+    /// The cart videos: 720 × 1280 canvas, the cart 440 wide (its box centred), its wheels at 830.
+    static func cartFrame(in size: CGSize) -> CGRect {
+        let w = 0.62 * size.width * 720 / 440, h = w * 1280 / 720
+        let midX = size.width / 2 - 0.06 * 0.62 * size.width            // the face, not the box with the tag, centred
+        let top = 0.552 * size.height - 830 / 1280 * h
+        return CGRect(x: midX - w / 2, y: top, width: w, height: h)
+    }
+    static let greetingLine1: CGFloat = 0.649
+    static let bubbleOrigin = CGPoint(x: 0.115, y: 0.237)
+
+    var body: some View {
+        GeometryReader { geo in
+            let box = Self.cartFrame(in: geo.size)
+            ZStack(alignment: .topLeading) {
+                if isCart {
+                    stage().frame(width: box.width, height: box.height).position(x: box.midX, y: box.midY)
+                        .allowsHitTesting(false)
+                } else {
+                    stage().padding(.horizontal, 20).frame(width: geo.size.width, height: 240)
+                        .position(x: geo.size.width / 2, y: 0.552 * geo.size.height - 120)
+                }
+                if let bubble {
+                    SellyGlassBubble(text: bubble)
+                        .offset(x: Self.bubbleOrigin.x * geo.size.width, y: Self.bubbleOrigin.y * geo.size.height)
+                        .transition(.scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity))
+                        .id(bubble)
+                }
+                greeting()
+                    .padding(.horizontal, 20)
+                    .frame(width: geo.size.width)
+                    .position(x: geo.size.width / 2, y: Self.greetingLine1 * geo.size.height + 14.5)
+            }
+            .animation(.spring(response: 0.35, dampingFraction: 0.7), value: bubble)
+        }
+        .ignoresSafeArea()
+    }
+}
+
+/// The cart's little show (PO 15 Dec): its videos 3 and 4 play once, then 2 loops; meanwhile the bubbles
+/// "Hey <name>!" and "What are we selling today?" come up every ~20 s. Used by Home and Selly.
+enum CartShow {
+    static let chain = ["selly_cart3.mp4", "selly_cart4.mp4", "selly_cart2.mp4"]
+    static let still = "selly_cart.png"
+    @MainActor static func urls(_ assets: DesignAssetStore) -> [URL]? {
+        let urls = chain.compactMap { assets.sellyURL($0) }
+        return urls.count == chain.count ? urls : nil
+    }
+    static func greeting(name: String) -> String {
+        name.isEmpty ? L10n.tr("Hi, I'm Selly 👋") : L10n.tr("Hey") + " " + name + "!"
+    }
+    @MainActor static func bubbles(name: String, assets: DesignAssetStore, set: @escaping (String?) -> Void) async {
+        func wait(_ seconds: Double) async -> Bool {
+            try? await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000))
+            return !Task.isCancelled
+        }
+        func length(_ name: String) async -> Double? {
+            guard let url = assets.url(name), let duration = try? await AVURLAsset(url: url).load(.duration) else { return nil }
+            let seconds = CMTimeGetSeconds(duration)
+            return seconds.isFinite && seconds > 0 ? seconds : nil
+        }
+        set(nil)
+        let lead = ((await length("selly_cart3_alpha2.mp4")) ?? 4.9) + ((await length("selly_cart4_alpha2.mp4")) ?? 5)
+        guard await wait(lead + 1.5) else { return }
+        while !Task.isCancelled {
+            set(greeting(name: name))
+            guard await wait(2.6) else { return }
+            set(L10n.tr("What are we selling today?"))
+            guard await wait(3.2) else { return }
+            set(nil)
+            guard await wait(14) else { return }
+        }
+    }
+}
+
+/// The bubble of the cart (her mascot proposals, Figma 3271:2): glass with a white edge, white text.
+struct SellyGlassBubble: View {
+    let text: String
+    @ObservedObject private var sun = SunClock.shared
+    var body: some View {
+        Text(verbatim: text).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .background(Color.white.opacity(sun.isNight ? 0.22 : 0.27), in: Capsule())
+            .overlay(Capsule().stroke(Color.white.opacity(0.43), lineWidth: 1))
+            .accessibilityIdentifier("sellyBubble")
+    }
+}
+
 /// A Selly still (card or poster frame) with its background keyed out, keyed once off the main thread.
 struct SellyStill: View {
     let url: URL
@@ -233,17 +330,25 @@ struct SellyVideo: UIViewRepresentable {
     var skipIntro = false
     /// Match: shadows keyed to neutral black (see SellyKey.keyed).
     var neutralShadows = false
+    /// 15 Dec (PO, the cart): videos played once each after `url`, in order; the last one loops whole.
+    var then: [URL] = []
 
     func makeUIView(context: Context) -> KeyedPlayerView {
         let view = KeyedPlayerView()
         view.neutralShadows = neutralShadows
         view.showPoster(poster)
-        view.play(url: url, loopSeconds: loopSeconds, skipIntro: skipIntro)
+        view.queue = then
+        view.chainStart = url
+        view.play(url: url, loopSeconds: then.isEmpty ? loopSeconds : nil, skipIntro: skipIntro)
         return view
     }
 
     func updateUIView(_ view: KeyedPlayerView, context: Context) {
-        if view.current != url { view.play(url: url, loopSeconds: loopSeconds, skipIntro: skipIntro) }
+        if view.chainStart != url {
+            view.queue = then
+            view.chainStart = url
+            view.play(url: url, loopSeconds: then.isEmpty ? loopSeconds : nil, skipIntro: skipIntro)
+        }
     }
 
     static func dismantleUIView(_ view: KeyedPlayerView, coordinator: ()) { view.stop() }
@@ -255,6 +360,9 @@ struct SellyVideo: UIViewRepresentable {
         private var endObserver: NSObjectProtocol?
         private var loopStart = CMTime.zero
         private(set) var current: URL?
+        /// The chain: what is still to play once (the last one then loops), and the video it started from.
+        var queue: [URL] = []
+        var chainStart: URL?
         private var drewFrame = false
         var neutralShadows = false
         /// Frames are keyed at about twice the view's width (a 1664-pt-wide frame would be wasted work).
@@ -305,6 +413,11 @@ struct SellyVideo: UIViewRepresentable {
             // At the end: back to the loop start and on again (the intro plays once).
             endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
                 guard let self, let player = self.player else { return }
+                if !self.queue.isEmpty {                                  // the next video of the chain (its last frame stays up until then)
+                    let next = self.queue.removeFirst()
+                    self.play(url: next, loopSeconds: nil)
+                    return
+                }
                 player.seek(to: self.loopStart, toleranceBefore: .zero, toleranceAfter: .zero) { _ in player.play() }
             }
             let link = CADisplayLink(target: self, selector: #selector(tick))
@@ -522,22 +635,36 @@ struct HomeV2View: View {
     @State private var bubble: String?
 
     enum IdleStep: Equatable { case sellyIntro, sellyLoop, run, mode(CreateWithMode) }
+    @ObservedObject private var sun = SunClock.shared
+    /// 15 Dec (PO): Selly is the cart now -- video 3 (the tag drops, the cart fills up), 4 (it runs off and back),
+    /// then 2 (blinking and smiling) in a loop; cut-outs made once (`_alpha2.mp4`), in R2 like the others.
+    private var cartURLs: [URL]? { CartShow.urls(assets) }
+    /// The cart's bubble ("Hey <name>!" / "What are we selling today?") while no mode is picked.
+    private var showsCart: Bool { cartURLs != nil && !modeChosen }
+    private var cartBubble: String? { showsCart ? bubble : nil }
+
+    /// The cart chain while no mode is picked; a picked mode keeps its own video (the old stage).
+    @ViewBuilder private var cartOrStage: some View {
+        if !modeChosen, let urls = cartURLs {
+            SellyVideo(url: urls[0], poster: assets.sellyURL(CartShow.still), then: Array(urls.dropFirst()))
+                .id("cart-chain")
+        } else {
+            stage
+        }
+    }
     /// Selly runs off with the cart to the right and back in from the left (new video, added when it exists).
     static let runFile = "selly_home_run_v3.mp4"   // 3 Dec: clean edges (no motion bands); v3: no see-through body (PO)
 
     var body: some View {
         ZStack {
             HomeV2Backdrop()
+            // Nav v7 (PO 15 Dec, Figma 3271:2 / 3271:141): Selly and the greeting placed like ChatGPT's dot screen,
+            // by the whole screen's height (the greeting's first line at the level of "Meet your dot").
+            SellyPlacement(stage: { cartOrStage }, isCart: showsCart, bubble: cartBubble, greeting: {
+                SellyGreetingView(name: firstName).accessibilityIdentifier("homeGreeting")
+            })
             VStack(spacing: 0) {
                 header
-                Spacer(minLength: 8)
-                // Nav v5 (PO 13 Dec, Figma 3267:2): Selly, then the greeting under her in the middle, like ChatGPT;
-                // Record / Upload stay low, over the bar, as before.
-                stage
-                    .frame(maxHeight: 240)
-                SellyGreetingView(name: firstName)
-                    .padding(.top, 12)
-                    .accessibilityIdentifier("homeGreeting")
                 Spacer(minLength: 8)
                 if modeChosen {
                     VStack(spacing: 6) {
@@ -567,7 +694,7 @@ struct HomeV2View: View {
         }
         .task { await assets.ensure() }
         .task { await account.refresh(session: appState.session) }
-        .task(id: modeChosen) { if !modeChosen { await runIdleShow() } }
+        .task(id: "\(modeChosen)-\(cartURLs != nil)") { if !modeChosen { await runIdleShow() } }
         .onChange(of: menu.openGreenScreen, initial: true) { _, open in
             guard open else { return }
             menu.openGreenScreen = false
@@ -727,6 +854,10 @@ struct HomeV2View: View {
         }
         idle = .sellyIntro
         bubble = nil
+        if cartURLs != nil {
+            await CartShow.bubbles(name: firstName, assets: assets) { bubble = $0 }
+            return
+        }
         // The arrival plays once, then 7 s of the selfie loop.
         let intro = max(0, (await length("selly_home_v3.mp4") ?? 4) - 4)
         guard await wait(intro + 7) else { return }
@@ -788,12 +919,14 @@ struct HomeV2View: View {
     /// screen). Record: pink #FFE6EE with a red dot; Upload: light blue #E8F0FF with the cart icon's blue arrow.
     private func cameraButtons(record: @escaping () -> Void, upload: (() -> Void)?) -> some View {
         HStack(spacing: 12) {
-            pill(title: "Record", id: "hubRecord", background: 0xFFE6EE, ink: 0xF23468, action: record) {
-                Circle().fill(Color(fixed: 0xF23468)).frame(width: 10, height: 10)
+            // Night (PO 15 Dec, Figma 3271:141): dark pills, light ink.
+            let night = sun.isNight
+            pill(title: "Record", id: "hubRecord", background: night ? 0x461628 : 0xFFE6EE, ink: night ? 0xFF5F73 : 0xF23468, action: record) {
+                Circle().fill(Color(fixed: night ? 0xFF5F73 : 0xF23468)).frame(width: 10, height: 10)
             }
             if let upload {
-                pill(title: "Upload", id: "hubMode_single", background: 0xE8F0FF, ink: 0x1B46FA, action: upload) {
-                    Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold)).foregroundStyle(Color(fixed: 0x1B46FA))
+                pill(title: "Upload", id: "hubMode_single", background: night ? 0x1A2250 : 0xE8F0FF, ink: night ? 0x96AFFF : 0x1B46FA, action: upload) {
+                    Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold)).foregroundStyle(Color(fixed: night ? 0x96AFFF : 0x1B46FA))
                 }
             }
         }
@@ -863,10 +996,31 @@ struct HomeV2Backdrop: View {
     static var domeStops: [Gradient.Stop] {
         domeEdge.map { Gradient.Stop(color: Color(fixed: 0x1B46FA, opacity: $0.opacity), location: $0.location) }
     }
+    /// 15 Dec (PO, Figma Nav v7 noche): ChatGPT's night colours measured along its dome -- navy, a soft violet-grey
+    /// where the dome fades, then black -- on the same dome as by day.
+    static let nightEdge: [(color: UInt32, location: CGFloat)] = [
+        (0x152047, 0), (0x152047, 0.4082), (0x162148, 0.4537), (0x18234A, 0.4992), (0x19234A, 0.5415),
+        (0x19234B, 0.5870), (0x1F2852, 0.6326), (0x2A305B, 0.6748), (0x353763, 0.7204), (0x3A3860, 0.7626),
+        (0x3B3454, 0.8082), (0x322A40, 0.8537), (0x221D2B, 0.8959), (0x131118, 0.9415), (0x09070B, 0.9870),
+        (0x050406, 1),
+    ]
+    static var nightStops: [Gradient.Stop] { nightEdge.map { Gradient.Stop(color: Color(fixed: $0.color), location: $0.location) } }
+    @ObservedObject private var sun = SunClock.shared
 
     var body: some View {
         ZStack {
             switch style {
+            case .fade where sun.isNight:
+                Color(fixed: 0x050406)
+                GeometryReader { geo in
+                    let w = geo.size.width, h = geo.size.height
+                    Rectangle()
+                        .fill(EllipticalGradient(stops: Self.nightStops, center: .center,
+                                                 startRadiusFraction: 0, endRadiusFraction: 0.5))
+                        .frame(width: 2 * 0.878 * 1.46 * w, height: 2 * 0.85 * 1.46 * h)
+                        .position(x: w / 2, y: -0.44 * h)
+                }
+                ProductShapes(color: Color.white.opacity(0.10), lowerColor: Color.white.opacity(0.10))
             case .fade:
                 // 14 Dec (PO: "esta no es la degradación"): ChatGPT's dot screen measured from her screenshot -- a
                 // big blue dome over white, solid at the top, its curved edge fading to white (sides first, the
@@ -905,7 +1059,8 @@ struct ProductShapes: View {
     /// Nav v3: the icons in the lower (light) half take this colour instead.
     var lowerColor: Color?
     private let shapes: [(String, CGFloat, CGFloat, CGFloat, Double)] = [
-        ("dollarsign", 0.18, 0.12, 58, -12), ("guitars", 0.86, 0.30, 70, 18), ("tag", 0.12, 0.34, 60, -24),
+        // 15 Dec (PO): the $ off the logo; clothes (a T-shirt), not guitars
+        ("dollarsign", 0.513, 0.158, 58, -12), ("tshirt", 0.86, 0.30, 70, 18), ("tag", 0.12, 0.34, 60, -24),
         ("handbag", 0.16, 0.62, 76, 8), ("eyeglasses", 0.84, 0.56, 66, -10), ("shoe", 0.70, 0.78, 72, 6),
         ("dollarsign", 0.88, 0.86, 64, 14), ("bag", 0.28, 0.88, 60, -8), ("tag", 0.62, 0.10, 52, 20),
         ("camera", 0.30, 0.45, 60, -6),                                    // 6 Dec (PO): camera and lipstick too

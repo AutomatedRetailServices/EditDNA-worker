@@ -133,20 +133,24 @@ struct SellyGreetingView: View {
     /// Kept for old callers; Nav v5 (PO 13 Dec, Figma 3267:2 / 3267:133) puts the greeting on the blue everywhere.
     var onLight = false
     @State private var lines: SellyGreeting.Lines?
+    @ObservedObject private var sun = SunClock.shared
 
     /// Nav v5 (PO 13 Dec, measured from ChatGPT): SF Pro 20 Regular on both lines, tracking -0.45,
     /// baselines 29 pt apart; white over the soft lilac #BFC6EE so both read on the CutSell blue.
     static let size: CGFloat = 20
     static let lineGap: CGFloat = 29 - 24           // 29 pt baselines minus SF Pro 20's own line height (~24)
     static let secondColor: UInt32 = 0xBFC6EE
+    /// Nav v7 (PO 15 Dec, Figma 3271:2): lower now, on the light part by day -> dark like ChatGPT by day.
+    static let dayFirst: UInt32 = 0x0D0D0D
+    static let daySecond: UInt32 = 0x5D5D5D
 
     var body: some View {
         let size = compact ? Self.size - 2 : Self.size
         VStack(spacing: Self.lineGap) {
             Text(verbatim: lines?.first ?? " ").font(.system(size: size, weight: .regular)).tracking(-0.45)
-                .foregroundStyle(.white)
+                .foregroundStyle(sun.isNight ? Color.white : Color(fixed: Self.dayFirst))
             Text(verbatim: lines?.second ?? " ").font(.system(size: size, weight: .regular)).tracking(-0.45)
-                .foregroundStyle(Color(fixed: Self.secondColor))
+                .foregroundStyle(Color(fixed: sun.isNight ? Self.secondColor : Self.daySecond))
         }
         .multilineTextAlignment(.center)
         .lineLimit(1)

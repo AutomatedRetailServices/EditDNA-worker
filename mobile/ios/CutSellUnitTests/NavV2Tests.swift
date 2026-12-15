@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import CutSell
 
 /// Nav v2 (PO 13 Dec 2026, Figma 3256:121 / 3256:282 / 3256:316 / 3258:2): three buttons and the ChatGPT-like greeting.
@@ -99,5 +100,67 @@ final class DomeBackdropTests: XCTestCase {
             XCTAssertGreaterThan(b.location, a.location)
         }
         XCTAssertEqual(HomeV2Backdrop.domeStops.count, edge.count)
+    }
+}
+
+final class NavV7Tests: XCTestCase {
+    private let ny = TimeZone(identifier: "America/New_York")!
+
+    private func date(_ text: String) -> Date {
+        let f = ISO8601DateFormatter(); f.timeZone = ny
+        return f.date(from: text)!
+    }
+
+    /// 15 Dec (PO): dark from sunset to sunrise. New York on 15 Dec: sunrise ~7:12, sunset ~16:29.
+    func testSunTimesNewYork() {
+        let place = SunClock.coordinates(for: ny)
+        let (rise, set) = SunClock.sunTimes(on: date("2026-12-15T12:00:00-05:00"), latitude: place.lat, longitude: place.lon, zone: ny)!
+        var c = Calendar(identifier: .gregorian); c.timeZone = ny
+        XCTAssertEqual(c.component(.hour, from: rise), 7)
+        XCTAssertEqual(c.component(.hour, from: set), 16)
+        XCTAssertEqual(Double(c.component(.minute, from: set)), 29, accuracy: 2)
+    }
+
+    func testNightFollowsTheSun() {
+        XCTAssertFalse(SunClock.isNight(at: date("2026-12-15T12:00:00-05:00"), in: ny))
+        XCTAssertTrue(SunClock.isNight(at: date("2026-12-15T17:00:00-05:00"), in: ny))   // after the 16:29 sunset
+        XCTAssertTrue(SunClock.isNight(at: date("2026-12-15T06:30:00-05:00"), in: ny))   // before the 7:12 sunrise
+        XCTAssertFalse(SunClock.isNight(at: date("2026-06-15T19:30:00-04:00"), in: ny))  // summer: still light at 7:30 pm
+    }
+
+    func testUnknownZoneUsesItsOffset() {
+        let zone = TimeZone(secondsFromGMT: -5 * 3600)!
+        XCTAssertEqual(SunClock.coordinates(for: zone).lon, -75, accuracy: 0.01)
+    }
+
+    /// Figma 3271:2: the cart's wheels at 55.2 % of the screen, 62 % of its width, the face in the middle.
+    func testCartPlacement() {
+        let size = CGSize(width: 402, height: 874)
+        let box = SellyPlacement<EmptyView, EmptyView>.cartFrame(in: size)
+        let wheels = box.minY + box.height * 830 / 1280
+        XCTAssertEqual(wheels, 0.552 * 874, accuracy: 0.5)
+        XCTAssertEqual(box.width * 440 / 720, 0.62 * 402, accuracy: 0.5)
+        let faceX = box.midX + 0.06 * 0.62 * 402
+        XCTAssertEqual(faceX, 201, accuracy: 0.5)
+        XCTAssertEqual(SellyPlacement<EmptyView, EmptyView>.greetingLine1, 0.649)
+    }
+
+    func testCartChainAndBubble() {
+        XCTAssertEqual(CartShow.chain, ["selly_cart3.mp4", "selly_cart4.mp4", "selly_cart2.mp4"])
+        XCTAssertEqual(CartShow.greeting(name: "Swanny"), L10n.tr("Hey") + " Swanny!")
+        XCTAssertEqual(CartShow.greeting(name: ""), L10n.tr("Hi, I'm Selly 👋"))
+    }
+
+    func testNightBarOnlyOnTheBlueScreens() {
+        XCTAssertTrue(CSTabBar.dark(current: .create, night: true))
+        XCTAssertTrue(CSTabBar.dark(current: .match, night: true))
+        XCTAssertFalse(CSTabBar.dark(current: .edits, night: true))
+        XCTAssertFalse(CSTabBar.dark(current: .create, night: false))
+    }
+
+    func testNightDomeGoesToBlack() {
+        XCTAssertEqual(HomeV2Backdrop.nightEdge.first?.color, 0x152047)
+        XCTAssertEqual(HomeV2Backdrop.nightEdge.last?.color, 0x050406)
+        for (a, b) in zip(HomeV2Backdrop.nightEdge, HomeV2Backdrop.nightEdge.dropFirst()) { XCTAssertLessThanOrEqual(a.location, b.location) }
     }
 }

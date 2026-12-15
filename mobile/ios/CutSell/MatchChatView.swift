@@ -463,6 +463,10 @@ struct MatchChatView: View {
     @StateObject private var talk = HoldToTalk()
     @ObservedObject private var assets = DesignAssetStore.shared
     @FocusState private var typing: Bool
+    @State private var cartBubble: String?
+    @ObservedObject private var sun = SunClock.shared
+    /// Night on the start screen (PO 15 Dec, Figma 3271:380): a dark box with light ink.
+    private var darkBox: Bool { sun.isNight && !chat.started }
     @State private var picking: PickKind?
     @State private var showAddMenu = false
     @State private var openEditor: Project?
@@ -489,14 +493,28 @@ struct MatchChatView: View {
             // Nav v3 (13 Dec): the fading backdrop on the start screen; the chat keeps the deep blue (its white
             // bubbles and text need it).
             HomeV2Backdrop(style: chat.started ? .deep : .fade)
+            // Nav v7 (PO 15 Dec, Figma 3271:280): the cart and the greeting at the same place as on Home, so the
+            // two tabs line up; while she types (suggestions coming up) the small stage of before.
+            if !chat.started && !typing, let urls = CartShow.urls(assets) {
+                SellyPlacement(stage: {
+                    SellyVideo(url: urls[0], poster: assets.sellyURL(CartShow.still), then: Array(urls.dropFirst())).id("cart-chain")
+                }, bubble: cartBubble, greeting: {
+                    SellyGreetingView(name: firstName).accessibilityIdentifier("matchTitle")
+                })
+                .task { await CartShow.bubbles(name: firstName, assets: assets) { cartBubble = $0 } }
+            }
             VStack(spacing: 0) {
                 topBar
                 if !chat.started {
+                    let placed = !typing && CartShow.urls(assets) != nil
                     Spacer(minLength: 0)
-                    sellyStage(file: "selly_home_v3.mp4", still: "selly_home_final.png")
-                        .frame(height: typing ? 110 : 240)          // PO 13 dic: the same video and size as Home
+                    if !placed {
+                        sellyStage(file: typing && CartShow.urls(assets) != nil ? "selly_cart2.mp4" : "selly_home_v3.mp4",
+                                   still: CartShow.urls(assets) != nil ? CartShow.still : "selly_home_final.png")
+                            .frame(height: typing ? 110 : 240)          // PO 13 dic: the same video and size as Home
+                    }
                     let suggesting = MatchSuggestions.show(typing: typing, text: chat.text, started: chat.started)
-                    if !suggesting {
+                    if !suggesting && !placed {
                         // Nav v2 (PO 13 Dec, Figma 3256:282): the two-line greeting, like ChatGPT.
                         SellyGreetingView(name: firstName, compact: typing)
                             .padding(.top, 16)
@@ -908,21 +926,21 @@ struct MatchChatView: View {
             HStack(alignment: .bottom, spacing: 10) {
                 if !(typing || hasAttachments) {
                     Button { showAddMenu = true } label: {
-                        Image(systemName: "plus").font(.system(size: 18, weight: .bold)).foregroundStyle(CS.wiInk)
-                            .frame(width: 40, height: 40).background(Circle().fill(CS.accentSoft))
+                        Image(systemName: "plus").font(.system(size: 18, weight: .bold)).foregroundStyle(darkBox ? Color.white : CS.wiInk)
+                            .frame(width: 40, height: 40).background(Circle().fill(darkBox ? Color(fixed: 0x2C2C34) : CS.accentSoft))
                     }
                     .accessibilityLabel("Add your video or a reference")
                 }
                 TextField(chat.working != nil ? "Selly is editing…" : talk.listening ? "Listening…" : chat.started ? "Ask for a change…" : "Type or hold to talk",
                           text: $chat.text, axis: .vertical)
-                    .font(CS.jakarta(15, .medium)).foregroundStyle(CS.wiInk)
+                    .font(CS.jakarta(15, .medium)).foregroundStyle(darkBox ? Color.white : CS.wiInk)
                     .lineLimit(1...4).focused($typing).padding(.vertical, 10)
                     .disabled(chat.working != nil)
                     .accessibilityIdentifier("matchText")
                 Image(systemName: "mic.fill").font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(talk.listening ? .white : CS.wiInk)
+                    .foregroundStyle(talk.listening || darkBox ? .white : CS.wiInk)
                     .frame(width: 40, height: 40)
-                    .background(Circle().fill(talk.listening ? CS.accent : Self.soft))
+                    .background(Circle().fill(talk.listening ? CS.accent : darkBox ? Color(fixed: 0x2C2C34) : Self.soft))
                     .gesture(DragGesture(minimumDistance: 0)
                         .onChanged { _ in talk.start { words in chat.text = words } }
                         .onEnded { _ in talk.stop() })
@@ -945,8 +963,8 @@ struct MatchChatView: View {
             }
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 28).fill(.white).shadow(color: Color(fixed: 0x1A1A4D, opacity: 0.15), radius: 20, y: 6))
-        .overlay(RoundedRectangle(cornerRadius: 28).stroke(Color(fixed: 0xE6E9EF), lineWidth: 1))   // Nav v3: on white
+        .background(RoundedRectangle(cornerRadius: 28).fill(darkBox ? Color(fixed: 0x1C1C22) : .white).shadow(color: Color(fixed: 0x1A1A4D, opacity: 0.15), radius: 20, y: 6))
+        .overlay(RoundedRectangle(cornerRadius: 28).stroke(Color(fixed: darkBox ? 0x2C2C34 : 0xE6E9EF), lineWidth: 1))   // Nav v3: on white
     }
 
     private func chip(title: String, detail: String, thumb: UIImage?, remove: @escaping () -> Void) -> some View {

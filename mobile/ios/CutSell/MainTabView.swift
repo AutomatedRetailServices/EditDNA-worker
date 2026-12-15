@@ -247,6 +247,9 @@ struct CSTabBar: View {
     let current: MainTab
     let select: (MainTab) -> Void
     @ObservedObject private var menu = CreateMenuState.shared
+    @ObservedObject private var sun = SunClock.shared
+    /// Night only on the screens with the blue dome (Home, Selly, All tools); the light screens keep the white bar.
+    static func dark(current: MainTab, night: Bool) -> Bool { night && [.create, .match, .tools].contains(current) }
 
     /// Home is lit on the start screen (no mode); a mode picked from All tools, Edits, Plan, Shop board and
     /// Profile all live under All tools.
@@ -262,13 +265,14 @@ struct CSTabBar: View {
         HStack(spacing: 16) {
             ForEach(MainTab.barTabs, id: \.self) { item in
                 let isActive = Self.lit(item, current: current, modeChosen: menu.modeChosen)
+                let dark = Self.dark(current: current, night: sun.isNight)
                 Button {
                     if item == .home { CreateMenuState.shared.goHome() }
                     select(item)
                 } label: {
-                    NavIcon(tab: item, filled: isActive)
+                    NavIcon(tab: item, filled: isActive, night: dark)
                         .frame(width: 84, height: 48)
-                        .background(isActive ? CS.accentSoft : .clear, in: Capsule())
+                        .background(isActive ? (dark ? Color(fixed: 0x2C2C36) : CS.accentSoft) : .clear, in: Capsule())
                         .contentShape(Capsule())
                         .animation(.spring(response: 0.3, dampingFraction: 0.75), value: isActive)
                 }
@@ -279,8 +283,8 @@ struct CSTabBar: View {
             }
         }
         .frame(width: 300, height: 64)
-        .background(Color.white, in: Capsule())
-        .overlay(Capsule().stroke(Color(fixed: 0xE6E9EF), lineWidth: 1))
+        .background(Self.dark(current: current, night: sun.isNight) ? Color(fixed: 0x16161C) : Color.white, in: Capsule())
+        .overlay(Capsule().stroke(Color(fixed: Self.dark(current: current, night: sun.isNight) ? 0x26262E : 0xE6E9EF), lineWidth: 1))
         .shadow(color: Color(fixed: 0x0A0F21, opacity: 0.10), radius: 10, x: 0, y: 6)
         .frame(maxWidth: .infinity)
         .padding(.bottom, 2)
@@ -291,7 +295,9 @@ struct CSTabBar: View {
 struct NavIcon: View {
     let tab: MainTab
     let filled: Bool
-    private let ink = Color(fixed: 0x0B1020)
+    /// Night (PO 15 Dec, Figma Nav v7 noche): light icons on the dark bar.
+    var night = false
+    private var ink: Color { night ? (filled ? .white : Color(fixed: 0xAAAAB4)) : Color(fixed: 0x0B1020) }
 
     var body: some View {
         switch tab {
@@ -302,7 +308,7 @@ struct NavIcon: View {
             }
             .frame(width: 26, height: 26)
         case .match:
-            SellyCartIcon(filled: filled, ink: ink).frame(width: 30, height: 28)
+            SellyCartIcon(filled: filled, ink: ink, eyeColor: night ? Color(fixed: 0x2C2C36) : .white).frame(width: 30, height: 28)
         default:
             Canvas { context, size in
                 let s = size.width / 26
@@ -336,6 +342,8 @@ struct HomeShape: Shape {
 struct SellyCartIcon: View {
     let filled: Bool
     var ink = Color(fixed: 0x0B1020)
+    /// The eyes when filled (white on the ink cart; the bar's colour at night, when the ink is white).
+    var eyeColor: Color = .white
 
     var body: some View {
         Canvas { context, size in
@@ -354,7 +362,7 @@ struct SellyCartIcon: View {
                 context.fill(body, with: .color(ink))
             }
             context.stroke(basket, with: .color(ink), style: line)
-            let eye = filled ? Color.white : ink
+            let eye = filled ? eyeColor : ink
             for x in [14.2, 19.4] {
                 context.fill(Path(ellipseIn: CGRect(x: (x - 1.25) * s, y: (12.6 - 1.7) * s, width: 2.5 * s, height: 3.4 * s)), with: .color(eye))
             }

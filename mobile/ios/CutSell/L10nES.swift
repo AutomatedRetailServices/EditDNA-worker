@@ -1460,6 +1460,7 @@ enum L10nES {
         "We’re saving you hours per day…": "Te estamos ahorrando horas al día…",
         "What are we promoting today?": "¿Qué vamos a promocionar hoy?",
         "What are we selling today?": "¿Qué vendemos hoy?",
+        "Hey": "Hola",
         "What are you promoting?": "¿Qué vas a promocionar?",
         "What’s in progress and what to post.": "Lo que está en proceso y qué publicar.",
         "When it's ready you get a notice. The cut is saved in Edits.": "Cuando esté listo te avisa. El corte queda guardado en Mis videos.",
