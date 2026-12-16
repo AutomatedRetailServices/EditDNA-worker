@@ -40,6 +40,8 @@ struct AllToolsView: View {
             }
         }
         var tag: String? { self == .cleanCut ? "START HERE" : mode?.tag }
+        /// Figma 3274:2: the colour icon of the card (Assets "Tools/Tool_<name>").
+        var icon: String { "Tool_" + rawValue }
         var tint: Color {
             switch self {
             case .edits: return Color(fixed: 0xEDF2FA)
@@ -49,70 +51,76 @@ struct AllToolsView: View {
         }
     }
 
+    @State private var search = ""
+    @FocusState private var searching: Bool
+    @ObservedObject private var sun = SunClock.shared
+
+    /// The cards that match what she types (by name, English or Spanish).
+    static func matching(_ text: String) -> [Tool] {
+        let q = text.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return Tool.allCases }
+        return Tool.allCases.filter { $0.title.lowercased().contains(q) || L10n.tr($0.title).lowercased().contains(q) }
+    }
+
+    /// 16 Dec (PO: "mira el menú de ChatGPT, adáptalo así de simple", Figma 3274:2 / 3274:90): plain cards with the
+    /// name and a small colour icon, the ⚙ at the top, a search box at the bottom; light by day, black by night.
     var body: some View {
+        let night = sun.isNight
         ZStack {
-            HomeV2Backdrop(style: .fade)            // Nav v3 (13 Dec, Figma 3261:238): the same blue as Home and Selly
+            ToolPalette.background(night).ignoresSafeArea()
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(spacing: 0) {
                     HStack {
-                        Text(L10n.tr("All tools")).font(CS.jakarta(28, .heavy)).foregroundStyle(.white)
                         Spacer()
                         Button { selectTab(.you) } label: {
-                            Image(systemName: "gearshape").font(.system(size: 19, weight: .semibold)).foregroundStyle(.white)
+                            Image(systemName: "gearshape").font(.system(size: 19, weight: .regular))
+                                .foregroundStyle(night ? Color.white : Color(fixed: 0x111111))
                                 .frame(width: 44, height: 44)
-                                .background(Circle().fill(.white.opacity(0.22)))
+                                .background(Circle().fill(ToolPalette.card(night)))
+                                .overlay(Circle().stroke(ToolPalette.edge(night), lineWidth: 1))
                         }
                         .accessibilityLabel(L10n.tr("Profile"))
                         .accessibilityIdentifier("toolsProfile")
                     }
-                    .padding(.top, 14).padding(.bottom, 16)
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                        ForEach(Tool.allCases) { tool in card(tool) }
+                    .padding(.top, 6).padding(.bottom, 16)
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 18), GridItem(.flexible(), spacing: 18)], spacing: 18) {
+                        ForEach(Self.matching(search)) { tool in
+                            ToolCard(title: tool.title, icon: tool.icon, night: night, soon: tool == .voiceover) { open(tool) }
+                                .accessibilityIdentifier("tool_\(tool.rawValue)")
+                        }
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.bottom, 20)
+                .padding(.bottom, 90)
+            }
+            .scrollDismissesKeyboard(.immediately)
+        }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 14) {
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(night ? Color.white : Color(fixed: 0x111111))
+                    TextField(L10n.tr("Search"), text: $search)
+                        .font(.system(size: 17)).foregroundStyle(night ? Color.white : Color(fixed: 0x0D0D0D))
+                        .focused($searching).submitLabel(.search)
+                        .accessibilityIdentifier("toolsSearch")
+                    if !search.isEmpty {
+                        Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color(fixed: 0x9A9AA0)) }
+                    }
+                }
+                .padding(.horizontal, 16).frame(height: 48)
+                .background(Capsule().fill(ToolPalette.card(night)))
+                .overlay(Capsule().stroke(ToolPalette.edge(night), lineWidth: 1))
+                .padding(.horizontal, 20)
+                if !searching { CSTabBar(current: .tools, select: selectTab) }
             }
         }
-        .safeAreaInset(edge: .bottom) { CSTabBar(current: .tools, select: selectTab) }
         .fullScreenCover(isPresented: $showKit) { MyKitPage(back: { showKit = false }) }
         .alert(L10n.tr("Voiceover"), isPresented: $voiceOverSoon) {
             Button(L10n.tr("OK"), role: .cancel) {}
         } message: {
             Text(L10n.tr("Coming soon. For now you can record a voice over inside the editor of any cut."))
         }
-    }
-
-    /// Figma 3256:316: 171 × 116, radius 24, white, 1 pt #E6E9EF; title ExtraBold 16, line Medium 11, a 30 pt colour
-    /// square (the mode's colour in Create with) and its tag.
-    private func card(_ tool: Tool) -> some View {
-        let soon = tool == .voiceover
-        return Button { open(tool) } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(L10n.tr(tool.title)).font(CS.jakarta(16, .heavy)).foregroundStyle(CS.wiInk)
-                Text(L10n.tr(tool.phrase)).font(CS.jakarta(11, .medium)).foregroundStyle(CS.wiSecondary)
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 6)
-                HStack {
-                    RoundedRectangle(cornerRadius: 9).fill(tool.tint).frame(width: 30, height: 30)
-                    Spacer()
-                    if let tag = tool.tag {
-                        Text(L10n.tr(tag)).font(CS.jakarta(9, .heavy))
-                            .foregroundStyle(soon ? CS.wiSecondary : .white)
-                            .padding(.horizontal, 7).frame(height: 18)
-                            .background(Capsule().fill(soon ? Color(fixed: 0xEDEFF5) : CS.accent))
-                    }
-                }
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 116, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 24).fill(.white))
-            .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color(fixed: 0xE6E9EF), lineWidth: 1))
-            .shadow(color: Color(fixed: 0x0B1020, opacity: 0.06), radius: 7, y: 4)
-            .opacity(soon ? 0.55 : 1)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("tool_\(tool.rawValue)")
     }
 
     private func open(_ tool: Tool) {
@@ -128,5 +136,50 @@ struct AllToolsView: View {
             if mode == .greenScreen { menu.openGreenScreen = true }   // the card opens its camera, as in Create with
             selectTab(.create)
         }
+    }
+}
+
+
+/// The ChatGPT-like look of the tool cards (PO 16 Dec, Figma 3274:2 day / 3274:90 night).
+enum ToolPalette {
+    static func background(_ night: Bool) -> Color { Color(fixed: night ? 0x0D0D0F : 0xF9F9F9) }
+    static func card(_ night: Bool) -> Color { night ? Color(fixed: 0x1C1C22) : .white }
+    static func edge(_ night: Bool) -> Color { Color(fixed: night ? 0x2C2C34 : 0xE8E8E8) }
+    static func ink(_ night: Bool) -> Color { night ? .white : Color(fixed: 0x0D0D0D) }
+}
+
+/// A tool card: the name (SF Pro 17) and a 26-pt colour icon under it, 112 pt high, radius 24, a 1-pt edge.
+struct ToolCard: View {
+    let title: String
+    let icon: String
+    let night: Bool
+    var soon = false
+    var selected = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(L10n.tr(title)).font(.system(size: 17)).foregroundStyle(ToolPalette.ink(night))
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 8)
+                HStack {
+                    Image(icon).resizable().scaledToFit().frame(width: 26, height: 26)
+                    Spacer()
+                    if soon {
+                        Text(L10n.tr("SOON")).font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Color(fixed: night ? 0xAAAAB4 : 0x8A8F9C))
+                    }
+                }
+            }
+            .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 18)
+            .frame(maxWidth: .infinity, minHeight: 112, maxHeight: 112, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(ToolPalette.card(night)))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(selected ? CS.accent : ToolPalette.edge(night), lineWidth: selected ? 2 : 1))
+            .shadow(color: .black.opacity(night ? 0 : 0.04), radius: 5, y: 3)
+            .opacity(soon ? 0.55 : 1)
+        }
+        .buttonStyle(.plain)
     }
 }

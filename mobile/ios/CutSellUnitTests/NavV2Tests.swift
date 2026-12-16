@@ -177,3 +177,20 @@ final class HomeShowTests: XCTestCase {
         XCTAssertEqual(HomeShow.half(night: true, size: size), CGRect(x: 540, y: 0, width: 540, height: 1170))
     }
 }
+
+final class NavV8Tests: XCTestCase {
+    /// 16 Dec (PO, Figma 3274:2): every tool has its colour icon; the search finds by name.
+    func testToolsHaveIconsAndSearch() {
+        for tool in AllToolsView.Tool.allCases { XCTAssertNotNil(UIImage(named: tool.icon), tool.icon) }
+        XCTAssertEqual(AllToolsView.matching("").count, AllToolsView.Tool.allCases.count)
+        XCTAssertEqual(AllToolsView.matching("roll"), [.broll])
+        XCTAssertTrue(AllToolsView.matching("shop").contains(.shopBoard))
+    }
+
+    /// Create with: the same plain cards, Clean Cut first, an icon for every mode (no robot pictures).
+    func testCreateWithOrderAndIcons() {
+        XCTAssertEqual(CreateWithMenu.order.first, .create)
+        XCTAssertEqual(Set(CreateWithMenu.order), Set(CreateWithMode.allCases))
+        for mode in CreateWithMode.allCases { XCTAssertNotNil(UIImage(named: mode.toolIcon), mode.toolIcon) }
+    }
+}

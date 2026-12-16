@@ -374,6 +374,38 @@ struct HomeShowVideo: UIViewRepresentable {
     }
 }
 
+/// The + menu (PO 16 Dec, Figma 3272:144): a white card (night #1C1C22) of rows -- a 44-pt grey circle with the
+/// icon, the name in SF Pro 19 -- like ChatGPT's.
+struct PlusMenu: View {
+    struct Item { let title: String; let symbol: String; let id: String; let action: () -> Void }
+    let night: Bool
+    let items: [Item]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(items, id: \.id) { item in
+                Button(action: item.action) {
+                    HStack(spacing: 16) {
+                        Image(systemName: item.symbol).font(.system(size: 19))
+                            .foregroundStyle(night ? Color.white : Color(fixed: 0x111111))
+                            .frame(width: 44, height: 44)
+                            .background(Circle().fill(Color(fixed: night ? 0x2C2C34 : 0xF1F1F3)))
+                        Text(L10n.tr(item.title)).font(.system(size: 19)).foregroundStyle(ToolPalette.ink(night))
+                        Spacer(minLength: 0)
+                    }
+                    .frame(width: 212).padding(.vertical, 6)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(item.id)
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 34, style: .continuous).fill(ToolPalette.card(night)))
+        .overlay(RoundedRectangle(cornerRadius: 34, style: .continuous).stroke(Color(fixed: night ? 0x2C2C34 : 0xE6E9EF), lineWidth: 1))
+        .shadow(color: Color(fixed: 0x0D0D33, opacity: 0.18), radius: 14, y: 8)
+    }
+}
+
 /// The bubble of the cart (her mascot proposals, Figma 3271:2): glass with a white edge, white text.
 struct SellyGlassBubble: View {
     let text: String
@@ -640,6 +672,19 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
 
     /// v9 (3 Dec): the small cards under Clean Cut, in alphabetical order; Voiceover (not ready) last.
     /// 6 Dec (PO, Figma 3199:101): one per line, Green screen (NEW) in alphabetical order after Clone.
+    /// The All tools icon of the mode (PO 16 Dec, Figma 3274:2).
+    var toolIcon: String {
+        switch self {
+        case .create: return "Tool_cleanCut"
+        case .broll: return "Tool_broll"
+        case .weekPlan: return "Tool_batchPlan"
+        case .clon: return "Tool_split"
+        case .greenScreen: return "Tool_greenScreen"
+        case .salesMix: return "Tool_salesMix"
+        case .shopBoard: return "Tool_shopBoard"
+        case .voiceover: return "Tool_voiceover"
+        }
+    }
     static let menuGrid: [CreateWithMode] = [.broll, .weekPlan, .greenScreen, .salesMix, .shopBoard, .clon, .voiceover]   // 7 Dec: .clon = Split screen
 
     /// Card color while the image is not on this iPhone yet.
@@ -716,6 +761,7 @@ struct HomeV2View: View {
     /// 2 Dec (PO): while no mode is picked, Home plays a little show (see `runIdleShow`).
     @State private var idle: IdleStep = .sellyIntro
     @State private var bubble: String?
+    @State private var plusOpen = false
 
     enum IdleStep: Equatable { case sellyIntro, sellyLoop, run, mode(CreateWithMode) }
     @ObservedObject private var sun = SunClock.shared
@@ -723,10 +769,33 @@ struct HomeV2View: View {
     /// then 2 (blinking and smiling) in a loop; cut-outs made once (`_alpha2.mp4`), in R2 like the others.
     private var cartURLs: [URL]? { CartShow.urls(assets) }
     /// Home's show (16 Dec) while no mode is picked.
-    private var showURLs: [URL]? { modeChosen ? nil : HomeShow.urls(assets) }
+    /// 16 Dec (PO: "el robot sigue saliendo"): her videos stay on with a mode picked too -- no robot anywhere.
+    private var showURLs: [URL]? { HomeShow.urls(assets) }
+    /// The modes started from the + (Camera / Photos); the others keep their own start button.
+    private var usesPlus: Bool {
+        guard modeChosen else { return true }
+        return [.create, .broll, .greenScreen, .clon, .voiceover].contains(menu.mode)
+    }
     /// The cart's bubble ("Hey <name>!" / "What are we selling today?") while no mode is picked.
     private var showsCart: Bool { cartURLs != nil && !modeChosen }
     private var cartBubble: String? { showsCart ? bubble : nil }
+
+    /// "Editing with <mode> ⌄" -- opens Create with.
+    private var modeChip: some View {
+        Button { menu.showMenu = true } label: {
+            HStack(spacing: 6) {
+                Text(L10n.tr("Editing with")).font(CS.inter(12, .semibold))
+                Text(L10n.tr(menu.mode.title)).font(CS.inter(12, .heavy))
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+            }
+            .foregroundStyle(sun.isNight ? Color.white : CS.wiInk)
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .background(ToolPalette.card(sun.isNight), in: Capsule())
+            .overlay(Capsule().stroke(Color(fixed: sun.isNight ? 0x2C2C34 : 0xE6E9EF), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("homeModeChip")
+    }
 
     /// The cart chain while no mode is picked; a picked mode keeps its own video (the old stage).
     @ViewBuilder private var cartOrStage: some View {
@@ -746,7 +815,7 @@ struct HomeV2View: View {
                 // 16 Dec (PO): her finished videos are the whole background (the cart, the dome, the icons).
                 HomeShowVideo(urls: show, night: sun.isNight).ignoresSafeArea().allowsHitTesting(false)
                     .id(show.map(\.lastPathComponent).joined())
-                SellyPlacement(stage: { EmptyView() }, bubble: bubble, greeting: {
+                SellyPlacement(stage: { EmptyView() }, bubble: modeChosen ? nil : bubble, greeting: {
                     SellyGreetingView(name: firstName).accessibilityIdentifier("homeGreeting")
                 })
             } else {
@@ -757,32 +826,29 @@ struct HomeV2View: View {
                     SellyGreetingView(name: firstName).accessibilityIdentifier("homeGreeting")
                 })
             }
+            if plusOpen {
+                (sun.isNight ? Color.black : Color.white).opacity(0.25).ignoresSafeArea()
+                    .onTapGesture { withAnimation { plusOpen = false } }
+            }
             VStack(spacing: 0) {
                 header
                 Spacer(minLength: 8)
-                if modeChosen {
-                    VStack(spacing: 6) {
-                        Button { menu.showMenu = true } label: {
-                            HStack(spacing: 6) {
-                                Text(L10n.tr("Editing with")).font(CS.inter(12, .semibold))
-                                Text(L10n.tr(menu.mode.title)).font(CS.inter(12, .heavy))
-                                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
-                            }
-                            .foregroundStyle(CS.wiInk)
-                            .padding(.horizontal, 14).padding(.vertical, 7)
-                            .background(Color.white, in: Capsule())                       // Nav v3: on the light part
-                            .overlay(Capsule().stroke(Color(fixed: 0xE6E9EF), lineWidth: 1))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("homeModeChip")
-                        Text(L10n.tr(menu.mode.homePhrase)).font(CS.inter(12, .medium)).foregroundStyle(CS.wiSecondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding(.bottom, 14)
-                    .transition(.opacity)
+                if modeChosen && !usesPlus {
+                    modeChip.padding(.bottom, 14).transition(.opacity)
                 }
-                actions
+                if usesPlus {
+                    // 16 Dec (PO, Figma 3272:2): the + at the bottom left; a picked mode's chip next to it, so it
+                    // never covers the greeting.
+                    HStack(alignment: .center, spacing: 12) {
+                        actions
+                        Spacer(minLength: 0)
+                        if modeChosen { modeChip }
+                    }
                     .padding(.bottom, 26)
+                } else {
+                    actions
+                        .padding(.bottom, 26)
+                }
             }
             .padding(.horizontal, 20)
         }
@@ -1013,22 +1079,32 @@ struct HomeV2View: View {
         if ShotList.hidden { record() } else { shotListNext = GreenScreenStep(run: record) }
     }
 
-    /// Record and Upload pills (6 Dec, PO, Figma 3192:99 "ELEGIDA": the pills from before, 100×34, lower on the
-    /// screen). Record: pink #FFE6EE with a red dot; Upload: light blue #E8F0FF with the cart icon's blue arrow.
+    /// 16 Dec (PO, Figma 3272:2 / 3272:144): like ChatGPT, one + at the bottom left; it opens a small menu with
+    /// Camera (record) and Photos (upload) -- no Record / Upload pills on the screen.
     private func cameraButtons(record: @escaping () -> Void, upload: (() -> Void)?) -> some View {
-        HStack(spacing: 12) {
-            // Night (PO 15 Dec, Figma 3271:141): dark pills, light ink.
-            let night = sun.isNight
-            pill(title: "Record", id: "hubRecord", background: night ? 0x461628 : 0xFFE6EE, ink: night ? 0xFF5F73 : 0xF23468, action: record) {
-                Circle().fill(Color(fixed: night ? 0xFF5F73 : 0xF23468)).frame(width: 10, height: 10)
-            }
-            if let upload {
-                pill(title: "Upload", id: "hubMode_single", background: night ? 0x1A2250 : 0xE8F0FF, ink: night ? 0x96AFFF : 0x1B46FA, action: upload) {
-                    Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold)).foregroundStyle(Color(fixed: night ? 0x96AFFF : 0x1B46FA))
-                }
+        let night = sun.isNight
+        return Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { plusOpen.toggle() } } label: {
+            Image(systemName: "plus").font(.system(size: 22, weight: .regular))
+                .foregroundStyle(night ? Color.white : Color(fixed: 0x0B1020))
+                .rotationEffect(.degrees(plusOpen ? 45 : 0))
+                .frame(width: 52, height: 52)
+                .background(Circle().fill(ToolPalette.card(night)))
+                .overlay(Circle().stroke(Color(fixed: night ? 0x2C2C34 : 0xE6E9EF), lineWidth: 1))
+                .shadow(color: Color(fixed: 0x1A1A4D, opacity: 0.12), radius: 7, y: 4)
+        }
+        .buttonStyle(BubblePress())
+        .accessibilityLabel(L10n.tr("Add a video"))
+        .accessibilityIdentifier("homePlus")
+        .overlay(alignment: .bottomLeading) {
+            if plusOpen {
+                PlusMenu(night: night, items: [
+                    PlusMenu.Item(title: "Camera", symbol: "camera", id: "hubRecord", action: { plusOpen = false; record() }),
+                ] + (upload.map { up in [PlusMenu.Item(title: "Photos", symbol: "photo", id: "hubMode_single", action: { plusOpen = false; up() })] } ?? []))
+                .fixedSize()
+                .offset(y: -62)
+                .transition(.scale(scale: 0.7, anchor: .bottomLeading).combined(with: .opacity))
             }
         }
-        .padding(.top, 72)
     }
 
     private func pill<Icon: View>(title: String, id: String, background: UInt32, ink: UInt32,
@@ -1211,32 +1287,33 @@ struct CreateWithMenu: View {
     let onPick: (CreateWithMode) -> Void
     @ObservedObject private var assets = DesignAssetStore.shared
 
-    private let grid = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+    private let grid = [GridItem(.flexible(), spacing: 18), GridItem(.flexible(), spacing: 18)]
     private static let ink = Color(fixed: 0x0A0F21)
     private static let gray = Color(fixed: 0x6B7385)
     private static let blue = Color(fixed: 0x1B46FA)
 
-    // 7 Dec (PO, on build 135): back to the cards with pictures (hero + grid, Figma 3167:2), in the app's blue:
-    // the sheet sits on the Home gradient, the cards stay white with the blue accents.
+    @ObservedObject private var sun = SunClock.shared
+    /// 16 Dec (PO): no robot pictures -- the same plain cards as All tools (Figma 3274:2), Clean Cut first.
+    static let order: [CreateWithMode] = [.create] + CreateWithMode.menuGrid
     var body: some View {
+        let night = sun.isNight
         ScrollView {
             VStack(alignment: .leading, spacing: 4) {
-                Text(L10n.tr("Create with")).font(CS.jakarta(22, .heavy)).foregroundStyle(.white)
-                Text(L10n.tr("Pick a mode. Selly edits your videos.")).font(CS.jakarta(13, .medium))
-                    .foregroundStyle(.white.opacity(0.85))
-                heroCard(.create).padding(.top, 10)
-                LazyVGrid(columns: grid, spacing: 12) {
-                    ForEach(CreateWithMode.menuGrid) { mode in card(mode) }
+                Text(L10n.tr("Create with")).font(.system(size: 22, weight: .semibold)).foregroundStyle(ToolPalette.ink(night))
+                Text(L10n.tr("Pick a mode. Selly edits your videos.")).font(.system(size: 14))
+                    .foregroundStyle(Color(fixed: night ? 0xAAAAB4 : 0x6B7385))
+                LazyVGrid(columns: grid, spacing: 18) {
+                    ForEach(Self.order) { mode in
+                        ToolCard(title: mode.title, icon: mode.toolIcon, night: night, soon: mode == .voiceover,
+                                 selected: mode == selected) { onPick(mode) }
+                            .accessibilityIdentifier("createWith_\(mode.rawValue)")
+                    }
                 }
-                .padding(.top, 14)
+                .padding(.top, 16)
             }
             .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 24)
         }
-        .background(LinearGradient(stops: [.init(color: Color(fixed: 0x0B23A8), location: 0),
-                                           .init(color: Color(fixed: 0x1B46FA), location: 0.40),
-                                           .init(color: Color(fixed: 0x2E7AFF), location: 0.75),
-                                           .init(color: Color(fixed: 0xD1E5FF), location: 1)],
-                                   startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+        .background(ToolPalette.background(night).ignoresSafeArea())
     }
 
     /// The card picture, cut to exactly its box (so it never spills over the card).
