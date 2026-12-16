@@ -294,27 +294,46 @@ enum CartShow {
     }
 }
 
-/// 16 Dec (PO): Home's show -- her finished videos, background and all (day on the left half, night on the
-/// right): "pinta la pantalla" opens, then "etiqueta", "historia de compras", and "flotando" stays (loops).
+/// 16 Dec (PO): Home's show -- her finished videos, background and all: "pinta la pantalla" opens, then
+/// "etiqueta", "historia de compras", and "flotando" stays (loops).
+/// v2 (16 Dec, PO: "mala calidad / blurry"): upscaled in Higgsfield to full 1080x2340, one file for day and one for
+/// night (`_day` / `_night`), the cart's face centred, the $ white, the tag's thread visible. Until those are in R2,
+/// the first set (day | night side by side, cropped) still plays.
 enum HomeShow {
     static let files = ["home_show_1_paint.mp4", "home_show_2_tag.mp4", "home_show_3_shopping.mp4", "home_show_4_float.mp4"]
-    @MainActor static func urls(_ assets: DesignAssetStore) -> [URL]? {
-        let urls = files.compactMap { assets.url($0) }
-        return urls.count == files.count ? urls : nil
+    static func files(night: Bool) -> [String] {
+        files.map { $0.replacingOccurrences(of: ".mp4", with: night ? "_night.mp4" : "_day.mp4") }
     }
-    /// Each video is day | night side by side; this half fills the screen.
+    enum Source: Equatable { case separate(day: [URL], night: [URL]), sideBySide([URL]) }
+    @MainActor static func source(_ assets: DesignAssetStore) -> Source? {
+        func all(_ names: [String]) -> [URL]? {
+            let urls = names.compactMap { assets.url($0) }
+            return urls.count == names.count ? urls : nil
+        }
+        if let day = all(files(night: false)), let night = all(files(night: true)) { return .separate(day: day, night: night) }
+        return all(files).map { .sideBySide($0) }
+    }
+    /// Rebuilds the player only when the set changes (not at sunset: the player switches itself).
+    static func idKey(_ source: Source) -> String {
+        switch source {
+        case .separate(let day, _): return "v2-" + day.map(\.lastPathComponent).joined()
+        case .sideBySide(let urls): return "v1-" + urls.map(\.lastPathComponent).joined()
+        }
+    }
+    /// The first set is day | night side by side; this half fills the screen.
     static func half(night: Bool, size: CGSize) -> CGRect {
         CGRect(x: night ? size.width / 2 : 0, y: 0, width: size.width / 2, height: size.height)
     }
 }
 
-/// Plays the Home show full screen: each video once, the last one looping, gapless (a queue player), showing the
-/// day or the night half.
+/// Plays the Home show full screen: each video once, the last one looping, gapless (a queue player). With separate
+/// day/night files it plays the right set (and at sunset/sunrise switches straight to the other set's loop); with
+/// the first set it shows the day or the night half.
 struct HomeShowVideo: UIViewRepresentable {
-    let urls: [URL]
+    let source: HomeShow.Source
     let night: Bool
 
-    func makeUIView(context: Context) -> ShowView { let v = ShowView(); v.start(urls: urls, night: night); return v }
+    func makeUIView(context: Context) -> ShowView { let v = ShowView(); v.start(source: source, night: night); return v }
     func updateUIView(_ view: ShowView, context: Context) { if view.night != night { view.setNight(night) } }
     static func dismantleUIView(_ view: ShowView, coordinator: ()) { view.stop() }
 
@@ -322,30 +341,48 @@ struct HomeShowVideo: UIViewRepresentable {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
         private var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
         private let player = AVQueuePlayer()
-        private var urls: [URL] = []
+        private var source: HomeShow.Source = .sideBySide([])
         private(set) var night = false
         private var observer: NSObjectProtocol?
 
-        func start(urls: [URL], night: Bool) {
-            self.urls = urls; self.night = night
+        private var urls: [URL] {
+            switch source {
+            case .separate(let day, let nightURLs): return night ? nightURLs : day
+            case .sideBySide(let urls): return urls
+            }
+        }
+        private var split: Bool { if case .sideBySide = source { return true } else { return false } }
+
+        func start(source: HomeShow.Source, night: Bool) {
+            self.source = source; self.night = night
             player.isMuted = true
             player.actionAtItemEnd = .advance
             playerLayer.player = player
             playerLayer.videoGravity = .resizeAspectFill
             backgroundColor = .clear
+            let urls = self.urls
+            guard let loop = urls.last else { return }
             for url in urls { player.insert(item(url), after: nil) }
-            player.insert(item(urls[urls.count - 1]), after: nil)          // the loop's next round, already queued
+            player.insert(item(loop), after: nil)          // the loop's next round, already queued
             observer = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] note in
-                guard let self, let ended = note.object as? AVPlayerItem,
-                      (ended.asset as? AVURLAsset)?.url == self.urls.last, self.player.items().count < 3 else { return }
-                self.player.insert(self.item(self.urls[self.urls.count - 1]), after: nil)   // keep one more round queued
+                guard let self, let loop = self.urls.last, let ended = note.object as? AVPlayerItem,
+                      (ended.asset as? AVURLAsset)?.url == loop, self.player.items().count < 3 else { return }
+                self.player.insert(self.item(loop), after: nil)   // keep one more round queued
             }
             player.play()
         }
 
         func setNight(_ value: Bool) {
             night = value
-            for queued in player.items() { queued.videoComposition = composition(for: queued.asset) }
+            if split {
+                for queued in player.items() { queued.videoComposition = composition(for: queued.asset) }
+                return
+            }
+            // Separate files: go straight to the other set's loop (the intro already played).
+            guard let loop = urls.last else { return }
+            player.removeAllItems()
+            player.insert(item(loop), after: nil); player.insert(item(loop), after: nil)
+            player.play()
         }
 
         func stop() {
@@ -355,7 +392,7 @@ struct HomeShowVideo: UIViewRepresentable {
 
         private func item(_ url: URL) -> AVPlayerItem {
             let item = AVPlayerItem(asset: AVURLAsset(url: url))
-            item.videoComposition = composition(for: item.asset)
+            if split { item.videoComposition = composition(for: item.asset) }
             return item
         }
 
@@ -770,7 +807,7 @@ struct HomeV2View: View {
     private var cartURLs: [URL]? { CartShow.urls(assets) }
     /// Home's show (16 Dec) while no mode is picked.
     /// 16 Dec (PO: "el robot sigue saliendo"): her videos stay on with a mode picked too -- no robot anywhere.
-    private var showURLs: [URL]? { HomeShow.urls(assets) }
+    private var showSource: HomeShow.Source? { HomeShow.source(assets) }
     /// The modes started from the + (Camera / Photos); the others keep their own start button.
     private var usesPlus: Bool {
         guard modeChosen else { return true }
@@ -811,10 +848,10 @@ struct HomeV2View: View {
 
     var body: some View {
         ZStack {
-            if let show = showURLs {
+            if let show = showSource {
                 // 16 Dec (PO): her finished videos are the whole background (the cart, the dome, the icons).
-                HomeShowVideo(urls: show, night: sun.isNight).ignoresSafeArea().allowsHitTesting(false)
-                    .id(show.map(\.lastPathComponent).joined())
+                HomeShowVideo(source: show, night: sun.isNight).ignoresSafeArea().allowsHitTesting(false)
+                    .id(HomeShow.idKey(show))
                 SellyPlacement(stage: { EmptyView() }, bubble: modeChosen ? nil : bubble, greeting: {
                     SellyGreetingView(name: firstName).accessibilityIdentifier("homeGreeting")
                 })
@@ -854,7 +891,7 @@ struct HomeV2View: View {
         }
         .task { await assets.ensure() }
         .task { await account.refresh(session: appState.session) }
-        .task(id: "\(modeChosen)-\(cartURLs != nil)-\(showURLs != nil)") { if !modeChosen { await runIdleShow() } }
+        .task(id: "\(modeChosen)-\(cartURLs != nil)-\(showSource != nil)") { if !modeChosen { await runIdleShow() } }
         .onChange(of: menu.openGreenScreen, initial: true) { _, open in
             guard open else { return }
             menu.openGreenScreen = false
@@ -1014,7 +1051,7 @@ struct HomeV2View: View {
         }
         idle = .sellyIntro
         bubble = nil
-        if showURLs != nil {
+        if showSource != nil {
             await CartShow.bubbles(name: firstName, assets: assets, leadFiles: Array(HomeShow.files.dropLast())) { bubble = $0 }
             return
         }
