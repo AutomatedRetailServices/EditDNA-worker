@@ -267,7 +267,9 @@ enum CartShow {
     static func greeting(name: String) -> String {
         name.isEmpty ? L10n.tr("Hi, I'm Selly 👋") : L10n.tr("Hey") + " " + name + "!"
     }
-    @MainActor static func bubbles(name: String, assets: DesignAssetStore, set: @escaping (String?) -> Void) async {
+    @MainActor static func bubbles(name: String, assets: DesignAssetStore,
+                                   leadFiles: [String] = ["selly_cart3_alpha2.mp4", "selly_cart4_alpha2.mp4"],
+                                   set: @escaping (String?) -> Void) async {
         func wait(_ seconds: Double) async -> Bool {
             try? await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000))
             return !Task.isCancelled
@@ -278,7 +280,8 @@ enum CartShow {
             return seconds.isFinite && seconds > 0 ? seconds : nil
         }
         set(nil)
-        let lead = ((await length("selly_cart3_alpha2.mp4")) ?? 4.9) + ((await length("selly_cart4_alpha2.mp4")) ?? 5)
+        var lead = 0.0
+        for file in leadFiles { lead += (await length(file)) ?? 5 }
         guard await wait(lead + 1.5) else { return }
         while !Task.isCancelled {
             set(greeting(name: name))
@@ -287,6 +290,86 @@ enum CartShow {
             guard await wait(3.2) else { return }
             set(nil)
             guard await wait(14) else { return }
+        }
+    }
+}
+
+/// 16 Dec (PO): Home's show -- her finished videos, background and all (day on the left half, night on the
+/// right): "pinta la pantalla" opens, then "etiqueta", "historia de compras", and "flotando" stays (loops).
+enum HomeShow {
+    static let files = ["home_show_1_paint.mp4", "home_show_2_tag.mp4", "home_show_3_shopping.mp4", "home_show_4_float.mp4"]
+    @MainActor static func urls(_ assets: DesignAssetStore) -> [URL]? {
+        let urls = files.compactMap { assets.url($0) }
+        return urls.count == files.count ? urls : nil
+    }
+    /// Each video is day | night side by side; this half fills the screen.
+    static func half(night: Bool, size: CGSize) -> CGRect {
+        CGRect(x: night ? size.width / 2 : 0, y: 0, width: size.width / 2, height: size.height)
+    }
+}
+
+/// Plays the Home show full screen: each video once, the last one looping, gapless (a queue player), showing the
+/// day or the night half.
+struct HomeShowVideo: UIViewRepresentable {
+    let urls: [URL]
+    let night: Bool
+
+    func makeUIView(context: Context) -> ShowView { let v = ShowView(); v.start(urls: urls, night: night); return v }
+    func updateUIView(_ view: ShowView, context: Context) { if view.night != night { view.setNight(night) } }
+    static func dismantleUIView(_ view: ShowView, coordinator: ()) { view.stop() }
+
+    final class ShowView: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        private var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+        private let player = AVQueuePlayer()
+        private var urls: [URL] = []
+        private(set) var night = false
+        private var observer: NSObjectProtocol?
+
+        func start(urls: [URL], night: Bool) {
+            self.urls = urls; self.night = night
+            player.isMuted = true
+            player.actionAtItemEnd = .advance
+            playerLayer.player = player
+            playerLayer.videoGravity = .resizeAspectFill
+            backgroundColor = .clear
+            for url in urls { player.insert(item(url), after: nil) }
+            player.insert(item(urls[urls.count - 1]), after: nil)          // the loop's next round, already queued
+            observer = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] note in
+                guard let self, let ended = note.object as? AVPlayerItem,
+                      (ended.asset as? AVURLAsset)?.url == self.urls.last, self.player.items().count < 3 else { return }
+                self.player.insert(self.item(self.urls[self.urls.count - 1]), after: nil)   // keep one more round queued
+            }
+            player.play()
+        }
+
+        func setNight(_ value: Bool) {
+            night = value
+            for queued in player.items() { queued.videoComposition = composition(for: queued.asset) }
+        }
+
+        func stop() {
+            player.pause(); player.removeAllItems()
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+        }
+
+        private func item(_ url: URL) -> AVPlayerItem {
+            let item = AVPlayerItem(asset: AVURLAsset(url: url))
+            item.videoComposition = composition(for: item.asset)
+            return item
+        }
+
+        private func composition(for asset: AVAsset) -> AVVideoComposition {
+            let night = self.night
+            let full = asset.tracks(withMediaType: .video).first.map { $0.naturalSize.applying($0.preferredTransform) } ?? CGSize(width: 1080, height: 1170)
+            let size = CGSize(width: abs(full.width), height: abs(full.height))
+            let half = HomeShow.half(night: night, size: size)
+            let comp = AVMutableVideoComposition(asset: asset) { request in
+                let picture = request.sourceImage.cropped(to: half).transformed(by: CGAffineTransform(translationX: -half.minX, y: 0))
+                request.finish(with: picture, context: nil)
+            }
+            comp.renderSize = half.size
+            return comp
         }
     }
 }
@@ -639,6 +722,8 @@ struct HomeV2View: View {
     /// 15 Dec (PO): Selly is the cart now -- video 3 (the tag drops, the cart fills up), 4 (it runs off and back),
     /// then 2 (blinking and smiling) in a loop; cut-outs made once (`_alpha2.mp4`), in R2 like the others.
     private var cartURLs: [URL]? { CartShow.urls(assets) }
+    /// Home's show (16 Dec) while no mode is picked.
+    private var showURLs: [URL]? { modeChosen ? nil : HomeShow.urls(assets) }
     /// The cart's bubble ("Hey <name>!" / "What are we selling today?") while no mode is picked.
     private var showsCart: Bool { cartURLs != nil && !modeChosen }
     private var cartBubble: String? { showsCart ? bubble : nil }
@@ -657,12 +742,21 @@ struct HomeV2View: View {
 
     var body: some View {
         ZStack {
-            HomeV2Backdrop()
-            // Nav v7 (PO 15 Dec, Figma 3271:2 / 3271:141): Selly and the greeting placed like ChatGPT's dot screen,
-            // by the whole screen's height (the greeting's first line at the level of "Meet your dot").
-            SellyPlacement(stage: { cartOrStage }, isCart: showsCart, bubble: cartBubble, greeting: {
-                SellyGreetingView(name: firstName).accessibilityIdentifier("homeGreeting")
-            })
+            if let show = showURLs {
+                // 16 Dec (PO): her finished videos are the whole background (the cart, the dome, the icons).
+                HomeShowVideo(urls: show, night: sun.isNight).ignoresSafeArea().allowsHitTesting(false)
+                    .id(show.map(\.lastPathComponent).joined())
+                SellyPlacement(stage: { EmptyView() }, bubble: bubble, greeting: {
+                    SellyGreetingView(name: firstName).accessibilityIdentifier("homeGreeting")
+                })
+            } else {
+                HomeV2Backdrop()
+                // Nav v7 (PO 15 Dec, Figma 3271:2 / 3271:141): Selly and the greeting placed like ChatGPT's dot screen,
+                // by the whole screen's height (the greeting's first line at the level of "Meet your dot").
+                SellyPlacement(stage: { cartOrStage }, isCart: showsCart, bubble: cartBubble, greeting: {
+                    SellyGreetingView(name: firstName).accessibilityIdentifier("homeGreeting")
+                })
+            }
             VStack(spacing: 0) {
                 header
                 Spacer(minLength: 8)
@@ -694,7 +788,7 @@ struct HomeV2View: View {
         }
         .task { await assets.ensure() }
         .task { await account.refresh(session: appState.session) }
-        .task(id: "\(modeChosen)-\(cartURLs != nil)") { if !modeChosen { await runIdleShow() } }
+        .task(id: "\(modeChosen)-\(cartURLs != nil)-\(showURLs != nil)") { if !modeChosen { await runIdleShow() } }
         .onChange(of: menu.openGreenScreen, initial: true) { _, open in
             guard open else { return }
             menu.openGreenScreen = false
@@ -854,6 +948,10 @@ struct HomeV2View: View {
         }
         idle = .sellyIntro
         bubble = nil
+        if showURLs != nil {
+            await CartShow.bubbles(name: firstName, assets: assets, leadFiles: Array(HomeShow.files.dropLast())) { bubble = $0 }
+            return
+        }
         if cartURLs != nil {
             await CartShow.bubbles(name: firstName, assets: assets) { bubble = $0 }
             return

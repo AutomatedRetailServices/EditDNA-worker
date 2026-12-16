@@ -164,3 +164,16 @@ final class NavV7Tests: XCTestCase {
         for (a, b) in zip(HomeV2Backdrop.nightEdge, HomeV2Backdrop.nightEdge.dropFirst()) { XCTAssertLessThanOrEqual(a.location, b.location) }
     }
 }
+
+final class HomeShowTests: XCTestCase {
+    /// 16 Dec (PO): pinta la pantalla → etiqueta → historia de compras → flotando (stays).
+    func testOrder() {
+        XCTAssertEqual(HomeShow.files, ["home_show_1_paint.mp4", "home_show_2_tag.mp4", "home_show_3_shopping.mp4", "home_show_4_float.mp4"])
+    }
+    /// Day is the left half, night the right half.
+    func testHalves() {
+        let size = CGSize(width: 1080, height: 1170)
+        XCTAssertEqual(HomeShow.half(night: false, size: size), CGRect(x: 0, y: 0, width: 540, height: 1170))
+        XCTAssertEqual(HomeShow.half(night: true, size: size), CGRect(x: 540, y: 0, width: 540, height: 1170))
+    }
+}
