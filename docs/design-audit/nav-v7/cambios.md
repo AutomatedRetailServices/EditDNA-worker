@@ -12,3 +12,11 @@ Figma: 3271:2 Home día · 3271:141 Home noche · 3271:280 Selly día · 3271:38
 | Noche | domo con los colores de ChatGPT de noche, fondo negro | `HomeV2Backdrop.nightEdge` |
 | Barra / Record / Upload / caja de Selly (noche) | #16161C, elegido #2C2C36 · Record #461628/#FF5F73 · Upload #1A2250/#96AFFF · caja #1C1C22 | `CSTabBar.dark`, `pill`, `darkBox` |
 | Iconos | $ a (0.513, 0.158), camiseta en vez de guitarras | `ProductShapes` |
+
+## 16 dic — videos de Home v2 (mejorados)
+- Versiones de día y de noche separadas, de 1080×2340, mejoradas en Higgsfield.
+- La carita de Selly queda centrada: se medía 76 px a la derecha y ahora queda en el centro ±2 px.
+- El $ es blanco.
+- El hilo se ve.
+- La intro ya no tiene el corte en el borde derecho.
+- No hay frames nuevos en Figma: son los videos de la PO, no un diseño nuevo.
