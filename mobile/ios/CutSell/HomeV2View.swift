@@ -226,6 +226,8 @@ struct SellyPlacement<Stage: View, Greeting: View>: View {
     }
     static var greetingLine1: CGFloat { 0.649 }
     static var bubbleOrigin: CGPoint { CGPoint(x: 0.115, y: 0.237) }
+    /// Dot's bubble: its tail tip at 33.8 % of the width, 29.8 % of the height (her recording, 17 Dec).
+    static var bubbleTip: CGPoint { CGPoint(x: 0.338, y: 0.298) }
 
     var body: some View {
         GeometryReader { geo in
@@ -239,10 +241,14 @@ struct SellyPlacement<Stage: View, Greeting: View>: View {
                         .position(x: geo.size.width / 2, y: 0.552 * geo.size.height - 120)
                 }
                 if let bubble {
-                    SellyGlassBubble(text: bubble)
-                        .offset(x: Self.bubbleOrigin.x * geo.size.width, y: Self.bubbleOrigin.y * geo.size.height)
-                        .transition(.scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity))
-                        .id(bubble)
+                    // Like Dot: the bubble's tail points down at Selly from above-left (measured on her recording).
+                    Color.clear.frame(width: 1, height: 1)
+                        .overlay(alignment: .bottom) {
+                            SellyGlassBubble(text: bubble)
+                                .transition(.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
+                                .id(bubble)
+                        }
+                        .position(x: Self.bubbleTip.x * geo.size.width, y: Self.bubbleTip.y * geo.size.height)
                 }
                 greeting()
                     .padding(.horizontal, 20)
@@ -457,14 +463,43 @@ struct PlusMenu: View {
 
 /// The bubble of the cart (her mascot proposals, Figma 3271:2): glass with a white edge, white text.
 struct SellyGlassBubble: View {
+    // 17 Dec (PO: "el bubble pop es horrible, no es un bubble como en dot"): copied from her ChatGPT "Meet your dot"
+    // recording (measured at 3x): a rounded box ~14 pt radius, light sky-blue glass a step lighter than the
+    // background, a thin bright rim on top, white 16-pt text centred on up to two lines (max ~190 pt wide), and a
+    // small rounded tail under its middle pointing down at Selly.
     let text: String
     @ObservedObject private var sun = SunClock.shared
+    static let radius: CGFloat = 14
+    static let maxTextWidth: CGFloat = 190
     var body: some View {
-        Text(verbatim: text).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
-            .padding(.horizontal, 16).padding(.vertical, 8)
-            .background(Color.white.opacity(sun.isNight ? 0.22 : 0.27), in: Capsule())
-            .overlay(Capsule().stroke(Color.white.opacity(0.43), lineWidth: 1))
-            .accessibilityIdentifier("sellyBubble")
+        let fill = sun.isNight ? Color.white.opacity(0.16) : Color(red: 0.24, green: 0.62, blue: 1.0).opacity(0.92)
+        let rim = LinearGradient(colors: sun.isNight ? [Color.white.opacity(0.45), Color.white.opacity(0.12)]
+                                                     : [Color(red: 0.55, green: 0.92, blue: 1.0), Color(red: 0.12, green: 0.36, blue: 0.98).opacity(0.7)],
+                                 startPoint: .top, endPoint: .bottom)
+        VStack(spacing: -1) {
+            Text(verbatim: text).font(.system(size: 16, weight: .regular)).foregroundStyle(.white)
+                .multilineTextAlignment(.center).lineSpacing(1).lineLimit(2)
+                .frame(maxWidth: Self.maxTextWidth)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 18).padding(.vertical, 11)
+                .background(fill, in: RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(rim, lineWidth: 1.5))
+            BubbleTail().fill(fill).frame(width: 20, height: 8)
+        }
+        .fixedSize()
+        .accessibilityIdentifier("sellyBubble")
+    }
+}
+
+/// The small rounded bump under Dot's bubble.
+struct BubbleTail: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        p.addQuadCurve(to: CGPoint(x: rect.midX, y: rect.maxY), control: CGPoint(x: rect.midX - rect.width * 0.12, y: rect.minY))
+        p.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY), control: CGPoint(x: rect.midX + rect.width * 0.12, y: rect.minY))
+        p.closeSubpath()
+        return p
     }
 }
 
@@ -869,7 +904,8 @@ struct HomeV2View: View {
                 HomeShowVideo(source: show, night: sun.isNight).ignoresSafeArea().allowsHitTesting(false)
                     .id(HomeShow.idKey(show))
                 SellyPlacement(stage: { EmptyView() }, bubble: modeChosen ? nil : bubble, greeting: {
-                    SellyGreetingView(name: firstName).accessibilityIdentifier("homeGreeting")
+                    // 17 Dec (PO screenshot): a mode with its own panel (Batch and Plan...) covered the greeting.
+                    if usesPlus { SellyGreetingView(name: firstName).accessibilityIdentifier("homeGreeting") }
                 })
             } else {
                 HomeV2Backdrop()
@@ -1463,6 +1499,10 @@ enum BatchPlanPreview { @MainActor static var single = false }
 struct BatchPlanActions: View {
     let onStart: (CreateMode) -> Void
     @State private var multiple = !BatchPlanPreview.single
+    @ObservedObject private var sun = SunClock.shared
+    /// 17 Dec (PO screenshot: white words on the white bottom of the dome): ink by day, white at night.
+    private var ink: Color { sun.isNight ? .white : Color(fixed: 0x0D0D0D) }
+    private var soft: Color { sun.isNight ? Color.white.opacity(0.85) : Color(fixed: 0x5D5D5D) }
 
     static let maxVideos = CreateLimits.maxClips   // 10 (PO 3 Dec)
 
@@ -1483,7 +1523,7 @@ struct BatchPlanActions: View {
             .accessibilityIdentifier("homeBatchStart")
             .padding(.top, 9)
             Text(L10n.tr(multiple ? "Many videos: clean cut all, then plan" : "One video: clean cut, then plan"))
-                .font(CS.inter(11, .bold)).foregroundStyle(Color.white.opacity(0.85))
+                .font(CS.inter(11, .bold)).foregroundStyle(soft)
                 .padding(.top, 9)
             steps.padding(.top, 14)
         }
@@ -1495,8 +1535,8 @@ struct BatchPlanActions: View {
             segment("Multiple", on: multiple, id: "batchMultiple") { multiple = true }
         }
         .padding(4)
-        .background(Color.white.opacity(0.22), in: Capsule())
-        .overlay(Capsule().stroke(Color.white.opacity(0.45), lineWidth: 1))
+        .background(sun.isNight ? Color.white.opacity(0.22) : Color.black.opacity(0.06), in: Capsule())
+        .overlay(Capsule().stroke(sun.isNight ? Color.white.opacity(0.45) : Color.black.opacity(0.08), lineWidth: 1))
     }
 
     private func segment(_ title: String, on: Bool, id: String, action: @escaping () -> Void) -> some View {
@@ -1504,7 +1544,7 @@ struct BatchPlanActions: View {
             withAnimation(.easeOut(duration: 0.2)) { action() }
         } label: {
             Text(L10n.tr(title)).font(CS.inter(13, .bold))
-                .foregroundStyle(on ? Color(fixed: 0x5C4AED) : .white)
+                .foregroundStyle(on ? Color(fixed: 0x5C4AED) : ink)
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .frame(width: 124, height: 36)
                 .background(on ? Color.white : Color.clear, in: Capsule())
@@ -1523,10 +1563,10 @@ struct BatchPlanActions: View {
         VStack(alignment: .leading, spacing: 7) {
             ForEach(Array(Self.stepTexts(multiple: multiple).enumerated()), id: \.offset) { index, text in
                 HStack(spacing: 10) {
-                    Text(verbatim: "\(index + 1)").font(CS.inter(11, .bold)).foregroundStyle(.white)
+                    Text(verbatim: "\(index + 1)").font(CS.inter(11, .bold)).foregroundStyle(ink)
                         .frame(width: 22, height: 22)
-                        .background(Color.white.opacity(0.25), in: Circle())
-                    Text(L10n.tr(text)).font(CS.inter(12, .medium)).foregroundStyle(.white)
+                        .background(sun.isNight ? Color.white.opacity(0.25) : Color.black.opacity(0.07), in: Circle())
+                    Text(L10n.tr(text)).font(CS.inter(12, .medium)).foregroundStyle(ink)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
             }

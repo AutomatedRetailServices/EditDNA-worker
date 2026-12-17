@@ -10,7 +10,8 @@ enum MainTab: String, CaseIterable, Hashable {
     /// 13 Dec (PO, Figma Nav v2 3256:121/282/316, like ChatGPT): three buttons -- Home (the start screen),
     /// Selly in the middle (the chat, before "Match") and All tools (every function). Create, Edits, Plan, Shop
     /// board and Profile are reached from All tools (Profile also from Home's top button and the ⚙).
-    static let barTabs: [MainTab] = [.home, .match, .tools]
+    /// 17 Dec (PO): Selly on the left, Home in the middle, tools on the right.
+    static let barTabs: [MainTab] = [.match, .home, .tools]
 
     var title: String {
         switch self {

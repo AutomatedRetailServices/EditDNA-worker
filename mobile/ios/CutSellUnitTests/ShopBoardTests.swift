@@ -581,7 +581,7 @@ final class ShopBoardTabTests: XCTestCase {
 
     func testBarIsCreateEditsMatchProfileAndShopBoardStaysAScreen() {
         // 13 Dec (PO, Nav v2): Home · Selly · All tools; everything else lives in All tools.
-        XCTAssertEqual(MainTab.barTabs, [.home, .match, .tools])
+        XCTAssertEqual(MainTab.barTabs, [.match, .home, .tools])
         XCTAssertEqual(MainTab.allCases, [.create, .edits, .home, .match, .shopBoard, .plan, .you, .tools])
         XCTAssertNotNil(UIImage(named: MainTab.home.image))
         XCTAssertNotNil(UIImage(named: MainTab.match.image))
