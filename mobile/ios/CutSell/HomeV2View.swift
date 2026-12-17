@@ -485,6 +485,8 @@ struct SellyGlassBubble: View {
                 .background(fill, in: RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(rim, lineWidth: 1.5))
             BubbleTail().fill(fill).frame(width: 20, height: 8)
+            // Dot's little round "thought" dot under the tail.
+            Circle().fill(fill).overlay(Circle().strokeBorder(rim, lineWidth: 1)).frame(width: 8, height: 8).padding(.top, 6)
         }
         .fixedSize()
         .accessibilityIdentifier("sellyBubble")
