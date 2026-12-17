@@ -310,8 +310,20 @@ enum HomeShow {
             let urls = names.compactMap { assets.url($0) }
             return urls.count == names.count ? urls : nil
         }
+        // v3 (17 Dec, PO: "esto es lo que va en home"): tag -> shopping (without the sunglasses selfie) -> Dot-style
+        // idle loop. Day only for now: until _night files exist the same videos play at night.
+        if let day = all(v3Files) {
+            return .separate(day: day, night: all(v3Files.map(nightName)) ?? day)
+        }
         if let day = all(files(night: false)), let night = all(files(night: true)) { return .separate(day: day, night: night) }
         return all(files).map { .sideBySide($0) }
+    }
+    static let v3Files = ["home3_1_tag.mp4", "home3_2_shopping.mp4", "home3_3_dot.mp4"]
+    static func nightName(_ file: String) -> String { file.replacingOccurrences(of: ".mp4", with: "_night.mp4") }
+    /// The videos that play once before the loop (the bubbles wait for them).
+    @MainActor static func leadFiles(_ assets: DesignAssetStore) -> [String] {
+        if v3Files.allSatisfy({ assets.url($0) != nil }) { return Array(v3Files.dropLast()) }
+        return Array(files.dropLast())
     }
     /// Rebuilds the player only when the set changes (not at sunset: the player switches itself).
     static func idKey(_ source: Source) -> String {
@@ -1052,7 +1064,7 @@ struct HomeV2View: View {
         idle = .sellyIntro
         bubble = nil
         if showSource != nil {
-            await CartShow.bubbles(name: firstName, assets: assets, leadFiles: Array(HomeShow.files.dropLast())) { bubble = $0 }
+            await CartShow.bubbles(name: firstName, assets: assets, leadFiles: HomeShow.leadFiles(assets)) { bubble = $0 }
             return
         }
         if cartURLs != nil {
