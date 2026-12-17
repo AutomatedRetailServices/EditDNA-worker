@@ -1881,3 +1881,4 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
   - La pestaña Selly, mientras no han cargado los videos del carrito.
   - La pantalla de progreso de Sales Mix.
 - CI verde en 442f5bd9: run 50104678173, intento 2, 221 pruebas, 0 fallas. El intento 1 se colgó en las pruebas de video y no tuvo ninguna aserción fallida. El build 153 espera el OK de la PO.
+- 17 dic: build 153 subido a TestFlight (run 50117998847, commit 607ec724) con el OK de la PO.
