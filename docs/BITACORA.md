@@ -1876,3 +1876,8 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
   - App 4459382a: HomeShow.v3Files tiene prioridad sobre v2 y v1. De noche se usan los mismos videos hasta que existan los archivos *_night. Las burbujas esperan a que terminen tag y shopping.
   - Aviso: al pasar de shopping a dot, Selly salta unos 42 px a la derecha. En shopping la carita queda en x 615 y en dot en x 657, porque dot va centrado con la opción C (el carrito completo). El fondo de dot también fue redibujado por la IA.
   - Créditos de hoy (Seedance): 160 al lado (no sirvió), 160 Dot con la carita centrada (A), 160 Dot centrado C, 160 carrera con selfie y 320 versiones verdes (estas no se usaron). La PO aprobó cada gasto.
+- 17 dic, PO: «siguen saliendo cosas del menú anterior, el robot». Explicación: ella tiene el build 152; Nav v8 (a0ba914f) nunca se mandó. Además, 442f5bd9 quita el robot que todavía podía salir en tres lugares; en los tres va el carrito o su foto fija:
+  - Home, cuando se elige un modo (antes mostraba el video del robot de ese modo).
+  - La pestaña Selly, mientras no han cargado los videos del carrito.
+  - La pantalla de progreso de Sales Mix.
+- CI verde en 442f5bd9: run 50104678173, intento 2, 221 pruebas, 0 fallas. El intento 1 se colgó en las pruebas de video y no tuvo ninguna aserción fallida. El build 153 espera el OK de la PO.
