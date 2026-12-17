@@ -471,11 +471,13 @@ struct SellyGlassBubble: View {
     @ObservedObject private var sun = SunClock.shared
     static let radius: CGFloat = 14
     static let maxTextWidth: CGFloat = 190
+    /// The logo's ".ai" colours (sampled from the app's header).
+    static let neon: [Color] = [Color(fixed: 0x5CE1FF), Color(fixed: 0x7A5CFF), Color(fixed: 0xE040C8), Color(fixed: 0xFF8A3D)]
     var body: some View {
         let fill = sun.isNight ? Color.white.opacity(0.16) : Color(red: 0.24, green: 0.62, blue: 1.0).opacity(0.92)
-        let rim = LinearGradient(colors: sun.isNight ? [Color.white.opacity(0.45), Color.white.opacity(0.12)]
-                                                     : [Color(red: 0.55, green: 0.92, blue: 1.0), Color(red: 0.12, green: 0.36, blue: 0.98).opacity(0.7)],
-                                 startPoint: .top, endPoint: .bottom)
+        // 17 Dec (PO: "este tip de color neón, adaptado a nuestro branding"): Dot's neon rim in the CutSell.ai
+        // colours of the logo's ".ai": cyan -> violet -> magenta -> orange, with a soft glow of the same.
+        let rim = LinearGradient(colors: Self.neon, startPoint: .leading, endPoint: .trailing)
         VStack(spacing: -1) {
             Text(verbatim: text).font(.system(size: 16, weight: .regular)).foregroundStyle(.white)
                 .multilineTextAlignment(.center).lineSpacing(1).lineLimit(2)
@@ -483,7 +485,8 @@ struct SellyGlassBubble: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 18).padding(.vertical, 11)
                 .background(fill, in: RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(rim, lineWidth: 1.5))
+                .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(rim, lineWidth: 2))
+                .background(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).stroke(rim, lineWidth: 4).blur(radius: 6).opacity(0.85))
             BubbleTail().fill(fill).frame(width: 20, height: 8)
             // Dot's little round "thought" dot under the tail.
             Circle().fill(fill).overlay(Circle().strokeBorder(rim, lineWidth: 1)).frame(width: 8, height: 8).padding(.top, 6)
