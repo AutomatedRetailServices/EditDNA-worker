@@ -503,7 +503,7 @@ struct MatchChatView: View {
                 // background included -- no cut-out edges at all.
                 HomeShowVideo(source: .separate(day: [dot], night: [dot]), night: sun.isNight)
                     .ignoresSafeArea().allowsHitTesting(false).id("selly-dot")
-                if !typing {
+                if !typing && !showAddMenu {
                     SellyPlacement(stage: { EmptyView() }, bubble: cartBubble, greeting: {
                         SellyGreetingView(name: firstName).accessibilityIdentifier("matchTitle")
                     })
@@ -516,6 +516,11 @@ struct MatchChatView: View {
                     SellyGreetingView(name: firstName).accessibilityIdentifier("matchTitle")
                 })
                 .task { await CartShow.bubbles(name: firstName, assets: assets) { cartBubble = $0 } }
+            }
+            if showAddMenu || typing {
+                // 17 Dec (PO: "no baja cuando se termina de escribir"): a tap outside closes the menu and the keyboard.
+                Color.black.opacity(showAddMenu ? 0.12 : 0.001).ignoresSafeArea()
+                    .onTapGesture { withAnimation { showAddMenu = false; typing = false } }
             }
             VStack(spacing: 0) {
                 topBar
@@ -602,10 +607,6 @@ struct MatchChatView: View {
             let ids = picks.compactMap(\.itemIdentifier)
             brollPicks = []
             if !ids.isEmpty { Task { await chat.attachBroll(ids) } }
-        }
-        .confirmationDialog("Add", isPresented: $showAddMenu) {
-            Button("Your video") { pickAfterMenu(.video) }
-            Button("A style you love (reference)") { pickAfterMenu(.reference) }
         }
     }
 
@@ -939,11 +940,27 @@ struct MatchChatView: View {
             }
             HStack(alignment: .bottom, spacing: 10) {
                 if !(typing || hasAttachments) {
-                    Button { showAddMenu = true } label: {
+                    Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { showAddMenu.toggle() } } label: {
                         Image(systemName: "plus").font(.system(size: 18, weight: .bold)).foregroundStyle(darkBox ? Color.white : CS.wiInk)
+                            .rotationEffect(.degrees(showAddMenu ? 45 : 0))
                             .frame(width: 40, height: 40).background(Circle().fill(darkBox ? Color(fixed: 0x2C2C34) : CS.accentSoft))
                     }
                     .accessibilityLabel("Add your video or a reference")
+                    // 17 Dec (PO: the add menu covered Selly in the middle): the same white card as Home's +,
+                    // opening up from the + (ChatGPT style).
+                    .overlay(alignment: .bottomLeading) {
+                        if showAddMenu {
+                            PlusMenu(night: sun.isNight, items: [
+                                PlusMenu.Item(title: "Your video", symbol: "video", id: "matchAddVideo",
+                                              action: { showAddMenu = false; pickAfterMenu(.video) }),
+                                PlusMenu.Item(title: "A style you love", symbol: "sparkles", id: "matchAddReference",
+                                              action: { showAddMenu = false; pickAfterMenu(.reference) }),
+                            ])
+                            .fixedSize()
+                            .offset(x: -10, y: -64)
+                            .transition(.scale(scale: 0.7, anchor: .bottomLeading).combined(with: .opacity))
+                        }
+                    }
                 }
                 TextField(chat.working != nil ? "Selly is editing…" : talk.listening ? "Listening…" : chat.started ? "Ask for a change…" : "Type or hold to talk",
                           text: $chat.text, axis: .vertical)

@@ -910,7 +910,7 @@ struct HomeV2View: View {
                     .id(HomeShow.idKey(show))
                 SellyPlacement(stage: { EmptyView() }, bubble: modeChosen ? nil : bubble, greeting: {
                     // 17 Dec (PO screenshot): a mode with its own panel (Batch and Plan...) covered the greeting.
-                    if usesPlus { SellyGreetingView(name: firstName).accessibilityIdentifier("homeGreeting") }
+                    if !modeChosen && !plusOpen { SellyGreetingView(name: firstName).accessibilityIdentifier("homeGreeting") }
                 })
             } else {
                 HomeV2Backdrop()
@@ -940,8 +940,16 @@ struct HomeV2View: View {
                     }
                     .padding(.bottom, 26)
                 } else {
+                    // 17 Dec (PO: "el menú está ahí horrible, no se ve, sigue todo en el background"): a mode's own
+                    // panel (Batch and Plan, Sales Mix, Shop board) sits on a solid card, like ChatGPT's sheets.
                     actions
-                        .padding(.bottom, 26)
+                        .padding(.horizontal, 16).padding(.vertical, 18)
+                        .frame(maxWidth: .infinity)
+                        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(ToolPalette.card(sun.isNight)))
+                        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
+                            .stroke(Color(fixed: sun.isNight ? 0x2C2C34 : 0xE6E9EF), lineWidth: 1))
+                        .shadow(color: Color(fixed: 0x0D0D33, opacity: 0.14), radius: 14, y: 6)
+                        .padding(.bottom, 18)
                 }
             }
             .padding(.horizontal, 20)
