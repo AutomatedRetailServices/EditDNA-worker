@@ -1882,3 +1882,4 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
   - La pantalla de progreso de Sales Mix.
 - CI verde en 442f5bd9: run 50104678173, intento 2, 221 pruebas, 0 fallas. El intento 1 se colgó en las pruebas de video y no tuvo ninguna aserción fallida. El build 153 espera el OK de la PO.
 - 17 dic: build 153 subido a TestFlight (run 50117998847, commit 607ec724) con el OK de la PO.
+- 17 dic, PO: «bordes MORDIDOS» en el video Dot y en la pestaña Selly. Causa: los recortes míos. En el cuadro centrado C quedó un halo con pedazos del fondo viejo, y Seedance lo copió; además Seedance devolvió 978×2120. Los videos de la pestaña Selly (selly_cart*_alpha2) eran recortes del 15 dic. Arreglo: la pestaña Selly ahora usa el mismo video Dot de Home a pantalla completa, con su fondo, sin recortes. El video Dot se puede regenerar desde un cuadro limpio (selly_C_clean.png, con el borde separado de su fondo), pero falta el OK de créditos.

@@ -483,6 +483,9 @@ struct MatchChatView: View {
     @ObservedObject private var account = AccountProfile.shared
     private var firstName: String { account.name.split(separator: " ").first.map(String.init) ?? "" }
 
+    /// The Home Dot loop (full screen, background included), when it is in R2.
+    private var dotLoop: URL? { assets.url(HomeShow.v3Files[2]) }
+
     static let top = Color(fixed: 0x1B46FA)
     static let bottom = Color(fixed: 0xBACEFF)
 
@@ -495,7 +498,18 @@ struct MatchChatView: View {
             HomeV2Backdrop(style: chat.started ? .deep : .fade)
             // Nav v7 (PO 15 Dec, Figma 3271:280): the cart and the greeting at the same place as on Home, so the
             // two tabs line up; while she types (suggestions coming up) the small stage of before.
-            if !chat.started && !typing, let urls = CartShow.urls(assets) {
+            if !chat.started, let dot = dotLoop {
+                // 17 Dec (PO: "los bordes MORDIDOS" of the cut-out cart): the same full-screen Dot video as Home,
+                // background included -- no cut-out edges at all.
+                HomeShowVideo(source: .separate(day: [dot], night: [dot]), night: sun.isNight)
+                    .ignoresSafeArea().allowsHitTesting(false).id("selly-dot")
+                if !typing {
+                    SellyPlacement(stage: { EmptyView() }, bubble: cartBubble, greeting: {
+                        SellyGreetingView(name: firstName).accessibilityIdentifier("matchTitle")
+                    })
+                    .task { await CartShow.bubbles(name: firstName, assets: assets) { cartBubble = $0 } }
+                }
+            } else if !chat.started && !typing, let urls = CartShow.urls(assets) {
                 SellyPlacement(stage: {
                     SellyVideo(url: urls[0], poster: assets.sellyURL(CartShow.still), then: Array(urls.dropFirst())).id("cart-chain")
                 }, bubble: cartBubble, greeting: {
@@ -506,7 +520,7 @@ struct MatchChatView: View {
             VStack(spacing: 0) {
                 topBar
                 if !chat.started {
-                    let placed = !typing && CartShow.urls(assets) != nil
+                    let placed = dotLoop != nil || (!typing && CartShow.urls(assets) != nil)
                     Spacer(minLength: 0)
                     if !placed {
                         // 17 Dec (PO): the cart only, never the old robot (also before the cart videos load).
