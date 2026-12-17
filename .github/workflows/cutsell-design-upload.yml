@@ -39,7 +39,7 @@ jobs:
                                  region_name="auto", endpoint_url=ep)
               sb = "script2clipshop-video-automatedretailservices"; pre = "cutsell/design-assets/2026-12-02/"
               out = []
-              # 16 Dec: + home_show_1..4 (the PO finished Home videos). 15 Dec: + the cart Selly (selly_cart{2,3,4}_alpha2.mp4, selly_cart_cut2.png). 7 Dec: Selly cut-outs come packed in one .tar: each file goes next to the others in S3 and to R2.
+              # 17 Dec: + home3_1_tag, home3_2_shopping, home3_3_dot (the PO Home set v3). 16 Dec: + home_show_1..4 (the PO finished Home videos). 15 Dec: + the cart Selly (selly_cart{2,3,4}_alpha2.mp4, selly_cart_cut2.png). 7 Dec: Selly cut-outs come packed in one .tar: each file goes next to the others in S3 and to R2.
               import io, tarfile
               for o in src.list_objects_v2(Bucket=sb, Prefix=pre).get("Contents", []):
                   if not o["Key"].endswith(".tar"): continue
