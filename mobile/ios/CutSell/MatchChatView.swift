@@ -509,8 +509,8 @@ struct MatchChatView: View {
                     let placed = !typing && CartShow.urls(assets) != nil
                     Spacer(minLength: 0)
                     if !placed {
-                        sellyStage(file: typing && CartShow.urls(assets) != nil ? "selly_cart2.mp4" : "selly_home_v3.mp4",
-                                   still: CartShow.urls(assets) != nil ? CartShow.still : "selly_home_final.png")
+                        // 17 Dec (PO): the cart only, never the old robot (also before the cart videos load).
+                        sellyStage(file: "selly_cart2.mp4", still: CartShow.still)
                             .frame(height: typing ? 110 : 240)          // PO 13 dic: the same video and size as Home
                     }
                     let suggesting = MatchSuggestions.show(typing: typing, text: chat.text, started: chat.started)

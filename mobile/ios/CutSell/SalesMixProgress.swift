@@ -102,10 +102,11 @@ struct MixProgressView: View {
     private var selly: some View {
         ZStack {
             Color(fixed: 0xFDE7F3)
-            if let url = assets.sellyURL("selly_mode_salesmix.mp4") {
-                SellyVideo(url: url, loopSeconds: nil)
-            } else if let url = assets.url("card_salesmix.png"), let image = UIImage(contentsOfFile: url.path) {
-                Image(uiImage: image).resizable().scaledToFill()
+            // 17 Dec (PO): Selly is the cart now -- its idle loop, never the old robot's Sales Mix video.
+            if let url = assets.sellyURL("selly_cart2.mp4") {
+                SellyVideo(url: url, loopSeconds: nil).padding(10)
+            } else if let url = assets.sellyURL(CartShow.still), let image = UIImage(contentsOfFile: url.path) {
+                Image(uiImage: image).resizable().scaledToFit().padding(14)
             }
         }
         .frame(width: 160, height: 160)

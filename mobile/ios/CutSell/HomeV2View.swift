@@ -848,11 +848,15 @@ struct HomeV2View: View {
 
     /// The cart chain while no mode is picked; a picked mode keeps its own video (the old stage).
     @ViewBuilder private var cartOrStage: some View {
-        if !modeChosen, let urls = cartURLs {
+        // 17 Dec (PO: "siguen saliendo cosas del menú anterior, el robot"): never the old robot, not even while a
+        // mode is picked or before the cart videos load -- the cart, or its still, or nothing.
+        if let urls = cartURLs {
             SellyVideo(url: urls[0], poster: assets.sellyURL(CartShow.still), then: Array(urls.dropFirst()))
                 .id("cart-chain")
+        } else if let url = assets.sellyURL(CartShow.still), let image = UIImage(contentsOfFile: url.path) {
+            Image(uiImage: image).resizable().scaledToFit()
         } else {
-            stage
+            Color.clear
         }
     }
     /// Selly runs off with the cart to the right and back in from the left (new video, added when it exists).
