@@ -1868,3 +1868,11 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
   - Jobs: pintura 8dc094a7, llegada da080942, ticket 36ba67ec, corriendo 17c4a269, flotando 3ba0d21e.
   - Desde aquí no se pueden bajar (CDN de Higgsfield bloqueado): la PO los adjunta para medir el centro.
 - 16 dic: versión gratis de los 8 videos con QA cuadro por cuadro contra su original (fix/qa.py), entregada parcial: pinta v9, etiqueta v11, flotando v8. Arreglado: carrito sólido (no se trasluce), sin hilo falso sobre objetos, hilo que sigue su propio trazo, sin manchas blancas en los lentes.
+- 17 dic, PO: «esto es lo que va en home». Home v3, en este orden:
+  1. home3_1_tag: su etiqueta mejorada, 5 s.
+  2. home3_2_shopping: su historia de compras, a la que se le quitó la parte de los lentes con la selfie (del segundo 8.0 al 16.0). Lleva un fundido de 0.25 s y dura 15.9 s.
+  3. home3_3_dot: el estilo Dot, de Seedance 22eb1fc4, reescalado de 978×2120 a 1080×2340. Es el que se repite.
+  - Subidos a R2 (assets/design/v1/) con el run 50102304591; los bytes coinciden en los 3 y no se borró nada.
+  - App 4459382a: HomeShow.v3Files tiene prioridad sobre v2 y v1. De noche se usan los mismos videos hasta que existan los archivos *_night. Las burbujas esperan a que terminen tag y shopping.
+  - Aviso: al pasar de shopping a dot, Selly salta unos 42 px a la derecha. En shopping la carita queda en x 615 y en dot en x 657, porque dot va centrado con la opción C (el carrito completo). El fondo de dot también fue redibujado por la IA.
+  - Créditos de hoy (Seedance): 160 al lado (no sirvió), 160 Dot con la carita centrada (A), 160 Dot centrado C, 160 carrera con selfie y 320 versiones verdes (estas no se usaron). La PO aprobó cada gasto.
