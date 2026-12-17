@@ -178,7 +178,7 @@ final class HomeShowTests: XCTestCase {
     }
     /// v3 (17 Dec): tag, shopping without the selfie, Dot-style loop last.
     func testV3Files() {
-        XCTAssertEqual(HomeShow.v3Files, ["home3_1_tag.mp4", "home3_2_shopping.mp4", "home3_3_dot.mp4"])
+        XCTAssertEqual(HomeShow.v3Files, ["home3_1_tag.mp4", "home3_2_shopping.mp4", "home3_3_dot4k.mp4"])
         XCTAssertEqual(HomeShow.nightName("home3_3_dot.mp4"), "home3_3_dot_night.mp4")
     }
     /// v2: one full-size file for day and one for night, same order.

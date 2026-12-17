@@ -324,7 +324,7 @@ enum HomeShow {
         if let day = all(files(night: false)), let night = all(files(night: true)) { return .separate(day: day, night: night) }
         return all(files).map { .sideBySide($0) }
     }
-    static let v3Files = ["home3_1_tag.mp4", "home3_2_shopping.mp4", "home3_3_dot.mp4"]
+    static let v3Files = ["home3_1_tag.mp4", "home3_2_shopping.mp4", "home3_3_dot4k.mp4"]   // 17 Dec: Dot in 4K, clean edges
     static func nightName(_ file: String) -> String { file.replacingOccurrences(of: ".mp4", with: "_night.mp4") }
     /// The videos that play once before the loop (the bubbles wait for them).
     @MainActor static func leadFiles(_ assets: DesignAssetStore) -> [String] {
