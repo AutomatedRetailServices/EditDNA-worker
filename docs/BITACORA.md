@@ -1860,3 +1860,11 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
   - Scripts: scratchpad fix/refit2.py + fix/edgefix.py (no están en el repo).
 - 16 dic: iOS 51822d90 Home show v2. `HomeShow.files(night:)` = home_show_{1_paint,2_tag,3_shopping,4_float}_{day,night}.mp4 a pantalla completa, sin recorte. Al atardecer o amanecer pasa directo al bucle de la otra versión. Mientras no estén en R2 sigue el set lado a lado. HomeShowTests.testDayNightFiles.
 - 16 dic, PO: «horrible, tienen transparencias» (la selfie, la pintura). Causa: para mover a Selly se des-mezclaba del fondo, y en las partes oscuras del carrito se asomaban los iconos. Arreglo (v7): el carrito y todo lo que carga va como una pieza SÓLIDA (lo que difiere del fondo, con huecos rellenos y borde suave de 2 px), movida con sus propios píxeles, sin des-mezclar. Revisado de cerca en la selfie, la pintura y la noche: sin transparencias. CI iPhone verde con 51822d90 (Home show v2), run 49935872426.
+- 16 dic, PO: probar Kling 3.0 Omni Edit para centrar a Selly («etiqueta» de día, 10 créditos). Resultado: NO movió a Selly (la carita quedó en x 615 igual que el original) y bajó la resolución a 976×2120. No se hicieron los otros 7.
+- 16 dic, PO: crear clips NUEVOS separados en Higgsfield con Seedance 2.5, solo de día, 5 s a 1080p, 80 créditos c/u (400 en total):
+  - Los clips: pintura (A completo), llegada (B 1.5–3 s), ticket colgando (B 3–4.9 s), carrito con la compra corriendo (C 3–9 s) y flotando (D). La PO lo confirmó con el mapa por segundos. Se quitan los lentes, la selfie y las bolsas.
+  - Método: omni_reference. Cuadro de inicio y de final ya centrados, sobre su fondo (sacados de las versiones arregladas), y su video original como guía del movimiento.
+  - Subida: S3 cutsell/design-assets/seedance-src/ (Content-Type firmado) → media_import_url.
+  - Jobs: pintura 8dc094a7, llegada da080942, ticket 36ba67ec, corriendo 17c4a269, flotando 3ba0d21e.
+  - Desde aquí no se pueden bajar (CDN de Higgsfield bloqueado): la PO los adjunta para medir el centro.
+- 16 dic: versión gratis de los 8 videos con QA cuadro por cuadro contra su original (fix/qa.py), entregada parcial: pinta v9, etiqueta v11, flotando v8. Arreglado: carrito sólido (no se trasluce), sin hilo falso sobre objetos, hilo que sigue su propio trazo, sin manchas blancas en los lentes.
