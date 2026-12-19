@@ -14,7 +14,7 @@ enum MascotClip: String, CaseIterable {
     case idleAlt = "mascot_v1_01_idle_alt.mp4"        // the same, moving a little: every ~25 s of quiet
     case wave = "mascot_v1_05_wave.mp4"               // waves hello: opening the app / coming back soon
     case enter = "mascot_v1_03_enter.mp4"             // walks in with the cart, peeks: first launch / back after hours
-    case nightA = "mascot_v1_02_night_wake_a.mp4"     // lying with the phone, gets up: opening at night
+    case nightA = "mascot_v1_02_night_wake_a.mp4"     // lying with the phone, gets up: back after a while / night
     case nightB = "mascot_v1_08_night_wake_b.mp4"     // same idea, other take
     case joy = "mascot_v1_09_joy.mp4"                 // jumps for joy: a tap / exported or posted
     case cartJump = "mascot_v1_04_cart_jump.mp4"      // hops into the cart: a tap
@@ -26,10 +26,10 @@ enum MascotClip: String, CaseIterable {
 
 /// Which clip plays when. Pure logic (no player, no clock of its own), so the tests can walk every case.
 struct MascotDirector {
-    /// Coming back within this time is "a little while" (a wave); longer is "after hours" (it walks in again).
-    static let longAway: TimeInterval = 60 * 60
-    /// At night, coming back within this time is still just a wave (it does not lie down again each time).
-    static let nightRest: TimeInterval = 10 * 60
+    /// Coming back within this time is "a moment" (a wave).
+    static let shortAway: TimeInterval = 10 * 60
+    /// Coming back after this long (a day or more) it walks in again, like the first time.
+    static let longAway: TimeInterval = 24 * 60 * 60
     /// Quiet seconds on the loop before the small "alive" move.
     static let idleNudge: TimeInterval = 25
     /// What a tap plays, in turn (never the same one twice in a row).
@@ -38,15 +38,14 @@ struct MascotDirector {
     /// The clip that opens Home: the app was just started, or came back to the front.
     /// `lastSeen` = when Home was last on screen (nil = never: the first launch).
     static func opening(now: Date, lastSeen: Date?, isNight: Bool, calendar: Calendar = .current) -> MascotClip {
-        guard let lastSeen else { return .enter }
+        guard let lastSeen else { return .enter }                 // first launch: walks in with the cart
         let away = now.timeIntervalSince(lastSeen)
-        if isNight {
-            if away < nightRest { return .wave }
-            // two night takes, one per night, so it does not look the same every time
-            let day = calendar.ordinality(of: .day, in: .era, for: now) ?? 0
-            return day.isMultiple(of: 2) ? .nightA : .nightB
-        }
-        return away >= longAway ? .enter : .wave
+        if away < shortAway { return .wave }                       // back in a moment: waves
+        // 19 Dec (PO: "también el de acostada cuando vuelve al app"): back after a while (day or night) it was
+        // lying down with its phone and gets up; two takes, one per day, so it is not the same each time.
+        if away >= longAway && !isNight { return .enter }          // back after a day or more: walks in again
+        let day = calendar.ordinality(of: .day, in: .era, for: now) ?? 0
+        return day.isMultiple(of: 2) ? .nightA : .nightB
     }
 
     /// The reaction to a tap, after `last` (the previous tap's reaction, if any).
