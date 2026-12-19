@@ -238,6 +238,7 @@ final class DeviceExport: ObservableObject {
                 self.phase = .saving
                 try await Self.saveToPhotos(url)
                 self.phase = .done(url)
+                MascotController.shared.event(.exported)   // 19 Dec (PO): the mascot jumps for joy
                 CutSellDiagnostics.log("device_export_done", ["used_copy": self.usedCopy ? "1" : "0"])
             } catch DeviceExportError.notEnoughSpace(let bytes) {
                 self.phase = .noSpace(bytes)

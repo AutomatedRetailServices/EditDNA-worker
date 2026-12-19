@@ -484,7 +484,9 @@ struct MatchChatView: View {
     private var firstName: String { account.name.split(separator: " ").first.map(String.init) ?? "" }
 
     /// The Home Dot loop (full screen, background included), when it is in R2.
-    private var dotLoop: URL? { assets.url(HomeShow.v3Files[2]) }
+    private var dotLoop: URL? { mascotIdle ?? assets.url(HomeShow.v3Files[2]) }
+    /// 19 Dec (PO): the new mascot's standing loop (with its cart), when all its clips are on the iPhone.
+    private var mascotIdle: URL? { MascotClip.urls(assets)?[.idleAlt] }
 
     static let top = Color(fixed: 0x1B46FA)
     static let bottom = Color(fixed: 0xBACEFF)
@@ -504,7 +506,7 @@ struct MatchChatView: View {
                 HomeShowVideo(source: .separate(day: [dot], night: [dot]), night: sun.isNight)
                     .ignoresSafeArea().allowsHitTesting(false).id("selly-dot")
                 if !typing && !showAddMenu {
-                    SellyPlacement(stage: { EmptyView() }, bubble: cartBubble, greeting: {
+                    SellyPlacement(stage: { EmptyView() }, bubble: cartBubble, tip: mascotIdle != nil ? MascotLayout.bubbleTip : nil, greeting: {
                         SellyGreetingView(name: firstName).accessibilityIdentifier("matchTitle")
                     })
                     .task { await CartShow.bubbles(name: firstName, assets: assets) { cartBubble = $0 } }

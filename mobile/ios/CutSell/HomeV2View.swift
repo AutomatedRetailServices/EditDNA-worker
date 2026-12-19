@@ -215,6 +215,8 @@ struct SellyPlacement<Stage: View, Greeting: View>: View {
     /// The cart's 720 × 1280 canvas; otherwise a 240-pt stage (a mode's video) standing on the same line.
     var isCart = true
     var bubble: String?
+    /// 19 Dec: the new mascot stands further right (its head, not the cart, gets the bubble).
+    var tip: CGPoint? = nil
     @ViewBuilder var greeting: () -> Greeting
 
     /// The cart videos: 720 × 1280 canvas, the cart 440 wide (its box centred), its wheels at 830.
@@ -248,7 +250,7 @@ struct SellyPlacement<Stage: View, Greeting: View>: View {
                                 .transition(.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
                                 .id(bubble)
                         }
-                        .position(x: Self.bubbleTip.x * geo.size.width, y: Self.bubbleTip.y * geo.size.height)
+                        .position(x: (tip ?? Self.bubbleTip).x * geo.size.width, y: (tip ?? Self.bubbleTip).y * geo.size.height)
                 }
                 greeting()
                     .padding(.horizontal, 20)
@@ -851,6 +853,9 @@ struct HomeV2View: View {
     @State private var idle: IdleStep = .sellyIntro
     @State private var bubble: String?
     @State private var plusOpen = false
+    /// 19 Dec: the mascot's opening clip, picked once when Home is built (first launch / back soon / after hours / night).
+    @State private var mascotOpening: MascotClip?
+    @Environment(\.scenePhase) private var scenePhase
 
     enum IdleStep: Equatable { case sellyIntro, sellyLoop, run, mode(CreateWithMode) }
     @ObservedObject private var sun = SunClock.shared
@@ -904,7 +909,25 @@ struct HomeV2View: View {
 
     var body: some View {
         ZStack {
-            if let show = showSource {
+            if let mascot = MascotClip.urls(assets) {
+                // 19 Dec (PO): the new mascot replaces the cart. It opens with the right clip (first launch / back
+                // soon / back after hours / night), loops, reacts to a tap (see MascotDirector).
+                if let mascotOpening {
+                    MascotStage(assets: mascot, opening: mascotOpening).ignoresSafeArea().allowsHitTesting(false)
+                        .id("mascot-v1")
+                }
+                GeometryReader { geo in
+                    Color.clear.contentShape(Rectangle())
+                        .frame(width: geo.size.width * MascotLayout.tapArea.width, height: geo.size.height * MascotLayout.tapArea.height)
+                        .position(x: geo.size.width * MascotLayout.tapArea.midX, y: geo.size.height * MascotLayout.tapArea.midY)
+                        .onTapGesture { MascotController.shared.tap() }
+                        .accessibilityIdentifier("homeMascot")
+                }
+                .ignoresSafeArea()
+                SellyPlacement(stage: { EmptyView() }, bubble: modeChosen ? nil : bubble, tip: MascotLayout.bubbleTip, greeting: {
+                    if !modeChosen && !plusOpen { SellyGreetingView(name: firstName).accessibilityIdentifier("homeGreeting") }
+                })
+            } else if let show = showSource {
                 // 16 Dec (PO): her finished videos are the whole background (the cart, the dome, the icons).
                 HomeShowVideo(source: show, night: sun.isNight).ignoresSafeArea().allowsHitTesting(false)
                     .id(HomeShow.idKey(show))
@@ -956,6 +979,19 @@ struct HomeV2View: View {
         }
         .task { await assets.ensure() }
         .task { await account.refresh(session: appState.session) }
+        .onAppear {
+            if mascotOpening == nil {
+                mascotOpening = MascotDirector.opening(now: Date(), lastSeen: MascotMemory.lastSeen, isNight: sun.isNight)
+            }
+            MascotMemory.lastSeen = Date()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active: MascotController.shared.cameBack(isNight: sun.isNight)
+            case .background: MascotController.shared.leaving()
+            default: break
+            }
+        }
         .task(id: "\(modeChosen)-\(cartURLs != nil)-\(showSource != nil)") { if !modeChosen { await runIdleShow() } }
         .onChange(of: menu.openGreenScreen, initial: true) { _, open in
             guard open else { return }

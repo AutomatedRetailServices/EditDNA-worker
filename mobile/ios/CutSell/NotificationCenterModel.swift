@@ -52,6 +52,8 @@ final class NotificationCenterModel: ObservableObject {
             let newItems = response.notifications.filter { !seen.contains($0.notificationID) }
             items = response.notifications
             unreadCount = newItems.count
+            // 19 Dec (PO): the mascot looks at its phone and cheers when a new video is ready.
+            if newItems.contains(where: { $0.kind == "draft_ready" }) { MascotController.shared.event(.videoReady) }
             if surfaceLocalAlerts {
                 for item in newItems.prefix(3) {
                     await scheduleLocalAlert(for: item)
