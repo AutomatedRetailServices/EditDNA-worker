@@ -24,20 +24,20 @@ final class MascotDirectorTests: XCTestCase {
     func testBackSoonWavesAfterAWhileGetsUpAfterADayWalksIn() {
         XCTAssertEqual(MascotDirector.opening(now: now, lastSeen: now.addingTimeInterval(-120), isNight: false), .wave)
         XCTAssertEqual(MascotDirector.opening(now: now, lastSeen: now.addingTimeInterval(-9 * 60), isNight: true), .wave)
-        for away in [10.0 * 60, 3 * 3600, 23 * 3600] {
+        for away: TimeInterval in [600, 10_800, 82_800] {
             let c = MascotDirector.opening(now: now, lastSeen: now.addingTimeInterval(-away), isNight: false, calendar: calendar)
-            XCTAssertTrue([.nightA, .nightB].contains(c), "\(away)")
+            XCTAssertTrue([MascotClip.nightA, MascotClip.nightB].contains(c), "\(away)")
         }
         XCTAssertEqual(MascotDirector.opening(now: now, lastSeen: now.addingTimeInterval(-25 * 3600), isNight: false), .enter)
     }
 
     func testNightGetsUpAndAlternatesTakes() {
         let clip = MascotDirector.opening(now: now, lastSeen: now.addingTimeInterval(-3600), isNight: true, calendar: calendar)
-        XCTAssertTrue([.nightA, .nightB].contains(clip))
+        XCTAssertTrue([MascotClip.nightA, MascotClip.nightB].contains(clip))
         let next = MascotDirector.opening(now: now.addingTimeInterval(86_400), lastSeen: now.addingTimeInterval(86_400 - 3600), isNight: true, calendar: calendar)
         XCTAssertNotEqual(clip, next)   // the other take the next day
         // at night even after days away it gets up (it does not walk in)
-        XCTAssertTrue([.nightA, .nightB].contains(MascotDirector.opening(now: now, lastSeen: now.addingTimeInterval(-3 * 86_400), isNight: true, calendar: calendar)))
+        XCTAssertTrue([MascotClip.nightA, MascotClip.nightB].contains(MascotDirector.opening(now: now, lastSeen: now.addingTimeInterval(-3 * 86_400), isNight: true, calendar: calendar)))
     }
 
     func testTapsCycleAndNeverRepeat() {
