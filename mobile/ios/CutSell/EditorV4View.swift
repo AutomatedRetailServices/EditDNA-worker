@@ -2273,8 +2273,9 @@ struct ToolbarV4: View {
         (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first?.safeAreaInsets.bottom ?? 0
     }
 
-    /// 8 + 56 (icon 21 · 5 · label 11) + bottom padding (at least 8, or what the home indicator needs).
-    static var height: CGFloat { 8 + 50 + max(8, bottomInset - 16) }
+    /// PO 20 Dec, measured on CutAI (iPhone Pro): the bar is 97 pt high -- 8 on top, the tools (icon 24 · 5 · name),
+    /// and the home indicator's height + 5 under them, so the tools sit up off the bottom edge.
+    static var height: CGFloat { 8 + 50 + max(12, bottomInset + 5) }
     static let slot: CGFloat = 48
     static let ink = Color(fixed: 0x1A1F36)
     static let red = Color(fixed: 0xCC2945)
@@ -2338,19 +2339,19 @@ struct ToolbarV4: View {
     private func item(_ tool: EditorTool, tint: Color) -> some View {
         Button { onTap(tool) } label: {
             VStack(spacing: 5) {
+                // PO 20 Dec: every icon the same visible size (~20 pt, like CutAI's); the drawn Ed4 / Ed5 icons carry their
+                // own margin (their drawing fills 57 % of the image), so they are drawn larger to match.
                 Group {
                     if tool == .mute {
-                        Image(systemName: muted ? "speaker.wave.2" : "speaker.slash").resizable().scaledToFit()
+                        Image(systemName: muted ? "speaker.wave.2" : "speaker.slash").font(.system(size: 19, weight: .regular))
                     } else if let symbol = tool.systemIcon {
-                        Image(systemName: symbol).resizable().scaledToFit()
+                        Image(systemName: symbol).font(.system(size: 19, weight: .regular))
                     } else {
-                        Image(tool.icon).renderingMode(.template).resizable()
+                        Image(tool.icon).renderingMode(.template).resizable().frame(width: 34, height: 34)
                     }
                 }
-                .fontWeight(.medium)
                 .foregroundStyle(tint)
-                .frame(width: 18, height: 18)
-                .frame(height: 22)
+                .frame(width: 34, height: 24)
                 Text(L10n.tr(tool == .mute && muted ? "Unmute" : tool.title))
                     .font(CS.inter(10.5, .medium))
                     .foregroundStyle(tint)
