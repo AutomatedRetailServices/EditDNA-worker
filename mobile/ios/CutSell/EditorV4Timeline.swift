@@ -27,6 +27,8 @@ struct TimelineV4: View {
     @State private var scrubTime: Double?
     /// Editor v6.1 Cover: the Cover screen is open; the tile reloads its picture after Save.
     @State private var coverOpen = false
+    /// The slide that keeps going after a flick.
+    @State private var glideTimer: Timer?
     @State private var coverVersion = 0
     /// The edit's first frame, for the Cover tile before a cover is picked (like CutAI).
     @State private var firstFrame: UIImage?
@@ -408,7 +410,8 @@ struct TimelineV4: View {
                     return
                 }
                 if panStart == nil {
-                    panStart = playback.currentTime
+                    stopGlide()
+                    panStart = scrubTime ?? playback.currentTime
                     playback.pause()
                     lineDrag = true
                 }
@@ -417,7 +420,13 @@ struct TimelineV4: View {
                 lineTarget = target
                 playback.seek(to: target)
             }
-            .onEnded { _ in
+            .onEnded { value in
+                // PO 20 Dec: a flick keeps the tracks sliding after the finger lets go, slowing down (like CutAI).
+                let flick = value.predictedEndTranslation.width - value.translation.width
+                if dragAxisVertical != true, panStart != nil, abs(flick) > 24 {
+                    let from = scrubTime ?? playback.currentTime
+                    glide(from: from, to: min(max(0, from - Double(flick * 1.6 / pixelsPerSecond)), duration))
+                }
                 #if DEBUG
                 NSLog("CUTSELLB17 scrub_end t=%.2f vertical=%@", playback.currentTime, dragAxisVertical == true ? "yes" : "no")
                 #endif
@@ -430,9 +439,36 @@ struct TimelineV4: View {
                 edgeTimer?.invalidate()
                 edgeTimer = nil
                 // the line stays where the finger left it while the player lands there
-                let landing = scrubTime
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { if scrubTime == landing { scrubTime = nil } }
+                if glideTimer == nil {
+                    let landing = scrubTime
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { if scrubTime == landing, glideTimer == nil { scrubTime = nil } }
+                }
             }
+    }
+
+    /// The slide after a flick: eases out over about 0.7 s, moving the time (and the picture) as it goes.
+    private func glide(from: Double, to: Double) {
+        stopGlide()
+        let start = Date()
+        let length = 0.7
+        glideTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { timer in
+            let t = min(1, Date().timeIntervalSince(start) / length)
+            let eased = 1 - pow(1 - t, 3)
+            let now = from + (to - from) * eased
+            scrubTime = now
+            lineTarget = now
+            playback.seek(to: now)
+            if t >= 1 {
+                timer.invalidate()
+                glideTimer = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { if glideTimer == nil, scrubTime == now { scrubTime = nil } }
+            }
+        }
+    }
+
+    private func stopGlide() {
+        glideTimer?.invalidate()
+        glideTimer = nil
     }
 
     /// Two fingers zoom in and out on the same timeline (the line stays in the middle).
