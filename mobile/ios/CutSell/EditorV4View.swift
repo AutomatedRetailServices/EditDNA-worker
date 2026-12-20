@@ -2364,9 +2364,11 @@ struct ToolbarV4: View {
                     .font(.system(size: 12.5, weight: .regular))
                     .foregroundStyle(tint)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize()
             }
-            .frame(width: Self.slot, height: 62)
+            // PO 20 Dec: a long name ("Green screen") gets the room it needs, whole, never cut with "…".
+            .padding(.horizontal, 6)
+            .frame(minWidth: Self.slot, minHeight: 62, maxHeight: 62)
             .contentShape(Rectangle())
         }
         .buttonStyle(BubblePress())
