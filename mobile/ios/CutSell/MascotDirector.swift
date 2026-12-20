@@ -119,56 +119,120 @@ struct MascotStage: UIViewRepresentable {
     func updateUIView(_ view: StageView, context: Context) {}
     static func dismantleUIView(_ view: StageView, coordinator: ()) { view.stop() }
 
+    /// PO 20 Dec: no flash and no jump when the clip changes. The idle loop plays without a break on the bottom layer
+    /// (AVPlayerLooper); each one-shot plays on a layer above it that only shows once its first frame is ready, and at
+    /// its end the loop is set back to its first frame (the pose every clip ends in) before the top layer hides.
     final class StageView: UIView {
-        override class var layerClass: AnyClass { AVPlayerLayer.self }
-        private var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
-        private let player = AVQueuePlayer()
+        private let baseLayer = AVPlayerLayer()
+        private let topLayer = AVPlayerLayer()
+        private let basePlayer = AVQueuePlayer()
+        private let topPlayer = AVPlayer()
+        private var looper: AVPlayerLooper?
         private var assets: [MascotClip: URL] = [:]
         private var observer: NSObjectProtocol?
+        private var readyWatch: NSKeyValueObservation?
+        private var baseWatch: NSKeyValueObservation?
         private var nudge: Timer?
         /// The clip on screen now (nil = the idle loop).
         private(set) var current: MascotClip?
         var busy: Bool { current != nil && current != .idleAlt }
 
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            backgroundColor = .clear
+            for (layer, player) in [(baseLayer, basePlayer as AVPlayer), (topLayer, topPlayer)] {
+                layer.player = player
+                layer.videoGravity = .resizeAspectFill
+                layer.backgroundColor = UIColor.clear.cgColor
+                self.layer.addSublayer(layer)
+            }
+            basePlayer.isMuted = true
+            topPlayer.isMuted = true
+            topPlayer.actionAtItemEnd = .pause
+            setOpacity(topLayer, 0)
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            baseLayer.frame = bounds
+            topLayer.frame = bounds
+            CATransaction.commit()
+        }
+
         func start(assets: [MascotClip: URL], opening: MascotClip) {
             self.assets = assets
-            player.isMuted = true
-            player.actionAtItemEnd = .advance
-            playerLayer.player = player
-            playerLayer.videoGravity = .resizeAspectFill
-            backgroundColor = .clear
+            guard let loop = assets[.idle] else { return }
+            let item = AVPlayerItem(asset: AVURLAsset(url: loop))
+            looper = AVPlayerLooper(player: basePlayer, templateItem: item)
             observer = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] note in
-                self?.ended(note.object as? AVPlayerItem)
+                guard let self, let ended = note.object as? AVPlayerItem, ended === self.topPlayer.currentItem else { return }
+                self.oneShotEnded()
             }
+            if opening == .idle {
+                // show the loop once its first frame is there (never an empty frame)
+                setOpacity(baseLayer, 0)
+                baseWatch = baseLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
+                    guard layer.isReadyForDisplay else { return }
+                    DispatchQueue.main.async { self?.setOpacity(layer, 1); self?.baseWatch = nil }
+                }
+            } else {
+                setOpacity(baseLayer, 0)            // the opening shows first; the loop appears under it at its end
+            }
+            basePlayer.play()
             play(opening, force: true)
-            player.play()
         }
 
         /// Plays `clip` once, then the idle loop. `force` cuts whatever is on (opening / coming back).
         func play(_ clip: MascotClip, force: Bool = false) {
-            guard let url = assets[clip], let loop = assets[.idle] else { return }
             if !force && busy { return }
-            player.removeAllItems()
-            if clip == .idle {
+            guard clip != .idle, let url = assets[clip] else {
                 current = nil
-            } else {
-                current = clip
-                player.insert(item(url, tag: clip), after: nil)
+                setOpacity(baseLayer, 1)
+                scheduleNudge()
+                return
             }
-            player.insert(item(loop, tag: .idle), after: nil)
-            player.insert(item(loop, tag: .idle), after: nil)
-            player.play()
-            scheduleNudge()
+            current = clip
+            nudge?.invalidate()
+            let item = AVPlayerItem(asset: AVURLAsset(url: url))
+            readyWatch = nil
+            topPlayer.replaceCurrentItem(with: item)
+            if topLayer.opacity > 0 {
+                // already showing a one-shot: the new one replaces it in place
+                topPlayer.play()
+                return
+            }
+            readyWatch = topLayer.observe(\.isReadyForDisplay, options: [.new]) { [weak self] layer, _ in
+                guard layer.isReadyForDisplay else { return }
+                DispatchQueue.main.async {
+                    guard let self, self.topPlayer.currentItem === item else { return }
+                    self.readyWatch = nil
+                    self.topPlayer.play()
+                    self.setOpacity(self.topLayer, 1)
+                }
+            }
         }
 
-        private func ended(_ item: AVPlayerItem?) {
-            // the notification fires for every player in the app: only our tagged items count
-            guard let item, let tag = item.accessibilityLabel.flatMap(MascotClip.init(rawValue:)) else { return }
-            if tag != .idle {                       // a one-shot finished: the loop is next in the queue
-                current = nil
-                scheduleNudge()
+        private func oneShotEnded() {
+            // the loop back to its first frame (every clip ends in that pose), then the top layer hides
+            basePlayer.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    guard let self else { return }
+                    self.setOpacity(self.baseLayer, 1)
+                    self.setOpacity(self.topLayer, 0)
+                    self.topPlayer.replaceCurrentItem(with: nil)
+                    self.current = nil
+                    self.scheduleNudge()
+                }
             }
-            if let loop = assets[.idle], player.items().count < 3 { player.insert(self.item(loop, tag: .idle), after: nil) }
+        }
+
+        private func setOpacity(_ layer: CALayer, _ value: Float) {
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            layer.opacity = value
+            CATransaction.commit()
         }
 
         /// After a quiet while on the loop, one small move (then the loop again).
@@ -180,15 +244,12 @@ struct MascotStage: UIViewRepresentable {
             }
         }
 
-        private func item(_ url: URL, tag: MascotClip) -> AVPlayerItem {
-            let item = AVPlayerItem(asset: AVURLAsset(url: url))
-            item.accessibilityLabel = tag.rawValue
-            return item
-        }
-
         func stop() {
             nudge?.invalidate()
-            player.pause(); player.removeAllItems()
+            readyWatch = nil
+            baseWatch = nil
+            basePlayer.pause(); topPlayer.pause()
+            looper?.disableLooping()
             if let observer { NotificationCenter.default.removeObserver(observer) }
         }
     }
