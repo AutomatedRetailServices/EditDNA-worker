@@ -2201,31 +2201,21 @@ enum EditorTool: String, CaseIterable {
     }
 
     /// SF Symbol for the tools added on 30 Oct (the others keep their drawn icons).
-    /// Editor v6.2 (PO 20 Dec): thin line icons for every tool, like CutAI's bar.
+    /// PO 20 Dec: CutSell's own icons (the drawn Ed4 / Ed5 ones), not CutAI's.
     var systemIcon: String? {
         switch self {
         case .edit: return "scissors"
-        case .sound: return "waveform"
+        case .sound: return "music.note"
         case .text: return "textformat"
         case .duplicate: return "plus.square.on.square"
         case .greenScreen: return "person.crop.rectangle"
         case .copies: return "person.2"
         case .adjust: return "slider.horizontal.3"
-        case .extract: return "waveform.badge.plus"
+        case .extract: return "waveform"
         case .mute: return "speaker.slash"
         case .details: return "square.and.pencil"
         case .front: return "square.2.layers.3d.top.filled"
-        case .split: return "rectangle.split.2x1"
-        case .delete: return "trash"
-        case .mirror: return "arrow.left.and.right.righttriangle.left.righttriangle.right"
-        case .rotate: return "rotate.right"
-        case .overlay: return "square.on.square"
-        case .voiceOver: return "mic"
-        case .audio: return "music.note"
-        case .volume: return "speaker.wave.2"
-        case .speed: return "gauge.with.dots.needle.67percent"
-        case .captions: return "captions.bubble"
-        case .style: return "sparkles"
+        default: return nil
         }
     }
 
@@ -2283,9 +2273,9 @@ struct ToolbarV4: View {
         (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first?.safeAreaInsets.bottom ?? 0
     }
 
-    /// 6 + 51 (icon 24 · 4 · label) + bottom padding (at least 10, or what the home indicator needs).
-    static var height: CGFloat { 8 + 62 + max(10, bottomInset - 14) }
-    static let slot: CGFloat = 53
+    /// 8 + 56 (icon 21 · 5 · label 11) + bottom padding (at least 8, or what the home indicator needs).
+    static var height: CGFloat { 8 + 56 + max(8, bottomInset - 16) }
+    static let slot: CGFloat = 50
     static let ink = Color(fixed: 0x1A1F36)
     static let red = Color(fixed: 0xCC2945)
 
@@ -2325,7 +2315,8 @@ struct ToolbarV4: View {
                         item(tool, tint: active == tool ? Color(fixed: 0x1B46FA) : Self.ink)
                     }
                 }
-                .padding(.horizontal, 6)
+                // PO 20 Dec: room at both ends, so the first and last tools never touch the screen's edge.
+                .padding(.horizontal, 12)
             }
             .id(menu)
             .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -2356,19 +2347,19 @@ struct ToolbarV4: View {
                         Image(tool.icon).renderingMode(.template).resizable()
                     }
                 }
-                .fontWeight(.light)
+                .fontWeight(.medium)
                 .foregroundStyle(tint)
-                .frame(width: 25, height: 25)
-                .frame(height: 30)
+                .frame(width: 21, height: 21)
+                .frame(height: 26)
                 Text(L10n.tr(tool == .mute && muted ? "Unmute" : tool.title))
-                    .font(.system(size: 12.5, weight: .regular))
+                    .font(CS.inter(11, .medium))
                     .foregroundStyle(tint)
                     .lineLimit(1)
                     .fixedSize()
             }
             // PO 20 Dec: a long name ("Green screen") gets the room it needs, whole, never cut with "…".
-            .padding(.horizontal, 6)
-            .frame(minWidth: Self.slot, minHeight: 62, maxHeight: 62)
+            .padding(.horizontal, 4)
+            .frame(minWidth: Self.slot, minHeight: 56, maxHeight: 56)
             .contentShape(Rectangle())
         }
         .buttonStyle(BubblePress())
