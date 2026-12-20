@@ -2274,8 +2274,8 @@ struct ToolbarV4: View {
     }
 
     /// 8 + 56 (icon 21 · 5 · label 11) + bottom padding (at least 8, or what the home indicator needs).
-    static var height: CGFloat { 8 + 56 + max(8, bottomInset - 16) }
-    static let slot: CGFloat = 50
+    static var height: CGFloat { 8 + 50 + max(8, bottomInset - 16) }
+    static let slot: CGFloat = 48
     static let ink = Color(fixed: 0x1A1F36)
     static let red = Color(fixed: 0xCC2945)
 
@@ -2349,17 +2349,17 @@ struct ToolbarV4: View {
                 }
                 .fontWeight(.medium)
                 .foregroundStyle(tint)
-                .frame(width: 21, height: 21)
-                .frame(height: 26)
+                .frame(width: 18, height: 18)
+                .frame(height: 22)
                 Text(L10n.tr(tool == .mute && muted ? "Unmute" : tool.title))
-                    .font(CS.inter(11, .medium))
+                    .font(CS.inter(10.5, .medium))
                     .foregroundStyle(tint)
                     .lineLimit(1)
                     .fixedSize()
             }
             // PO 20 Dec: a long name ("Green screen") gets the room it needs, whole, never cut with "…".
             .padding(.horizontal, 4)
-            .frame(minWidth: Self.slot, minHeight: 56, maxHeight: 56)
+            .frame(minWidth: Self.slot, minHeight: 50, maxHeight: 50)
             .contentShape(Rectangle())
         }
         .buttonStyle(BubblePress())
