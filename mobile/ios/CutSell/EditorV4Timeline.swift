@@ -19,9 +19,14 @@ struct TimelineV4: View {
     var compact = false
 
     @State private var dragStartTime: Double?
-    /// PO 21 Nov (Figma 14d): the time at the left of the tracks; the play line moves over them.
-    @State private var viewStart: Double = 0
+    /// Editor v6.1 (PO 19 Dec, like CutAI): the play line stands still in the middle and the tracks slide under it;
+    /// a finger sliding the tracks moves the time. (Replaces PO 21 Nov's moving line, Figma 14d.)
     @State private var panStart: Double?
+    /// Where the line is while a finger slides the tracks (the player may still be catching up).
+    @State private var scrubTime: Double?
+    /// Editor v6.1 Cover: the Cover screen is open; the tile reloads its picture after Save.
+    @State private var coverOpen = false
+    @State private var coverVersion = 0
     /// A finger is moving the play line.
     @State private var lineDrag = false
     @State private var tracksWidth: CGFloat = 300
@@ -74,8 +79,8 @@ struct TimelineV4: View {
 
     static let minZoom: CGFloat = 6
     static let maxZoom: CGFloat = 240
-    /// Where the cursor stands (right after the icon column), as in the Figma.
-    static let cursorX: CGFloat = 54
+    /// The tracks use the whole width (the row names and icons slide with them, before 0:00, like CutAI).
+    static let cursorX: CGFloat = 0
 
     // Rows, measured from the top of the timeline area (Figma y 615).
     private static let videoBandY: CGFloat = 37
@@ -96,22 +101,23 @@ struct TimelineV4: View {
             let pps = pixelsPerSecond
             let height = timelineHeight
             let scrollY = min(rowScroll, maxRowScroll)
-            // PO 21 Nov (Figma 14d): the play line moves over the tracks (it stood still in the middle while the
-            // tracks slid, CapCut style); the tracks show the time from `viewStart` on.
-            let start = viewStart
-            let x: (Double) -> CGFloat = { seconds in Self.cursorX + CGFloat(seconds - start) * pps }
-            let cursorAt = x(now)
+            // Editor v6.1 (like CutAI): the line in the middle, the tracks slide under it.
+            let shownNow = scrubTime ?? now
+            let center = Self.playheadX(width: width)
+            let x: (Double) -> CGFloat = { seconds in center + CGFloat(seconds - shownNow) * pps }
+            let cursorAt = center
             ZStack(alignment: .topLeading) {
                 Color(fixed: 0xE9ECF1)             // White Indigo timeline: light grey
                 timeLabel(now).offset(x: 16, y: 6)
                 ruler(width: width, x: x).offset(y: 24)
-                band(width: width, y: Self.videoBandY, height: 56)
+                band(width: width, y: Self.videoBandY, height: 56, left: x(0))
+                videoRowHeader(x0: x(0))
 
                 // Rows under the video row (voice · sounds · overlay layers), sliding up and down.
                 ZStack(alignment: .topLeading) {
                     ForEach(Array(rows.enumerated()), id: \.element) { index, row in
                         let y = CGFloat(index) * Self.rowHeight
-                        band(width: width, y: y, height: Self.rowHeight)
+                        band(width: width, y: y, height: Self.rowHeight, left: x(0))
                         lowerRow(row, width: width, x: x)
                             .offset(y: y + 3)
                     }
@@ -136,7 +142,7 @@ struct TimelineV4: View {
                 plusButton(action: onAddVideo, label: "Add video")
                     .offset(x: width - 34, y: Self.videoY + 13)
 
-                rowIcons(scrollY: scrollY, height: height)
+                rowIcons(scrollY: scrollY, height: height, x0: x(0))
 
                 // The play line (Figma 14d): from the ruler down to the last row shown, with a handle on top.
                 if cursorAt >= Self.cursorX - 1, cursorAt <= width + 1 {
@@ -144,11 +150,8 @@ struct TimelineV4: View {
                         .frame(width: 2, height: height - Self.videoBandY + 4)
                         .offset(x: cursorAt - 1, y: Self.videoBandY - 9)
                         .allowsHitTesting(false)
-                    RoundedRectangle(cornerRadius: 4).fill(CS.wiInk)
-                        .frame(width: 12, height: 16)
-                        .shadow(color: .black.opacity(0.18), radius: 1.5, y: 1)
-                        .offset(x: cursorAt - 6, y: Self.videoBandY - 16)
-                        .scaleEffect(lineDrag ? 1.15 : 1, anchor: .center)
+                    Color.clear.frame(width: 2, height: 2)
+                        .offset(x: cursorAt - 1, y: Self.videoBandY - 9)
                         .allowsHitTesting(false)
                         .accessibilityIdentifier("timelinePlayLine")
                 }
@@ -160,12 +163,6 @@ struct TimelineV4: View {
             .simultaneousGesture(zoom)
             .onAppear { tracksWidth = max(40, width - Self.cursorX) }
             .onChange(of: width) { _, new in tracksWidth = max(40, new - Self.cursorX) }
-        }
-        .onChange(of: playback.currentTime) { _, now in
-            // The line stays on screen: while playing the tracks turn the page at the right side; a jump from
-            // elsewhere (undo, a tap on a clip) brings the line back into view. Not while a finger moves things.
-            guard !lineDrag, panStart == nil else { return }
-            viewStart = TimelineViewport.follow(viewStart: viewStart, now: now, visible: visibleSeconds, duration: duration)
         }
         .frame(height: timelineHeight)
         .overlay(alignment: .top) { Rectangle().fill(CS.wiBorder).frame(height: 1).offset(y: -1) }
@@ -179,6 +176,12 @@ struct TimelineV4: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timelineV4")
         .accessibilityValue(String(format: "view %.1f line %.1f", viewStart, lineTarget ?? playback.currentTime))
+        .fullScreenCover(isPresented: $coverOpen) {
+            CoverEditorView(projectID: model.project.projectID, item: playback.player.currentItem, duration: duration) {
+                coverOpen = false
+                coverVersion += 1
+            }
+        }
     }
 
     @ViewBuilder
@@ -217,10 +220,15 @@ struct TimelineV4: View {
         }
     }
 
+    /// The time at the left edge of the tracks (the line stands in the middle).
+    private var viewStart: Double {
+        (scrubTime ?? playback.currentTime) - Double(Self.playheadX(width: tracksWidth) / pixelsPerSecond)
+    }
+
     /// Time shown at the cursor's resting place: the playhead, but never so far that the cut's end
     /// leaves the right part of the timeline (the room before the video "+").
     /// Where the white line stands: the middle of the tracks (right of the icon column), as in CapCut.
-    static func playheadX(width: CGFloat) -> CGFloat { cursorX + max(0, width - cursorX) / 2 }
+    static func playheadX(width: CGFloat) -> CGFloat { (cursorX + max(0, width - cursorX) / 2).rounded() }
 
     private var visibleSeconds: Double {
         TimelineViewport.visibleSeconds(tracksWidth: tracksWidth, pixelsPerSecond: pixelsPerSecond)
@@ -231,10 +239,12 @@ struct TimelineV4: View {
         return min(now, max(0, duration - visible))
     }
 
-    private func band(width: CGFloat, y: CGFloat, height: CGFloat) -> some View {
-        Rectangle().fill(Color(fixed: 0xDDE1E8))
-            .frame(width: max(0, width - Self.cursorX), height: height)
-            .offset(x: Self.cursorX, y: y)
+    /// A row's grey lane, from 0:00 (`left`) to the right edge.
+    private func band(width: CGFloat, y: CGFloat, height: CGFloat, left: CGFloat) -> some View {
+        let from = max(0, left)
+        return Rectangle().fill(Color(fixed: 0xDDE1E8))
+            .frame(width: max(0, width - from), height: height)
+            .offset(x: from, y: y)
             .allowsHitTesting(false)
     }
 
@@ -259,21 +269,64 @@ struct TimelineV4: View {
         .accessibilityLabel(label)
     }
 
-    // MARK: Row icons (column at the left edge)
+    // MARK: Row names and icons (before 0:00, sliding with the tracks, like CutAI)
 
-    private func rowIcons(scrollY: CGFloat, height: CGFloat) -> some View {
+    /// Editor v6.1 (Figma 3308:123): "Video sound" (tap = sound on / off) and the Cover tile, left of the video row.
+    private func videoRowHeader(x0: CGFloat) -> some View {
         let muted = model.videoTrackVolume <= 0.001
+        return ZStack(alignment: .topLeading) {
+            Button(action: onToggleVideoSound) {
+                VStack(spacing: 2) {
+                    Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(muted ? CS.error : Color(fixed: 0x1A1F36))
+                        .frame(height: 20)
+                    Text(L10n.tr(muted ? "Sound\noff" : "Video\nsound"))
+                        .font(CS.inter(11, .medium)).foregroundStyle(CS.wiSecondary)
+                        .multilineTextAlignment(.center).lineLimit(2)
+                }
+                .frame(width: 62, height: 56)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .offset(x: x0 - 135, y: Self.videoBandY)
+            .accessibilityLabel(L10n.tr(muted ? "Turn the video sound on" : "Video sound"))
+            .accessibilityIdentifier("rowVideoSound")
+            .accessibilityValue(muted ? "off" : "on")
+            Button { playback.pause(); coverOpen = true } label: {
+                ZStack {
+                    if let cover = coverPicture {
+                        Image(uiImage: cover).resizable().scaledToFill()
+                    } else {
+                        Color(fixed: 0x1A1F36)
+                    }
+                    Color.black.opacity(0.35)
+                    VStack(spacing: 3) {
+                        Image(systemName: "pencil").font(.system(size: 12, weight: .bold))
+                        Text(L10n.tr("Cover")).font(CS.inter(11, .semibold))
+                    }
+                    .foregroundStyle(Color(fixed: 0xFFFFFF))
+                }
+                .frame(width: 49, height: 54)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .offset(x: x0 - 72, y: Self.videoBandY + 1)
+            .accessibilityIdentifier("timelineCover")
+        }
+        .opacity(x0 > 8 ? 1 : 0)
+        .allowsHitTesting(x0 > 8)
+    }
+
+    /// The cover picked for this cut (or the first frame of the strip when there is none yet).
+    private var coverPicture: UIImage? {
+        _ = coverVersion
+        return CoverStore.image(model.project.projectID)
+    }
+
+    private func rowIcons(scrollY: CGFloat, height: CGFloat, x0: CGFloat) -> some View {
         let layers = rows.filter { if case .layer = $0 { return true } else { return false } }.count
         return ZStack(alignment: .topLeading) {
-            rowIcon("Ed4RowSpeaker", label: muted ? "Turn the video sound on" : "Video sound", action: onToggleVideoSound)
-                .overlay {
-                    if muted {
-                        Rectangle().fill(CS.error).frame(width: 2, height: 24).rotationEffect(.degrees(-45)).allowsHitTesting(false)
-                    }
-                }
-                .offset(x: 12, y: 49)
-                .accessibilityIdentifier("rowVideoSound")
-                .accessibilityValue(muted ? "off" : "on")
             ZStack(alignment: .topLeading) {
                 ForEach(Array(rows.enumerated()), id: \.element) { index, row in
                     Group {
@@ -283,9 +336,9 @@ struct TimelineV4: View {
                         case .sounds:
                             Image(systemName: "music.note").font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(CS.wiInk)
-                                .frame(width: 32, height: 32)
+                                .frame(width: 30, height: 30)
                                 .background(Color(fixed: 0xFFFFFF), in: RoundedRectangle(cornerRadius: 8))
-                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(fixed: 0xC9CFD9), lineWidth: 1))
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(fixed: 0xE0E5EC), lineWidth: 1))
                                 .accessibilityLabel(L10n.tr("Sounds"))
                         case .layer(let layer):
                             rowIcon("Ed4RowLayers", label: "Overlay layer \(layer + 1)", action: onAddOverlay)
@@ -294,23 +347,25 @@ struct TimelineV4: View {
                                 }
                         }
                     }
-                    .offset(x: 12, y: CGFloat(index) * Self.rowHeight + 2)
+                    .offset(x: x0 - 52, y: CGFloat(index) * Self.rowHeight + 3)
                 }
             }
             .offset(y: Self.lowerTop - scrollY)
             .mask(alignment: .topLeading) {
-                Rectangle().frame(width: 60, height: max(0, height - Self.lowerTop)).offset(y: Self.lowerTop)
+                Rectangle().frame(width: max(0, x0 - 8), height: max(0, height - Self.lowerTop)).offset(y: Self.lowerTop)
             }
         }
+        .opacity(x0 > 8 ? 1 : 0)
+        .allowsHitTesting(x0 > 8)
     }
 
     private func rowIcon(_ image: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(image).renderingMode(.template).resizable().frame(width: 18, height: 18)
+            Image(image).renderingMode(.template).resizable().frame(width: 16, height: 16)
                 .foregroundStyle(CS.wiInk)
-                .frame(width: 32, height: 32)
+                .frame(width: 30, height: 30)
                 .background(Color(fixed: 0xFFFFFF), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(fixed: 0xC9CFD9), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(fixed: 0xE0E5EC), lineWidth: 1))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -318,39 +373,30 @@ struct TimelineV4: View {
 
     // MARK: Gestures
 
-    /// PO 21 Nov (Figma 14d): a finger on the play line (or on the time ruler) moves the line to any point; a finger
-    /// elsewhere slides the tracks without changing the time; up / down slides the rows under the video.
+    /// Editor v6.1 (PO 19 Dec, like CutAI): a finger sliding the tracks sideways moves the time under the still line in
+    /// the middle; up / down over the rows under the video slides them (when there are more).
     private var scrub: some Gesture {
         DragGesture(minimumDistance: 6)
             .onChanged { value in
                 guard keyframeDrag == nil else { return }
                 if dragAxisVertical == nil {
-                    let lineX = Self.cursorX + CGFloat(playback.currentTime - viewStart) * pixelsPerSecond
-                    let onRuler = value.startLocation.y < Self.videoBandY
-                    if TimelineViewport.grabsLine(startX: value.startLocation.x, lineX: lineX, onRuler: onRuler) {
-                        dragAxisVertical = false
-                        lineDrag = true
-                        playback.pause()
-                    } else {
-                        // Up / down over the rows under the video slides them (when there are more).
-                        dragAxisVertical = abs(value.translation.height) > abs(value.translation.width)
-                            && value.startLocation.y > Self.lowerTop && maxRowScroll > 0
-                    }
+                    dragAxisVertical = abs(value.translation.height) > abs(value.translation.width)
+                        && value.startLocation.y > Self.lowerTop && maxRowScroll > 0
                 }
                 if dragAxisVertical == true {
                     if rowScrollStart == nil { rowScrollStart = rowScroll }
                     rowScroll = max(0, min(maxRowScroll, (rowScrollStart ?? 0) - value.translation.height))
                     return
                 }
-                if lineDrag {
-                    lineFingerX = value.location.x - Self.cursorX
-                    moveLineToFinger()
-                    startEdgeSlide()
-                    return
+                if panStart == nil {
+                    panStart = playback.currentTime
+                    playback.pause()
+                    lineDrag = true
                 }
-                if panStart == nil { panStart = viewStart }
-                viewStart = TimelineViewport.clamp((panStart ?? 0) - Double(value.translation.width / pixelsPerSecond),
-                                                   duration: duration, visible: visibleSeconds)
+                let target = min(max(0, (panStart ?? 0) - Double(value.translation.width / pixelsPerSecond)), duration)
+                scrubTime = target
+                lineTarget = target
+                playback.seek(to: target)
             }
             .onEnded { _ in
                 #if DEBUG
@@ -364,45 +410,18 @@ struct TimelineV4: View {
                 lineFingerX = nil
                 edgeTimer?.invalidate()
                 edgeTimer = nil
+                // the line stays where the finger left it while the player lands there
+                let landing = scrubTime
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { if scrubTime == landing { scrubTime = nil } }
             }
     }
 
-    /// The line goes to the time under the finger.
-    private func moveLineToFinger() {
-        guard let fx = lineFingerX else { return }
-        let target = TimelineViewport.time(atX: min(max(0, fx), tracksWidth), viewStart: viewStart,
-                                           pixelsPerSecond: pixelsPerSecond, duration: duration)
-        lineTarget = target
-        playback.seek(to: target)
-    }
-
-    /// PO 21 Nov (build 107): holding the line near a side slides the tracks along (even with the finger still), so any
-    /// second of the cut can be reached by dragging the line.
-    private func startEdgeSlide() {
-        guard edgeTimer == nil else { return }
-        let dt = 1.0 / 30
-        edgeTimer = Timer.scheduledTimer(withTimeInterval: dt, repeats: true) { _ in
-            Task { @MainActor in
-                guard lineDrag, let fx = lineFingerX else { return }
-                let slide = TimelineViewport.edgeSlide(fingerX: fx, tracksWidth: tracksWidth, visible: visibleSeconds, dt: dt)
-                guard slide != 0 else { return }
-                viewStart = TimelineViewport.clamp(viewStart + slide, duration: duration, visible: visibleSeconds)
-                moveLineToFinger()
-            }
-        }
-    }
-
-    /// Two fingers zoom in and out on the same timeline.
+    /// Two fingers zoom in and out on the same timeline (the line stays in the middle).
     private var zoom: some Gesture {
         MagnificationGesture()
             .onChanged { scale in
                 if zoomStart == nil { zoomStart = pixelsPerSecond }
-                let lineOffset = CGFloat(playback.currentTime - viewStart) * pixelsPerSecond
                 pixelsPerSecond = max(Self.minZoom, min(Self.maxZoom, (zoomStart ?? 30) * scale))
-                // The play line keeps its place on screen while zooming.
-                viewStart = TimelineViewport.startKeepingLine(now: playback.currentTime, lineOffset: lineOffset,
-                                                              pixelsPerSecond: pixelsPerSecond, duration: duration,
-                                                              visible: visibleSeconds)
             }
             .onEnded { _ in zoomStart = nil }
     }
@@ -417,7 +436,7 @@ struct TimelineV4: View {
             ForEach(first...max(first, last), id: \.self) { index in
                 let seconds = Double(index) * step
                 let px = x(seconds)
-                if seconds <= duration + 0.01, px > 38 + 12, px < width - 14 {
+                if seconds <= duration + 0.01, px > 14, px < width - 14 {
                     Text(EditorTime.clock(seconds))
                         .font(CS.inter(10, .medium)).monospacedDigit()
                         .foregroundStyle(CS.wiSecondary)
@@ -425,7 +444,7 @@ struct TimelineV4: View {
                         .position(x: px, y: 6)
                 }
                 let mid = x(seconds + step / 2)
-                if seconds + step / 2 <= duration, mid > 44, mid < width - 4 {
+                if seconds + step / 2 <= duration, mid > 8, mid < width - 4 {
                     Text(L10n.tr("•")).font(.system(size: 8, weight: .bold)).foregroundStyle(CS.wiSecondary)
                         .position(x: mid, y: 6)
                 }

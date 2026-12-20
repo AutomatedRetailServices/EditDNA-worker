@@ -30,6 +30,8 @@ enum EditorPanelKind: Equatable {
     case background
     /// Duplícate con Selly (10 Dec, Figma 3234:219): "Your copies".
     case copies
+    /// Editor v6.1 (PO 19 Dec, Figma 3308:513): Brightness, Contrast, Saturation, Warmth, Vignette of the whole video.
+    case adjust
 
     /// Card height (Figma); the video gets smaller by this much.
     func height(isVideoOverlay: Bool = true) -> CGFloat {
@@ -43,6 +45,7 @@ enum EditorPanelKind: Equatable {
         case .audio: return 230
         case .background: return 250
         case .copies: return 244
+        case .adjust: return 330
         }
     }
 }

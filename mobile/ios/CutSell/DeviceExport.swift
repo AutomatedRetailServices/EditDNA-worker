@@ -763,6 +763,8 @@ struct ExportFramePlan {
     var greenScreen = false
     /// Auto-anuncio: the progress bar's whole length (the edit's duration), nil = no bar.
     var progressBar: Double? = nil
+    /// Editor v6.1 Cover (PO 19 Dec): the picture drawn as the video's first frame, nil = the video's own.
+    var cover: UIImage? = nil
 
     @MainActor
     static func make(model: DraftEditorViewModel, timeline: ExportTimeline, fps: Int) -> ExportFramePlan {
@@ -802,6 +804,7 @@ struct ExportFramePlan {
         var plan = ExportFramePlan(fps: fps, frames: frames, cues: cues)
         if let uri = model.colorFilterURI { plan.cube = ColorFilterStore.shared.cube(for: uri) }
         plan.grade = model.colorAdjust
+        plan.cover = CoverStore.image(model.project.projectID)
         return plan
     }
 
@@ -827,6 +830,7 @@ final class ExportFrameRenderer: @unchecked Sendable {
     private var overlayFrames: [String: UIImage] = [:]
     private var generators: [String: AVAssetImageGenerator] = [:]
     private var photos: [String: UIImage] = [:]
+    private var coverImage: CIImage?
 
     private let look: GreenScreenLook?
 
@@ -838,6 +842,13 @@ final class ExportFrameRenderer: @unchecked Sendable {
         let W = size.width, H = size.height
         let params = plan.params(at: time)
         let frame = CGRect(x: 0, y: 0, width: W, height: H)
+        // Editor v6.1 Cover: the first frame is the cover (what TikTok, Reels and Shorts show before it plays).
+        if time < 1 / Double(max(1, plan.fps)) - 1e-6, let cover = plan.cover,
+           let picture = coverImage ?? CoverStore.frame(cover, size: size) {
+            coverImage = picture
+            context.render(picture, to: output, bounds: frame, colorSpace: colorSpace)
+            return
+        }
         var image = CIImage(color: CIColor(red: 0, green: 0, blue: 0)).cropped(to: frame)
         let black = image
         func coloured(_ buffer: CVPixelBuffer, _ transform: CGAffineTransform) -> CIImage {

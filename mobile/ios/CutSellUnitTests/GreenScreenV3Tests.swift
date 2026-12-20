@@ -52,8 +52,8 @@ final class GreenScreenV3Tests: XCTestCase {
         GreenScreenChoice.markProject("gs-test")
         XCTAssertTrue(GreenScreenChoice.isProject("gs-test"))
         XCTAssertFalse(GreenScreenChoice.isProject("other"))
-        XCTAssertEqual(EditorTool.row(.main), [.edit, .sound, .text, .captions, .overlay, .greenScreen, .style],
-                       "Figma 3223:2: its own Green screen button")
+        XCTAssertEqual(EditorTool.row(.main), [.edit, .sound, .text, .captions, .overlay, .greenScreen, .adjust, .extract, .style],
+                       "Figma 3223:2: its own Green screen button (+ Adjust and Extract, Editor v6.1 Figma 3308:123)")
         XCTAssertFalse(EditorTool.row(.main, captions: false).contains(.captions))
         XCTAssertEqual(EditorTool.greenScreen.title, "Green screen")
     }

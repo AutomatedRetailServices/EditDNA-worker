@@ -69,10 +69,14 @@ struct EditorV4View: View {
     @State private var keyPendingTime: Double = 0
     @State private var keyGestureBase: TransformValue?
     @State private var lastVideoTap = Date.distantPast
+    /// Editor v6.1 Extract is making the sound file.
+    @State private var extracting = false
     /// The last moment the fingers framed the video (a tap right after is part of that gesture).
     @State private var lastFraming = Date.distantPast
 
     private var duration: Double { max(0.1, playback.duration > 0 ? playback.duration : model.timelineDuration) }
+    static let previewTop: CGFloat = 17
+    static let previewMax: CGFloat = 409
 
     /// Rebuild the preview when what it plays changes (the predicted draft included, so it follows at once).
     private var previewKey: String {
@@ -102,12 +106,13 @@ struct EditorV4View: View {
             GeometryReader { geo in
                 // The video keeps its size whatever is open below it (Figma: 266 x 472 on a 390 x 844
                 // iPhone); the timeline, a menu or the voice-over panel use the space under the controls.
-                let previewHeight = max(200, min(472, geo.size.height - 48 - 8 - reservedBelowVideo))
+                // Editor v6.1 (Figma 3308:123): the video is 409 pt high at most, with ‹ / Export beside it.
+                let previewHeight = max(200, min(Self.previewMax, geo.size.height - Self.previewTop - reservedBelowVideo))
                 VStack(spacing: 0) {
-                    header
                     preview
                         .frame(height: previewHeight)
-                        .padding(.top, 8)
+                        .overlay(alignment: .top) { header }
+                        .padding(.top, Self.previewTop)
                     if showsControls {
                         controlsRow
                             .padding(.top, 9)
@@ -129,7 +134,7 @@ struct EditorV4View: View {
                 GeometryReader { geo in
                 // Figma 1120:4: the sheet starts right under the 472 pt video (nothing of the editor between them);
                 // the taller record step (1119:2316) overlaps the video's bottom.
-                let videoBottom = 48 + 8 + max(200, min(472, geo.size.height - 48 - 8 - VoiceOverSheetV5.height(.review)))
+                let videoBottom = Self.previewTop + max(200, min(Self.previewMax, geo.size.height - Self.previewTop - VoiceOverSheetV5.height(.review)))
                 let sheetHeight = max(VoiceOverSheetV5.height(recorder.recordedURL != nil ? .review : .record), geo.size.height - videoBottom)
                 VStack(spacing: 0) {
                     Color.black.opacity(0.001)
@@ -697,47 +702,57 @@ struct EditorV4View: View {
 
     // MARK: Header (no logo)
 
+    /// Editor v6.1 (PO 19 Dec, Figma 3308:123, CutAI's layout): ‹ and the cut's name at the left of the video,
+    /// Export and the quality at its right; nothing above the video.
     private var header: some View {
-        HStack(spacing: 0) {
-            Button { dismiss() } label: {
-                EditorBackButton().frame(width: 46, height: 47)
+        HStack(alignment: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Color(fixed: 0x1A1F36))
+                        .frame(width: 57, height: 33)
+                        .background(Color(fixed: 0xFFFFFF), in: Capsule())
+                        .shadow(color: Color(fixed: 0x1A2650, opacity: 0.12), radius: 4, y: 2)
+                }
+                .buttonStyle(BubblePress())
+                .accessibilityLabel(L10n.tr("Back"))
+                Button {
+                    newTitle = shownTitle
+                    renaming = true
+                } label: {
+                    Text(L10n.tr("\(shownTitle) ✎"))
+                        .font(CS.inter(11, .semibold))
+                        .foregroundStyle(CS.wiSecondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .frame(width: 64, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("editorTitle")
             }
-            .accessibilityLabel(L10n.tr("Back"))
-            Button {
-                newTitle = shownTitle
-                renaming = true
-            } label: {
-                Text(L10n.tr("\(shownTitle) ✎"))
-                    .font(CS.inter(14, .semibold))
-                    .foregroundStyle(CS.wiInk)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: 124, alignment: .leading)
+            Spacer(minLength: 0)
+            VStack(alignment: .center, spacing: 7) {
+                // 22 Oct: the export settings open; the video is made on this iPhone from the original.
+                Button {
+                    playback.pause()
+                    if GreenScreenChoice.isProject(project.projectID) { greenScreenExport = true } else { showExport = true }
+                } label: {
+                    Text(L10n.tr("Export"))
+                        .font(CS.inter(15, .bold))
+                        .foregroundStyle(Color(fixed: 0xFFFFFF))
+                        .frame(width: 64, height: 34)
+                        .background(LinearGradient(colors: [Color(fixed: 0x4D8CFF), Color(fixed: 0x1B46FA)],
+                                                   startPoint: .top, endPoint: .bottom), in: Capsule())
+                        .shadow(color: Color(fixed: 0x1A2650, opacity: 0.12), radius: 4, y: 2)
+                }
+                .buttonStyle(BubblePress())
+                .accessibilityIdentifier("editorExport")
+                ExportQualityMenu(settings: $exportSettings, info: deviceExport.info)
             }
-            .buttonStyle(.plain)
-            .padding(.leading, 4)
-            .accessibilityIdentifier("editorTitle")
-            Spacer(minLength: 6)
-            ExportQualityMenu(settings: $exportSettings, info: deviceExport.info)
-            // 22 Oct: the export settings open; the video is made on this iPhone from the original.
-            Button {
-                playback.pause()
-                if GreenScreenChoice.isProject(project.projectID) { greenScreenExport = true } else { showExport = true }
-            } label: {
-                Text(L10n.tr("Export"))
-                    .font(CS.inter(14, .semibold))
-                    .foregroundStyle(Color(fixed: 0xFFFFFF))
-                    .shadow(color: Color(fixed: 0x000000, opacity: 0.16), radius: 0, x: 0, y: 1.5)
-                    .frame(width: 78, height: 34)
-                    .softPuff(.blue, in: Capsule())
-            }
-            .buttonStyle(BubblePress())
-            .padding(.leading, 8)
-            .accessibilityIdentifier("editorExport")
         }
-        .padding(.leading, 8)
+        .padding(.leading, 12)
         .padding(.trailing, 12)
-        .frame(height: 48)
+        .padding(.top, 4)
     }
 
     private var shownTitle: String { displayTitle ?? CutNaming.readable(project: project) }
@@ -812,8 +827,8 @@ struct EditorV4View: View {
     private func videoCard(size: CGSize) -> some View {
         videoStack(size: size)
             .frame(width: size.width, height: size.height)
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Self.borderGradient, lineWidth: 2))
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Self.borderGradient, lineWidth: 2))
             .contentShape(Rectangle())
             .onTapGesture { videoTapped() }
             .accessibilityElement(children: .contain)
@@ -1180,7 +1195,7 @@ struct EditorV4View: View {
                 control("Ed4CtlExpand", "Full screen") { fullScreen = true }
                 Spacer()
             }
-            .padding(.leading, 12)
+            .padding(.leading, 13)
             Button { playback.togglePlayback() } label: {
                 Group {
                     if playback.isPlaying {
@@ -1208,13 +1223,14 @@ struct EditorV4View: View {
                 if showKeyArrows {
                     arrow("chevron.right", "Next keyframe", id: "editorKeyNext") { jumpKeyframe(forward: true) }
                 }
+                // Editor v6.1 (Figma 3308:123): ◇ · ↶ · ↷ about 51 pt apart, like CutAI.
                 control("Ed4CtlUndo", "Undo") { Task { await model.undo() } }
                     .accessibilityIdentifier("editorUndo")
-                    .padding(.leading, 0)
+                    .padding(.leading, 14)
                 control("Ed4CtlRedo", "Redo") { Task { await model.redo() } }
-                    .padding(.leading, -4)
+                    .padding(.leading, 15)
             }
-            .padding(.trailing, 10)
+            .padding(.trailing, 15)
         }
         .frame(height: 24)
     }
@@ -1537,9 +1553,9 @@ struct EditorV4View: View {
                     }
                 }
                 if case .style = panel {} else { Spacer(minLength: 0) }
-                ToolbarV4(active: activeTool, menu: toolMenu, captions: !GreenScreenChoice.isProject(project.projectID),
-                          copies: model.hasCopies,
-                          onBack: { toolMenu = .main; card = nil }) { tool in toolTapped(tool) }
+                ToolbarV4(active: activeTool, menu: shownToolMenu, captions: !GreenScreenChoice.isProject(project.projectID),
+                          copies: model.hasCopies, muted: selectionMuted,
+                          onBack: { toolBack() }) { tool in toolTapped(tool) }
             }
             // White Indigo: the timeline's light grey reaches the toolbar (no white gap); panels stay white.
             .background(timelineShown ? Color(fixed: 0xE9ECF1, opacity: 0.72) : Color(fixed: 0xFFFFFF, opacity: 0.7))
@@ -1565,6 +1581,8 @@ struct EditorV4View: View {
                               onClose: { closeCard() })
         case .background:
             GreenScreenPanelV3(model: model, onClose: { closeCard() })
+        case .adjust:
+            AdjustPanelV6(model: model, onClose: { closeCard() })
         case .copies:
             CopiesPanel(model: model, selected: $copySelected, onClose: { closeCard() })
         case .overlay(let id):
@@ -1623,14 +1641,11 @@ struct EditorV4View: View {
         withAnimation(.easeOut(duration: 0.2)) { card = card == kind ? nil : kind }
     }
 
-    private func closeCard(keepSelection: Bool = false) {
-        let closing = card
+    /// Editor v6.1: closing a panel keeps the item selected (its tools stay in the toolbar; ‹ deselects).
+    private func closeCard(keepSelection: Bool = true) {
         withAnimation(.easeOut(duration: 0.2)) { card = nil }
         guard !keepSelection else { return }
-        switch closing {
-        case .overlay, .voice, .sound: selection = nil
-        default: break
-        }
+        selection = nil
     }
 
     /// Selecting an overlay, a voice-over or a sound opens its panel; selecting something else closes it.
@@ -1638,15 +1653,14 @@ struct EditorV4View: View {
     private func selectionChanged(_ newValue: EditorSelection?) {
         if card == .volume { return }
         withAnimation(.easeOut(duration: 0.2)) {
-            switch newValue {
-            case .overlay(let id, isText: false): card = .overlay(id)
-            case .voiceOver(let id): card = .voice(id)
-            case .sound(let id): card = .sound(id)
-            default:
-                switch card {
-                case .overlay, .voice, .sound: card = nil
-                default: break
-                }
+            // Editor v6.1 (PO 19 Dec, like CutAI): selecting shows the item's tools in the toolbar; its panel opens
+            // with "Edit". Another selection (or none) closes the panel of the one before.
+            switch (newValue, card) {
+            case (.overlay(let id, isText: false)?, .overlay(let open)?) where id == open: break
+            case (.voiceOver(let id)?, .voice(let open)?) where id == open: break
+            case (.sound(let id)?, .sound(let open)?) where id == open: break
+            case (_, .overlay?), (_, .voice?), (_, .sound?): card = nil
+            default: break
             }
         }
     }
@@ -1663,6 +1677,7 @@ struct EditorV4View: View {
             case .overlayAdd, .overlay: return .overlay
             case .background: return .greenScreen
             case .copies: return .copies
+            case .adjust: return .adjust
             case .voice: return .voiceOver
             case .audio, .sound: return .audio
             case .volume: return .volume
@@ -1741,8 +1756,51 @@ struct EditorV4View: View {
 
     // MARK: Actions
 
+    /// Editor v6.1: the toolbar row in view -- the selected item's tools, or the main / Edit / Audio row.
+    private var shownToolMenu: ToolMenu {
+        if let row = SelectedRow(selection, isVideoOverlay: { id in model.overlaysOnScreen.first { $0.id == id }?.kind == .video }) {
+            return .selected(row)
+        }
+        return toolMenu
+    }
+
+    private var selectionMuted: Bool {
+        let target = model.volumeTarget(for: selection)
+        return target != .whole && model.isMuted(target)
+    }
+
+    private func toolBack() {
+        if case .selected = shownToolMenu {
+            selection = nil
+        } else {
+            toolMenu = .main
+        }
+        card = nil
+    }
+
     private func toolTapped(_ tool: EditorTool) {
         switch tool {
+        case .adjust:
+            playback.pause()
+            openCard(.adjust)
+        case .extract: Task { await extractVideoSound() }
+        case .mute:
+            let target = model.volumeTarget(for: selection)
+            guard target != .whole else { return }
+            let mute = !model.isMuted(target)
+            model.setMuted(target, mute)
+            show(.message(mute ? "Sound off · tap ↶ to undo" : "Sound on · tap ↶ to undo", undo: true))
+        case .details:
+            switch selection {
+            case .overlay(let id, isText: false)?: openCard(.overlay(id))
+            case .voiceOver(let id)?: openCard(.voice(id))
+            case .sound(let id)?: openCard(.sound(id))
+            default: break
+            }
+        case .front:
+            if case .overlay(let id, isText: false)? = selection, model.bringOverlayToFront(id: id) != nil {
+                show(.message("Brought to the front · tap ↶ to undo", undo: true))
+            }
         case .split: Task { await split() }
         case .delete: Task { await delete() }
         case .mirror:
@@ -1906,6 +1964,24 @@ struct EditorV4View: View {
         }
     }
 
+    /// Editor v6.1 Extract (like CutAI): the video's own sound goes to its own row (sounds), the video goes silent.
+    private func extractVideoSound() async {
+        playback.pause()
+        guard !extracting else { return }
+        extracting = true
+        defer { extracting = false }
+        show(.message("Extracting the video's sound…"))
+        do {
+            let file = try await VideoSoundExtractor.extract(model: model)
+            if await model.addRecordedVoiceOver(fileURL: file, at: 0, music: true) != .failed {
+                await model.setVideoVolume(0).value
+                show(.message("Sound extracted to its own row · the video's sound is off"))
+            }
+        } catch {
+            show(.message(error.localizedDescription))
+        }
+    }
+
     private func delete() async {
         let current = selection
         selection = nil
@@ -2059,21 +2135,54 @@ enum TextStyleTarget: Equatable {
 }
 
 /// 30 Oct (PO): the toolbar shows the main tools; Edit and Audio open their own row (with a back button).
-enum ToolMenu: Equatable { case main, edit, sound }
+/// Editor v6.1 (PO 19 Dec, Figma 3308:224 / 325 / 414): with something selected the toolbar shows that thing's
+/// tools (like CutAI), with ‹ to go back and Delete always in view at the right.
+enum ToolMenu: Hashable {
+    case main, edit, sound
+    case selected(SelectedRow)
+}
+
+/// What is selected, for its row of tools.
+enum SelectedRow: Hashable {
+    case video, audio, photo, videoOverlay, text, other
+
+    init?(_ selection: EditorSelection?, isVideoOverlay: (String) -> Bool) {
+        switch selection {
+        case .video?: self = .video
+        case .voiceOver?, .sound?: self = .audio
+        case .overlay(let id, isText: false)?: self = isVideoOverlay(id) ? .videoOverlay : .photo
+        case .overlay(_, isText: true)?: self = .text
+        case .broll?, .caption?, .zoom?: self = .other
+        case nil: return nil
+        }
+    }
+}
 
 enum EditorTool: String, CaseIterable {
     case split, delete, mirror, rotate, overlay, voiceOver, audio, volume, speed, captions, style
     case edit, sound, text, duplicate, greenScreen
     /// Duplícate con Selly (PO 10 Dec, Figma 3234:219): in its place in a project with copies.
     case copies
+    /// Editor v6.1 (PO 19 Dec): colour of the whole video, the video's sound on its own row, and the
+    /// tools of a selected item (mute it, open its panel, bring a photo / video to the front).
+    case adjust, extract, mute, details, front
 
     /// Green screen v3 (PO 8 Dec, Figma 3223:2): its own button; a video made in Green screen has no Captions.
     static func row(_ menu: ToolMenu, captions: Bool = true, copies: Bool = false) -> [EditorTool] {
         switch menu {
-        case .main: return [.edit, .sound, .text, .captions, .overlay, copies ? .copies : .greenScreen, .style]
+        case .main: return [.edit, .sound, .text, .captions, .overlay, copies ? .copies : .greenScreen, .adjust, .extract, .style]
             .filter { captions || $0 != .captions }
         case .edit: return [.split, .delete, .duplicate, .mirror, .rotate]
         case .sound: return [.voiceOver, .audio, .volume, .speed]
+        case .selected(let row):
+            switch row {
+            case .video: return [.split, .speed, .volume, .mute, .mirror, .rotate, .duplicate]
+            case .audio: return [.details, .volume, .mute, .split]
+            case .photo: return [.details, .split, .front]
+            case .videoOverlay: return [.details, .split, .volume, .mute, .front]
+            case .text: return [.text]
+            case .other: return []
+            }
         }
     }
 
@@ -2086,6 +2195,11 @@ enum EditorTool: String, CaseIterable {
         case .duplicate: return "plus.square.on.square"
         case .greenScreen: return "person.crop.rectangle"
         case .copies: return "person.2"
+        case .adjust: return "slider.horizontal.3"
+        case .extract: return "waveform"
+        case .mute: return "speaker.slash"
+        case .details: return "square.and.pencil"
+        case .front: return "square.2.layers.3d.top.filled"
         default: return nil
         }
     }
@@ -2109,6 +2223,11 @@ enum EditorTool: String, CaseIterable {
         case .duplicate: return "Duplicate"
         case .greenScreen: return "Green screen"
         case .copies: return "Copies"
+        case .adjust: return "Adjust"
+        case .extract: return "Extract"
+        case .mute: return "Mute"
+        case .details: return "Edit"
+        case .front: return "Front"
         }
     }
 
@@ -2125,21 +2244,25 @@ enum EditorTool: String, CaseIterable {
         case .speed: return "Ed5Speed"
         case .captions: return "Ed4Captions"
         case .style: return "Ed4Style"
-        case .edit, .sound, .text, .duplicate, .greenScreen, .copies: return ""
+        case .edit, .sound, .text, .duplicate, .greenScreen, .copies, .adjust, .extract, .mute, .details, .front: return ""
         }
     }
 }
 
-/// Editor/Toolbar/v4 (Figma 1087:2573): outline gradient icons without boxes, 53 pt per tool,
-/// slides sideways (Style is last), active tool in cyan.
+/// Editor v6.1 toolbar (PO 19 Dec, Figma 3308:123 / 224 / 325 / 414, like CutAI): flat icons with their name on a white
+/// bar, 52 pt per tool, slides sideways. A sub-row or a selected item's row starts with ‹ (back); with something
+/// selected Delete stays fixed at the right, in red.
 struct ToolbarV4: View {
     /// The home indicator area under the toolbar (the editor draws to the bottom edge).
     static var bottomInset: CGFloat {
         (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first?.safeAreaInsets.bottom ?? 0
     }
 
-    /// 6 + 51 (icon 34 · 4 · label) + bottom padding (at least 10, or what the home indicator needs).
+    /// 6 + 51 (icon 24 · 4 · label) + bottom padding (at least 10, or what the home indicator needs).
     static var height: CGFloat { 8 + 62 + max(10, bottomInset - 14) }
+    static let slot: CGFloat = 52
+    static let ink = Color(fixed: 0x1A1F36)
+    static let red = Color(fixed: 0xCC2945)
 
     let active: EditorTool?
     var menu: ToolMenu = .main
@@ -2147,68 +2270,85 @@ struct ToolbarV4: View {
     var captions = true
     /// Duplícate con Selly: "Copies" instead of "Green screen".
     var copies = false
+    /// The selected item's sound is off ("Unmute").
+    var muted = false
     var onBack: () -> Void = {}
     let onTap: (EditorTool) -> Void
+
+    private var pinnedDelete: Bool { if case .selected = menu { return true } else { return false } }
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             if menu != .main {
-                // 30 Oct (PO): a sub-row (Edit / Audio) starts with the way back to the main tools.
                 Button(action: onBack) {
-                    Image(systemName: "chevron.left").font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(Color(fixed: 0xFFFFFF))
-                        .frame(width: 44, height: 44)
-                        .softPuff(.blue, in: Circle())
-                        .frame(width: 56, height: 62)
+                    Image(systemName: "chevron.left").font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Self.ink)
+                        .frame(width: 40, height: 40)
+                        .background(Color(fixed: 0xFFFFFF), in: Circle())
+                        .overlay(Circle().stroke(Color(fixed: 0xE0E5EC), lineWidth: 1))
+                        .frame(width: 58, height: 40)
                 }
-                .buttonStyle(BubblePress())
+                .buttonStyle(.plain)
                 .accessibilityIdentifier("toolBack")
-                .transition(.move(edge: .leading).combined(with: .opacity))
+                .accessibilityLabel(L10n.tr("Back"))
+                divider
+                    .transition(.move(edge: .leading).combined(with: .opacity))
             }
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 0) {
-                ForEach(EditorTool.row(menu, captions: captions, copies: copies), id: \.self) { tool in
-                    Button { onTap(tool) } label: {
-                        VStack(spacing: 5) {
-                            // 29 Oct (PO): each tool sits in a small 3D bubble (the open one in blue).
-                            Group {
-                                if let symbol = tool.systemIcon {
-                                    Image(systemName: symbol).resizable().scaledToFit().fontWeight(.semibold)
-                                        .padding(1)
-                                } else {
-                                    Image(tool.icon).renderingMode(.template).resizable()
-                                }
-                            }
-                                .foregroundStyle(active == tool ? Color(fixed: 0xFFFFFF) : CS.wiInk)
-                                .frame(width: 24, height: 24)
-                                .frame(width: 38, height: 38)
-                                .softPuff(active == tool ? .blue : .white, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                            Text(L10n.tr(tool.title))
-                                .font(CS.inter(10.5, .medium))
-                                .foregroundStyle(CS.wiSecondary)
-                                .lineLimit(1)
-                                .fixedSize()
-                        }
-                        .frame(width: menu == .main ? max(52, (UIScreen.main.bounds.width - 10) / CGFloat(EditorTool.row(.main, captions: captions, copies: copies).count)) : 60, height: 62)
-                        .contentShape(Rectangle())
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 0) {
+                    ForEach(EditorTool.row(menu, captions: captions, copies: copies), id: \.self) { tool in
+                        item(tool, tint: active == tool ? Color(fixed: 0x1B46FA) : Self.ink)
                     }
-                    .buttonStyle(BubblePress())
-                    .accessibilityIdentifier("tool_\(tool.rawValue)")
                 }
+                .padding(.horizontal, 2)
             }
-            .padding(.leading, 4)
-            .padding(.trailing, 6)
-        }
-        .id(menu)
-        .transition(.move(edge: .trailing).combined(with: .opacity))
+            .id(menu)
+            .transition(.move(edge: .trailing).combined(with: .opacity))
+            if pinnedDelete {
+                divider
+                item(.delete, tint: Self.red)
+            }
         }
         .animation(.spring(response: 0.32, dampingFraction: 0.86), value: menu)
         .padding(.top, 8)
         .frame(height: Self.height, alignment: .top)
-        .background(Color(fixed: 0xF3F5F9, opacity: 0.85).ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { Rectangle().fill(CS.wiBorder).frame(height: 1) }
+        .background(Color(fixed: 0xFFFFFF).ignoresSafeArea(edges: .bottom))
+    }
+
+    private var divider: some View {
+        Rectangle().fill(Color(fixed: 0xE0E5EC)).frame(width: 1, height: 36).padding(.top, 4)
+    }
+
+    private func item(_ tool: EditorTool, tint: Color) -> some View {
+        Button { onTap(tool) } label: {
+            VStack(spacing: 5) {
+                Group {
+                    if tool == .mute {
+                        Image(systemName: muted ? "speaker.wave.2" : "speaker.slash").resizable().scaledToFit()
+                    } else if let symbol = tool.systemIcon {
+                        Image(systemName: symbol).resizable().scaledToFit()
+                    } else {
+                        Image(tool.icon).renderingMode(.template).resizable()
+                    }
+                }
+                .fontWeight(.regular)
+                .foregroundStyle(tint)
+                .frame(width: 24, height: 24)
+                .frame(height: 30)
+                Text(L10n.tr(tool == .mute && muted ? "Unmute" : tool.title))
+                    .font(CS.inter(11.5, .medium))
+                    .foregroundStyle(tint)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(width: Self.slot, height: 62)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(BubblePress())
+        .accessibilityIdentifier("tool_\(tool.rawValue)")
     }
 }
+
 
 /// Export quality (Figma: "4K Ultra HD ▾" in the logo gradient). 22 Oct: the export is made on this iPhone
 /// from the original: 4K Ultra HD when the original is 4K (chosen by default), 1080p HD always. Never upscaled:
@@ -2234,17 +2374,14 @@ struct ExportQualityMenu: View {
                 if !on4K { Label(L10n.tr("1080p HD"), systemImage: "checkmark") } else { Text(L10n.tr("1080p HD")) }
             }
         } label: {
-            HStack(spacing: 6) {
-                Text(L10n.tr(on4K ? "4K Ultra HD" : "1080p HD"))
-                    .font(CS.inter(13, .bold))
-                    .foregroundStyle(CS.accent)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Image("Ed4Chevron").renderingMode(.template).resizable().frame(width: 10, height: 10).foregroundStyle(CS.accent)
-            }
-            .padding(.leading, 12).padding(.trailing, 10)
-            .frame(width: 108, height: 34)
-            .softPuff(.white, in: Capsule())
+            // Editor v6.1 (Figma 3308:123): a small chip under Export.
+            Text(verbatim: on4K ? "4K ▾" : "1080p ▾")
+                .font(CS.inter(11, .semibold))
+                .foregroundStyle(Color(fixed: 0x1B46FA))
+                .lineLimit(1)
+                .frame(width: 64, height: 24)
+                .background(Color(fixed: 0xFFFFFF), in: Capsule())
+                .shadow(color: Color(fixed: 0x1A2650, opacity: 0.12), radius: 4, y: 2)
         }
         .accessibilityLabel(L10n.tr(on4K ? "Export quality: 4K" : "Export quality: 1080p"))
         .accessibilityIdentifier("exportQuality")
