@@ -13,7 +13,7 @@ final class EditorV6Tests: XCTestCase {
         XCTAssertEqual(SelectedRow(.overlay("v", isText: false), isVideoOverlay: video), .videoOverlay)
         XCTAssertEqual(SelectedRow(.overlay("p", isText: false), isVideoOverlay: video), .photo)
         XCTAssertEqual(SelectedRow(.overlay("t", isText: true), isVideoOverlay: video), .text)
-        XCTAssertEqual(EditorTool.row(.selected(.video)), [.split, .speed, .volume, .mute, .mirror, .rotate, .duplicate])
+        XCTAssertEqual(EditorTool.row(.selected(.video)), [.split, .captions, .volume, .mute, .speed, .duplicate, .mirror, .rotate])
         XCTAssertEqual(EditorTool.row(.selected(.audio)), [.details, .volume, .mute, .split])
         XCTAssertEqual(EditorTool.row(.selected(.photo)), [.details, .split, .front])
         XCTAssertEqual(EditorTool.row(.selected(.videoOverlay)), [.details, .split, .volume, .mute, .front])

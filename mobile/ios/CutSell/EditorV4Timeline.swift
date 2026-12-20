@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -27,6 +28,8 @@ struct TimelineV4: View {
     /// Editor v6.1 Cover: the Cover screen is open; the tile reloads its picture after Save.
     @State private var coverOpen = false
     @State private var coverVersion = 0
+    /// The edit's first frame, for the Cover tile before a cover is picked (like CutAI).
+    @State private var firstFrame: UIImage?
     /// A finger is moving the play line.
     @State private var lineDrag = false
     @State private var tracksWidth: CGFloat = 300
@@ -53,7 +56,7 @@ struct TimelineV4: View {
     @State private var overlayTrim: OverlayTrimState?
 
     static let height: CGFloat = 162
-    static let rowHeight: CGFloat = 36
+    static let rowHeight: CGFloat = 38
     static let lowerTop: CGFloat = 90
 
     /// Timeline height for `rows` rows under the video row (2 to 3 shown; more slide).
@@ -83,8 +86,8 @@ struct TimelineV4: View {
     static let cursorX: CGFloat = 0
 
     // Rows, measured from the top of the timeline area (Figma y 615).
-    private static let videoBandY: CGFloat = 37
-    private static let videoY: CGFloat = 40
+    private static let videoBandY: CGFloat = 30
+    private static let videoY: CGFloat = 33
 
     private var duration: Double { max(0.1, playback.duration > 0 ? playback.duration : model.timelineDuration) }
 
@@ -107,9 +110,11 @@ struct TimelineV4: View {
             let x: (Double) -> CGFloat = { seconds in center + CGFloat(seconds - shownNow) * pps }
             let cursorAt = center
             ZStack(alignment: .topLeading) {
-                Color(fixed: 0xE9ECF1)             // White Indigo timeline: light grey
-                timeLabel(now).offset(x: 16, y: 6)
-                ruler(width: width, x: x).offset(y: 24)
+                // Editor v6.2 (PO 20 Dec, like CutAI): the page's own light colour, white lanes, the time big at the
+                // left and the ruler on the same line.
+                Color(fixed: 0xF5F7FA)
+                timeLabel(now).offset(x: 12, y: 0)
+                ruler(width: width, x: x).offset(y: 6)
                 band(width: width, y: Self.videoBandY, height: 56, left: x(0))
                 videoRowHeader(x0: x(0))
 
@@ -162,6 +167,7 @@ struct TimelineV4: View {
             .gesture(scrub)
             .simultaneousGesture(zoom)
             .onAppear { tracksWidth = max(40, width - Self.cursorX) }
+            .task(id: model.selectedClips.first?["clip_id"]?.stringValue) { await loadFirstFrame() }
             .onChange(of: width) { _, new in tracksWidth = max(40, new - Self.cursorX) }
         }
         .frame(height: timelineHeight)
@@ -242,16 +248,17 @@ struct TimelineV4: View {
     /// A row's grey lane, from 0:00 (`left`) to the right edge.
     private func band(width: CGFloat, y: CGFloat, height: CGFloat, left: CGFloat) -> some View {
         let from = max(0, left)
-        return Rectangle().fill(Color(fixed: 0xDDE1E8))
-            .frame(width: max(0, width - from), height: height)
-            .offset(x: from, y: y)
+        return RoundedRectangle(cornerRadius: 6).fill(Color(fixed: 0xFFFFFF))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(fixed: 0xE3E7EE), lineWidth: 1))
+            .frame(width: max(0, width - from + 8), height: max(0, height - 4))
+            .offset(x: from, y: y + 2)
             .allowsHitTesting(false)
     }
 
     private func timeLabel(_ now: Double) -> some View {
         HStack(spacing: 4) {
-            Text(EditorTime.clock(now)).font(CS.inter(12, .semibold)).foregroundStyle(Color(fixed: 0x4A5263))
-            Text(L10n.tr("/ \(EditorTime.clock(duration))")).font(CS.inter(12, .medium)).foregroundStyle(CS.wiSecondary)
+            Text(EditorTime.clock(scrubTime ?? now)).font(.system(size: 17, weight: .semibold)).foregroundStyle(Color(fixed: 0x1A1F36))
+            Text(L10n.tr("/ \(EditorTime.clock(duration))")).font(.system(size: 17, weight: .medium)).foregroundStyle(CS.wiSecondary)
         }
         .monospacedDigit()
         .accessibilityElement(children: .combine)
@@ -295,7 +302,7 @@ struct TimelineV4: View {
             .accessibilityValue(muted ? "off" : "on")
             Button { playback.pause(); coverOpen = true } label: {
                 ZStack {
-                    if let cover = coverPicture {
+                    if let cover = coverPicture ?? firstFrame {
                         Image(uiImage: cover).resizable().scaledToFill()
                     } else {
                         Color(fixed: 0x1A1F36)
@@ -316,6 +323,18 @@ struct TimelineV4: View {
         }
         .opacity(x0 > 8 ? 1 : 0)
         .allowsHitTesting(x0 > 8)
+    }
+
+    private func loadFirstFrame() async {
+        try? await Task.sleep(nanoseconds: 600_000_000)          // the player builds its item first
+        guard let item = playback.player.currentItem else { return }
+        let generator = AVAssetImageGenerator(asset: item.asset)
+        generator.videoComposition = item.videoComposition
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 200, height: 200)
+        if let cg = try? await generator.image(at: CMTime(seconds: 0.1, preferredTimescale: 600)).image {
+            firstFrame = UIImage(cgImage: cg)
+        }
     }
 
     /// The cover picked for this cut (or the first frame of the strip when there is none yet).
@@ -428,6 +447,9 @@ struct TimelineV4: View {
 
     // MARK: Ruler: "00:00 • 00:02 • 00:04" sliding with the tracks
 
+    /// The ruler starts right of the time ("00:03 / 00:54").
+    static let rulerLeft: CGFloat = 172
+
     private func ruler(width: CGFloat, x: @escaping (Double) -> CGFloat) -> some View {
         let step = Self.labelStep(pixelsPerSecond)
         let first = max(0, Int(viewStart / step) - 1)
@@ -436,15 +458,15 @@ struct TimelineV4: View {
             ForEach(first...max(first, last), id: \.self) { index in
                 let seconds = Double(index) * step
                 let px = x(seconds)
-                if seconds <= duration + 0.01, px > 14, px < width - 14 {
+                if seconds <= duration + 0.01, px > Self.rulerLeft, px < width - 14 {
                     Text(EditorTime.clock(seconds))
-                        .font(CS.inter(10, .medium)).monospacedDigit()
+                        .font(.system(size: 12.5, weight: .medium)).monospacedDigit()
                         .foregroundStyle(CS.wiSecondary)
                         .fixedSize()
                         .position(x: px, y: 6)
                 }
                 let mid = x(seconds + step / 2)
-                if seconds + step / 2 <= duration, mid > 8, mid < width - 4 {
+                if seconds + step / 2 <= duration, mid > Self.rulerLeft - 10, mid < width - 4 {
                     Text(L10n.tr("•")).font(.system(size: 8, weight: .bold)).foregroundStyle(CS.wiSecondary)
                         .position(x: mid, y: 6)
                 }
@@ -1022,9 +1044,9 @@ struct TimelineV4: View {
         let isTop = layer == max(0, model.topOverlayLayer)
         let ends = items.map(\.end) + legacy.map(\.end)
         return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 7).fill(Color(fixed: 0xDDE1E8))
-                .frame(width: max(0, width - Self.cursorX), height: 30)
-                .offset(x: Self.cursorX)
+            Color.clear
+                .frame(width: max(0, width - max(0, x(0))), height: 30)
+                .offset(x: max(0, x(0)))
                 .accessibilityIdentifier(items.isEmpty && legacy.isEmpty ? "overlayTrackEmpty" : "overlayTrack")
             ForEach(legacy) { item in
                 let left = x(item.start)

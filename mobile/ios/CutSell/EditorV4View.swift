@@ -115,8 +115,8 @@ struct EditorV4View: View {
                         .padding(.top, Self.previewTop)
                     if showsControls {
                         controlsRow
-                            .padding(.top, 9)
-                            .padding(.bottom, 9)
+                            .padding(.top, 3)
+                            .padding(.bottom, 3)
                             .overlay(alignment: .top) {
                                 if case .zoom(let id)? = selection { curveBar(id).offset(y: -30) }
                             }
@@ -1189,50 +1189,56 @@ struct EditorV4View: View {
 
     // MARK: Controls (Figma: blue line icons, no boxes) — full screen · play · ◇ undo redo
 
+    /// Editor v6.2 (PO 20 Dec, CutAI's places): ⤢ at the left, ▶ in the middle, ◇ ↶ ↷ at the right, each at the
+    /// same spot of the width as in CutAI (393 pt: 31 · 197 · 260 · 311 · 361); ‹ › of keyframes take CutAI's 2nd and
+    /// 3rd places when the clip has keyframes.
     private var controlsRow: some View {
-        ZStack {
-            HStack(spacing: 0) {
-                control("Ed4CtlExpand", "Full screen") { fullScreen = true }
-                Spacer()
-            }
-            .padding(.leading, 13)
-            Button { playback.togglePlayback() } label: {
-                Group {
-                    if playback.isPlaying {
-                        HStack(spacing: 5) {
-                            RoundedRectangle(cornerRadius: 1).stroke(Color(hex: 0x1B46FA), lineWidth: 2).frame(width: 5, height: 16)
-                            RoundedRectangle(cornerRadius: 1).stroke(Color(hex: 0x1B46FA), lineWidth: 2).frame(width: 5, height: 16)
-                        }
-                    } else {
-                        Image("Ed4CtlPlay").resizable().frame(width: 24, height: 24)
-                    }
-                }
-                .frame(width: 36, height: 36)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(playback.isPlaying ? "Pause" : "Play")
-            .accessibilityIdentifier("editorPlay")
-            HStack(spacing: 0) {
-                Spacer()
+        GeometryReader { geo in
+            let w = geo.size.width
+            let at: (CGFloat) -> CGFloat = { ($0 / 393 * w).rounded() }
+            ZStack(alignment: .topLeading) {
+                lineControl("arrow.up.left.and.arrow.down.right", "Full screen", id: "editorFullScreen") { fullScreen = true }
+                    .position(x: at(31), y: 18)
                 if showKeyArrows {
-                    arrow("chevron.left", "Previous keyframe", id: "editorKeyPrev") { jumpKeyframe(forward: false) }
+                    lineControl("chevron.left", "Previous keyframe", id: "editorKeyPrev") { jumpKeyframe(forward: false) }
+                        .position(x: at(82), y: 18)
+                    lineControl("chevron.right", "Next keyframe", id: "editorKeyNext") { jumpKeyframe(forward: true) }
+                        .position(x: at(133), y: 18)
                 }
+                Button { playback.togglePlayback() } label: {
+                    Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 24, weight: .regular))
+                        .foregroundStyle(Color(fixed: 0x1A1F36))
+                        .frame(width: 44, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(playback.isPlaying ? "Pause" : "Play")
+                .accessibilityIdentifier("editorPlay")
+                .position(x: at(197), y: 18)
                 keyframeControl
                     .accessibilityIdentifier("editorKeyframe")
-                if showKeyArrows {
-                    arrow("chevron.right", "Next keyframe", id: "editorKeyNext") { jumpKeyframe(forward: true) }
-                }
-                // Editor v6.1 (Figma 3308:123): ◇ · ↶ · ↷ about 51 pt apart, like CutAI.
-                control("Ed4CtlUndo", "Undo") { Task { await model.undo() } }
-                    .accessibilityIdentifier("editorUndo")
-                    .padding(.leading, 14)
-                control("Ed4CtlRedo", "Redo") { Task { await model.redo() } }
-                    .padding(.leading, 15)
+                    .position(x: at(260), y: 18)
+                lineControl("arrow.uturn.backward", "Undo", id: "editorUndo") { Task { await model.undo() } }
+                    .position(x: at(311), y: 18)
+                lineControl("arrow.uturn.forward", "Redo", id: "editorRedo") { Task { await model.redo() } }
+                    .position(x: at(361), y: 18)
             }
-            .padding(.trailing, 15)
         }
-        .frame(height: 24)
+        .frame(height: 36)
+    }
+
+    private func lineControl(_ symbol: String, _ label: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .regular))
+                .foregroundStyle(Color(fixed: 0x1A1F36))
+                .frame(width: 44, height: 36)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.tr(label))
+        .accessibilityIdentifier(id)
     }
 
     /// ◇: outline = add a keyframe here; filled = the cursor is on one (tap deletes it).
@@ -1243,14 +1249,15 @@ struct EditorV4View: View {
                 if onKey {
                     ZoomDiamond(isSelected: true).scaleEffect(1.5)
                 } else {
-                    Image("Ed4CtlKeyframe").resizable().frame(width: 24, height: 24)
+                    Image(systemName: "diamond").font(.system(size: 21, weight: .regular))
+                        .foregroundStyle(Color(fixed: 0x1A1F36))
                 }
             }
             .frame(width: 36, height: 36)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .frame(width: 36, height: 24)
+        .frame(width: 44, height: 36)
         .accessibilityLabel(onKey ? "Delete keyframe" : "Add keyframe")
         .accessibilityValue(onKey ? "filled" : "empty")
     }
@@ -2019,6 +2026,10 @@ struct EditorV4View: View {
                 captionText = ""
                 panel = .captions(nil)
                 await model.editCaption(clipID: clipID, text: "")
+            } else if let clipID = playback.clipID(at: playback.currentTime) {
+                // Editor v6.2 (like CutAI): Delete in the main bar removes the clip under the line.
+                show(.message("Clip deleted", undo: true))
+                await model.remove(clipID: clipID)
             } else {
                 show(.message("Select a clip, voice-over, overlay or caption first."))
             }
@@ -2170,13 +2181,16 @@ enum EditorTool: String, CaseIterable {
     /// Green screen v3 (PO 8 Dec, Figma 3223:2): its own button; a video made in Green screen has no Captions.
     static func row(_ menu: ToolMenu, captions: Bool = true, copies: Bool = false) -> [EditorTool] {
         switch menu {
-        case .main: return [.edit, .sound, .text, .captions, .overlay, copies ? .copies : .greenScreen, .adjust, .extract, .style]
+        // Editor v6.2 (PO 20 Dec, like CutAI's bar): Split · Audio · Extract · Text · Overlay · Captions · Duplicate ·
+        // Delete first (they work on the clip under the line), then ours.
+        case .main: return [.split, .sound, .extract, .text, .overlay, .captions, .duplicate, .delete,
+                            copies ? .copies : .greenScreen, .adjust, .style, .edit]
             .filter { captions || $0 != .captions }
         case .edit: return [.split, .delete, .duplicate, .mirror, .rotate]
         case .sound: return [.voiceOver, .audio, .volume, .speed]
         case .selected(let row):
             switch row {
-            case .video: return [.split, .speed, .volume, .mute, .mirror, .rotate, .duplicate]
+            case .video: return [.split, .captions, .volume, .mute, .speed, .duplicate, .mirror, .rotate]
             case .audio: return [.details, .volume, .mute, .split]
             case .photo: return [.details, .split, .front]
             case .videoOverlay: return [.details, .split, .volume, .mute, .front]
@@ -2187,20 +2201,31 @@ enum EditorTool: String, CaseIterable {
     }
 
     /// SF Symbol for the tools added on 30 Oct (the others keep their drawn icons).
+    /// Editor v6.2 (PO 20 Dec): thin line icons for every tool, like CutAI's bar.
     var systemIcon: String? {
         switch self {
         case .edit: return "scissors"
-        case .sound: return "music.note"
+        case .sound: return "waveform"
         case .text: return "textformat"
         case .duplicate: return "plus.square.on.square"
         case .greenScreen: return "person.crop.rectangle"
         case .copies: return "person.2"
         case .adjust: return "slider.horizontal.3"
-        case .extract: return "waveform"
+        case .extract: return "waveform.badge.plus"
         case .mute: return "speaker.slash"
         case .details: return "square.and.pencil"
         case .front: return "square.2.layers.3d.top.filled"
-        default: return nil
+        case .split: return "rectangle.split.2x1"
+        case .delete: return "trash"
+        case .mirror: return "arrow.left.and.right.righttriangle.left.righttriangle.right"
+        case .rotate: return "rotate.right"
+        case .overlay: return "square.on.square"
+        case .voiceOver: return "mic"
+        case .audio: return "music.note"
+        case .volume: return "speaker.wave.2"
+        case .speed: return "gauge.with.dots.needle.67percent"
+        case .captions: return "captions.bubble"
+        case .style: return "sparkles"
         }
     }
 
@@ -2260,7 +2285,7 @@ struct ToolbarV4: View {
 
     /// 6 + 51 (icon 24 · 4 · label) + bottom padding (at least 10, or what the home indicator needs).
     static var height: CGFloat { 8 + 62 + max(10, bottomInset - 14) }
-    static let slot: CGFloat = 52
+    static let slot: CGFloat = 53
     static let ink = Color(fixed: 0x1A1F36)
     static let red = Color(fixed: 0xCC2945)
 
@@ -2300,7 +2325,7 @@ struct ToolbarV4: View {
                         item(tool, tint: active == tool ? Color(fixed: 0x1B46FA) : Self.ink)
                     }
                 }
-                .padding(.horizontal, 2)
+                .padding(.horizontal, 6)
             }
             .id(menu)
             .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -2331,12 +2356,12 @@ struct ToolbarV4: View {
                         Image(tool.icon).renderingMode(.template).resizable()
                     }
                 }
-                .fontWeight(.regular)
+                .fontWeight(.light)
                 .foregroundStyle(tint)
-                .frame(width: 24, height: 24)
+                .frame(width: 25, height: 25)
                 .frame(height: 30)
                 Text(L10n.tr(tool == .mute && muted ? "Unmute" : tool.title))
-                    .font(CS.inter(11.5, .medium))
+                    .font(.system(size: 12.5, weight: .regular))
                     .foregroundStyle(tint)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
