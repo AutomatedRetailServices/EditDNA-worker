@@ -18,7 +18,7 @@ enum MascotClip: String, CaseIterable {
     case nightB = "mascot_v1_08_night_wake_b.mp4"     // same idea, other take
     case joy = "mascot_v1_09_joy.mp4"                 // jumps for joy: a tap / exported or posted
     case cartJump = "mascot_v1_04_cart_jump.mp4"      // hops into the cart: a tap
-    case selfie = "mascot_v1_06_selfie.mp4"           // selfie with a product: a tap
+    case selfie = "mascot_v1_06b_selfie.mp4"           // selfie with a product: a tap
     case ready = "mascot_v1_10_ready.mp4"             // looks at the phone, happy: "your video is ready"
 
     static var files: [String] { allCases.map(\.rawValue) }
