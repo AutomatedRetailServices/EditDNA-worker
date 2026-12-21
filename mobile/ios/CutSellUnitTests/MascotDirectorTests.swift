@@ -64,4 +64,19 @@ final class MascotDirectorTests: XCTestCase {
         XCTAssertTrue(CGRect(x: 0, y: 0, width: 1, height: 1).contains(r))
         XCTAssertTrue((0...1).contains(MascotLayout.bubbleTip.x) && (0...1).contains(MascotLayout.bubbleTip.y))
     }
+
+    /// PO 20 Dec: the mascot is always doing something, every clip in turn, never the same one twice in a row.
+    func testRotationUsesEveryClipAndNeverRepeats() {
+        var index = -1
+        var seen: [MascotClip] = []
+        for _ in 0..<(MascotDirector.rotation.count * 2) {
+            let next = MascotDirector.ambient(after: index)
+            index = next.index
+            if let last = seen.last { XCTAssertNotEqual(last, next.clip) }
+            seen.append(next.clip)
+        }
+        XCTAssertEqual(Set(seen), Set(MascotClip.allCases).subtracting([.idle]), "every move plays (the loop is in between)")
+        XCTAssertTrue(MascotDirector.idleNudge <= 2, "only a short breath between moves")
+        XCTAssertEqual(MascotDirector.fadesIn, [.enter, .nightA, .nightB])
+    }
 }

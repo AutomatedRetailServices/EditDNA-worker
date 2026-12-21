@@ -503,8 +503,14 @@ struct MatchChatView: View {
             if !chat.started, let dot = dotLoop {
                 // 17 Dec (PO: "los bordes MORDIDOS" of the cut-out cart): the same full-screen Dot video as Home,
                 // background included -- no cut-out edges at all.
-                HomeShowVideo(source: .separate(day: [dot], night: [dot]), night: sun.isNight)
-                    .ignoresSafeArea().allowsHitTesting(false).id("selly-dot")
+                // PO 20 Dec: the mascot keeps doing things here too (the same rotation as Home).
+                if let mascot = MascotClip.urls(assets) {
+                    MascotStage(assets: mascot, opening: .idle, answersTaps: false)
+                        .ignoresSafeArea().allowsHitTesting(false).id("selly-mascot")
+                } else {
+                    HomeShowVideo(source: .separate(day: [dot], night: [dot]), night: sun.isNight)
+                        .ignoresSafeArea().allowsHitTesting(false).id("selly-dot")
+                }
                 if !typing && !showAddMenu {
                     SellyPlacement(stage: { EmptyView() }, bubble: cartBubble, tip: mascotIdle != nil ? MascotLayout.bubbleTip : nil, greeting: {
                         SellyGreetingView(name: firstName).accessibilityIdentifier("matchTitle")

@@ -30,8 +30,19 @@ struct MascotDirector {
     static let shortAway: TimeInterval = 10 * 60
     /// Coming back after this long (a day or more) it walks in again, like the first time.
     static let longAway: TimeInterval = 24 * 60 * 60
-    /// Quiet seconds on the loop before the small "alive" move.
-    static let idleNudge: TimeInterval = 25
+    /// PO 20 Dec ("todos los videos deben estar en constante rotación, él haciendo algo, en Selly y en Home"): after
+    /// each clip a short breath on the loop, then the next one of the rotation.
+    static let idleNudge: TimeInterval = 1.5
+    /// Every clip, in an order that mixes small and big moves (the peeking walk-in and the lying-down ones included).
+    static let rotation: [MascotClip] = [.idleAlt, .wave, .enter, .joy, .cartJump, .nightA, .selfie, .ready, .idleAlt, .nightB]
+    /// Clips that do not start in the standing pose: they fade in instead of cutting.
+    static let fadesIn: Set<MascotClip> = [.enter, .nightA, .nightB]
+
+    /// The next clip of the rotation after position `index` (wraps around).
+    static func ambient(after index: Int) -> (clip: MascotClip, index: Int) {
+        let next = (index + 1) % rotation.count
+        return (rotation[next], next)
+    }
     /// What a tap plays, in turn (never the same one twice in a row).
     static let tapOrder: [MascotClip] = [.joy, .cartJump, .selfie]
 
@@ -62,7 +73,7 @@ struct MascotDirector {
         }
     }
 
-    /// A one-shot already playing is never cut by a tap (taps while busy are ignored); events wait for it too.
+    /// A tap's or an event's clip is never cut by a tap; a rotation clip is (the tap's reaction plays at once).
     static func acceptsTap(busy: Bool) -> Bool { !busy }
 }
 
@@ -109,11 +120,13 @@ final class MascotController: ObservableObject {
 struct MascotStage: UIViewRepresentable {
     let assets: [MascotClip: URL]
     let opening: MascotClip
+    /// Home's stage answers taps and events; the Selly tab's only plays the rotation.
+    var answersTaps = true
 
     func makeUIView(context: Context) -> StageView {
         let v = StageView()
         v.start(assets: assets, opening: opening)
-        MascotController.shared.stage = v
+        if answersTaps { MascotController.shared.stage = v }
         return v
     }
     func updateUIView(_ view: StageView, context: Context) {}
@@ -135,7 +148,10 @@ struct MascotStage: UIViewRepresentable {
         private var nudge: Timer?
         /// The clip on screen now (nil = the idle loop).
         private(set) var current: MascotClip?
-        var busy: Bool { current != nil && current != .idleAlt }
+        /// The clip on screen is one of the rotation (a tap may cut it).
+        private var currentIsAmbient = false
+        private var rotationIndex = -1
+        var busy: Bool { current != nil && !currentIsAmbient }
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -186,8 +202,9 @@ struct MascotStage: UIViewRepresentable {
         }
 
         /// Plays `clip` once, then the idle loop. `force` cuts whatever is on (opening / coming back).
-        func play(_ clip: MascotClip, force: Bool = false) {
+        func play(_ clip: MascotClip, force: Bool = false, ambient: Bool = false) {
             if !force && busy { return }
+            currentIsAmbient = ambient
             guard clip != .idle, let url = assets[clip] else {
                 current = nil
                 setOpacity(baseLayer, 1)
@@ -210,7 +227,13 @@ struct MascotStage: UIViewRepresentable {
                     guard let self, self.topPlayer.currentItem === item else { return }
                     self.readyWatch = nil
                     self.topPlayer.play()
-                    self.setOpacity(self.topLayer, 1)
+                    if MascotDirector.fadesIn.contains(clip), self.baseLayer.opacity > 0 {
+                        CATransaction.begin(); CATransaction.setAnimationDuration(0.3)
+                        self.topLayer.opacity = 1
+                        CATransaction.commit()
+                    } else {
+                        self.setOpacity(self.topLayer, 1)
+                    }
                 }
             }
         }
@@ -240,7 +263,9 @@ struct MascotStage: UIViewRepresentable {
             nudge?.invalidate()
             nudge = Timer.scheduledTimer(withTimeInterval: MascotDirector.idleNudge, repeats: false) { [weak self] _ in
                 guard let self, self.current == nil else { return }
-                self.play(.idleAlt)
+                let next = MascotDirector.ambient(after: self.rotationIndex)
+                self.rotationIndex = next.index
+                self.play(next.clip, ambient: true)
             }
         }
 
