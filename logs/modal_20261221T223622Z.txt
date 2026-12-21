@@ -1,0 +1,45 @@
+2026-12-21 22:05:27+00:00 22:05:27 Worker efdd9fee8b1d41cdbe43a412a457230a: job 73f7183b-5db0-48c7-bf0a-b2a3b4b36bf1: exception raised while executing (cutsell_worker.worker_job.run_flow_b_job)
+2026-12-21 22:05:27+00:00 Traceback (most recent call last):
+2026-12-21 22:05:27+00:00   File "/usr/local/lib/python3.11/site-packages/rq/worker/base.py", line 1671, in perform_job
+2026-12-21 22:05:27+00:00   File "/usr/local/lib/python3.11/site-packages/rq/job.py", line 1478, in perform
+2026-12-21 22:05:27+00:00   File "/usr/local/lib/python3.11/site-packages/rq/job.py", line 1539, in _execute
+2026-12-21 22:05:27+00:00   File "/root/cutsell_worker/worker_job.py", line 726, in run_flow_b_job
+2026-12-21 22:05:27+00:00   File "/<long>.py", line 499, in process_with_simple_engine
+2026-12-21 22:05:27+00:00     raise NoSpeechError(f"no speech found in source {source.source_asset_id}")
+2026-12-21 22:05:27+00:00 cutsell_worker.simple_engine_adapter.NoSpeechError: no speech found in source src_21dd8c5ae627cc2e8176
+2026-12-21 22:05:54+00:00 22:05:54 Worker ccb2d4ae437d4b36968b2fed5b0cec5a: job 52379d47-5285-4562-a54c-45481dd50a17: exception raised while executing (cutsell_worker.worker_job.run_flow_b_job)
+2026-12-21 22:05:54+00:00 Traceback (most recent call last):
+2026-12-21 22:05:54+00:00   File "/usr/local/lib/python3.11/site-packages/rq/worker/base.py", line 1671, in perform_job
+2026-12-21 22:05:54+00:00   File "/usr/local/lib/python3.11/site-packages/rq/job.py", line 1478, in perform
+2026-12-21 22:05:54+00:00   File "/usr/local/lib/python3.11/site-packages/rq/job.py", line 1539, in _execute
+2026-12-21 22:05:54+00:00   File "/root/cutsell_worker/worker_job.py", line 726, in run_flow_b_job
+2026-12-21 22:05:54+00:00   File "/<long>.py", line 499, in process_with_simple_engine
+2026-12-21 22:05:54+00:00     raise NoSpeechError(f"no speech found in source {source.source_asset_id}")
+2026-12-21 22:05:54+00:00 cutsell_worker.simple_engine_adapter.NoSpeechError: no speech found in source src_21dd8c5ae627cc2e8176
+2026-12-21 22:07:01+00:00 22:07:01 Worker 21c455bcb7dc40398dfb9ce43f1cf396: job aca2c3fe-731d-40e7-9894-85745bc8adb5: exception raised while executing (cutsell_worker.worker_job.run_flow_b_job)
+2026-12-21 22:07:01+00:00 Traceback (most recent call last):
+2026-12-21 22:07:01+00:00   File "/usr/local/lib/python3.11/site-packages/rq/worker/base.py", line 1671, in perform_job
+2026-12-21 22:07:01+00:00   File "/usr/local/lib/python3.11/site-packages/rq/job.py", line 1478, in perform
+2026-12-21 22:07:01+00:00   File "/usr/local/lib/python3.11/site-packages/rq/job.py", line 1539, in _execute
+2026-12-21 22:07:01+00:00   File "/root/cutsell_worker/worker_job.py", line 726, in run_flow_b_job
+2026-12-21 22:07:01+00:00   File "/<long>.py", line 499, in process_with_simple_engine
+2026-12-21 22:07:01+00:00     raise NoSpeechError(f"no speech found in source {source.source_asset_id}")
+2026-12-21 22:07:01+00:00 cutsell_worker.simple_engine_adapter.NoSpeechError: no speech found in source src_21dd8c5ae627cc2e8176
+2026-12-21 22:07:02+00:00 22:07:02 Worker 770a7eaa2752444484fc27b57af3e160: job 3892ba7a-e272-413a-9b46-0b544df23c3f: exception raised while executing (cutsell_worker.worker_job.run_flow_b_job)
+2026-12-21 22:07:02+00:00 Traceback (most recent call last):
+2026-12-21 22:07:02+00:00   File "/usr/local/lib/python3.11/site-packages/rq/worker/base.py", line 1671, in perform_job
+2026-12-21 22:07:02+00:00   File "/usr/local/lib/python3.11/site-packages/rq/job.py", line 1478, in perform
+2026-12-21 22:07:02+00:00   File "/usr/local/lib/python3.11/site-packages/rq/job.py", line 1539, in _execute
+2026-12-21 22:07:02+00:00   File "/root/cutsell_worker/worker_job.py", line 726, in run_flow_b_job
+2026-12-21 22:07:02+00:00   File "/<long>.py", line 499, in process_with_simple_engine
+2026-12-21 22:07:02+00:00     raise NoSpeechError(f"no speech found in source {source.source_asset_id}")
+2026-12-21 22:07:02+00:00 cutsell_worker.simple_engine_adapter.NoSpeechError: no speech found in source src_21dd8c5ae627cc2e8176
+2026-12-21 22:07:47+00:00 22:07:47 Worker bb2d7a6fe2b84abfa9c73643e6b22dd9: job e1d4e542-b68c-4745-92bf-1a874b72cdb5: exception raised while executing (cutsell_worker.worker_job.run_flow_b_job)
+2026-12-21 22:07:47+00:00 Traceback (most recent call last):
+2026-12-21 22:07:47+00:00   File "/usr/local/lib/python3.11/site-packages/rq/worker/base.py", line 1671, in perform_job
+2026-12-21 22:07:47+00:00   File "/usr/local/lib/python3.11/site-packages/rq/job.py", line 1478, in perform
+2026-12-21 22:07:47+00:00   File "/usr/local/lib/python3.11/site-packages/rq/job.py", line 1539, in _execute
+2026-12-21 22:07:47+00:00   File "/root/cutsell_worker/worker_job.py", line 726, in run_flow_b_job
+2026-12-21 22:07:47+00:00   File "/<long>.py", line 499, in process_with_simple_engine
+2026-12-21 22:07:47+00:00     raise NoSpeechError(f"no speech found in source {source.source_asset_id}")
+2026-12-21 22:07:47+00:00 cutsell_worker.simple_engine_adapter.NoSpeechError: no speech found in source src_21dd8c5ae627cc2e8176
