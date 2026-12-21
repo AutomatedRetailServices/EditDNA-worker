@@ -24,13 +24,13 @@ jobs:
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
         run: |
           pip install -q modal
-          modal app logs cutsell-worker --since 2h --tail 5000 --timestamps > "$RUNNER_TEMP/raw.txt" 2>&1 || true
+          modal app logs cutsell-worker --since 30m --tail 5000 --timestamps > "$RUNNER_TEMP/raw.txt" 2>&1 || true
           wc -l "$RUNNER_TEMP/raw.txt"
           python3 - <<'PY'
           import os, re
           tmp = os.environ["RUNNER_TEMP"]
           lines = open(f"{tmp}/raw.txt", errors="replace").read().splitlines()
-          keep = re.compile(r"error|exception|traceback|failed|fail|qc|export|render|review|repair|deliver|verify|File \"|raise|^\s+\S*Error|^\S+: ", re.I)
+          keep = re.compile(r"broll|overlay|placed|media_overlay|job |simple_engine|error|exception|traceback|failed|fail|qc|export|render|review|repair|deliver|verify|File \"|raise|^\s+\S*Error|^\S+: ", re.I)
           out = []
           for i, line in enumerate(lines):
               if keep.search(line):
