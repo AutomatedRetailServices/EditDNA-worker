@@ -344,8 +344,9 @@ enum GreenScreen {
     /// the camera's Edge switch (a crisper outline).
     static func apply(_ picture: CIImage, backdrop: CIImage, box: CGRect,
                       quality: VNGeneratePersonSegmentationRequest.QualityLevel = .balanced,
-                      person: PersonPlacement = PersonPlacement(), sharpEdge: Bool = false) -> CIImage {
-        guard let mask = mask(of: picture, box: box, quality: quality, sharpEdge: sharpEdge) else {
+                      person: PersonPlacement = PersonPlacement(), sharpEdge: Bool = false,
+                      live: LiveSegmentation? = nil) -> CIImage {
+        guard let mask = mask(of: picture, box: box, quality: quality, sharpEdge: sharpEdge, live: live) else {
             return person.isIdentity ? picture : backdrop.cropped(to: box)
         }
         if person.isIdentity {
@@ -360,9 +361,11 @@ enum GreenScreen {
 
     /// Her outline in `box` (white = her), enlarged smoothly from Vision's small mask; nil when no person is found.
     static func mask(of picture: CIImage, box: CGRect, quality: VNGeneratePersonSegmentationRequest.QualityLevel,
-                     sharpEdge: Bool = false) -> CIImage? {
-        let request = VNGeneratePersonSegmentationRequest()
-        request.qualityLevel = quality
+                     sharpEdge: Bool = false, live: LiveSegmentation? = nil) -> CIImage? {
+        // PO 21 Dec (camera slow, jumpy edge): the live camera keeps ONE request and a sequence handler for every
+        // frame, as Apple asks for video -- much faster, and the outline stays steady from frame to frame.
+        let request = live?.request ?? VNGeneratePersonSegmentationRequest()
+        if live == nil { request.qualityLevel = quality }
         request.outputPixelFormat = kCVPixelFormatType_OneComponent8
         // PO 10 Dec (play was slow and the sound repeated words): Vision gets a small copy of the frame. Its mask
         // is small anyway (it is enlarged to the frame below), so the result is the same and each frame is much faster.
@@ -373,8 +376,13 @@ enum GreenScreen {
             let k = analysisSide / long
             input = input.transformed(by: CGAffineTransform(scaleX: k, y: k))
         }
-        let handler = VNImageRequestHandler(ciImage: input, options: [:])
-        guard (try? handler.perform([request])) != nil, let buffer = request.results?.first?.pixelBuffer else { return nil }
+        if let live {
+            guard (try? live.sequence.perform([request], on: input)) != nil else { return nil }
+        } else {
+            let handler = VNImageRequestHandler(ciImage: input, options: [:])
+            guard (try? handler.perform([request])) != nil else { return nil }
+        }
+        guard let buffer = request.results?.first?.pixelBuffer else { return nil }
         let small = CIImage(cvPixelBuffer: buffer)
         // 7 Dec (PO's screenshot: the edge came out in little squares): the low-resolution mask is enlarged with a
         // smooth filter and its edge softened a little, instead of being stretched pixel by pixel.
@@ -385,6 +393,17 @@ enum GreenScreen {
             .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: soften])
             .cropped(to: CGRect(x: 0, y: 0, width: box.width, height: box.height))
             .transformed(by: CGAffineTransform(translationX: box.minX, y: box.minY))
+    }
+}
+
+/// One person-segmentation request reused for every frame of the live camera (Vision keeps it steady over time).
+final class LiveSegmentation: @unchecked Sendable {
+    let request: VNGeneratePersonSegmentationRequest
+    let sequence = VNSequenceRequestHandler()
+    init(quality: VNGeneratePersonSegmentationRequest.QualityLevel = .balanced) {
+        request = VNGeneratePersonSegmentationRequest()
+        request.qualityLevel = quality
+        request.outputPixelFormat = kCVPixelFormatType_OneComponent8
     }
 }
 

@@ -37,6 +37,10 @@ final class GreenScreenCamera: NSObject, ObservableObject {
     nonisolated(unsafe) private var sessionStarted = false
     nonisolated(unsafe) private var recordURL: URL?
     nonisolated(unsafe) private var busy = false
+    /// PO 21 Dec ("graba lento, atrabajada, sale de lado"): the live picture is drawn on its own queue, so the camera
+    /// queue only records (no dropped frames in the video); one reused Vision request keeps the outline steady.
+    nonisolated private let drawQueue = DispatchQueue(label: "ai.cutsell.greenscreen.draw", qos: .userInteractive)
+    nonisolated private let segmentation = LiveSegmentation(quality: .balanced)
 
     /// What is behind her in the live picture (nil = her own room).
     nonisolated var look: GreenScreenLook? {
@@ -153,6 +157,8 @@ final class GreenScreenCamera: NSObject, ObservableObject {
             AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: width * height * 8],
         ])
         video.expectsMediaDataInRealTime = true
+        // a sideways first frame (rotation not applied yet) still plays upright
+        if width > height { video.transform = CGAffineTransform(rotationAngle: .pi / 2) }
         let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: [
             AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 96_000,
         ])
@@ -173,6 +179,8 @@ extension GreenScreenCamera: AVCaptureVideoDataOutputSampleBufferDelegate, AVCap
             return
         }
         guard let buffer = CMSampleBufferGetImageBuffer(sample) else { return }
+        // Always upright (portrait): the rotation can be lost when the camera is switched or the session restarts.
+        if connection.videoRotationAngle != 90, connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
         if writer != nil {
             if !sessionStarted { startWriter(with: buffer, at: time) }
             if sessionStarted, let input = writerVideo, input.isReadyForMoreMediaData { input.append(sample) }
@@ -180,18 +188,23 @@ extension GreenScreenCamera: AVCaptureVideoDataOutputSampleBufferDelegate, AVCap
         // The live picture: her over the background (skipped while the last one is still being drawn).
         guard !busy else { return }
         busy = true
-        let picture = CIImage(cvPixelBuffer: buffer)
-        let scale = min(1, 720 / max(1, picture.extent.width))
-        var image = picture.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        let box = CGRect(origin: .zero, size: image.extent.size)
+        var picture = CIImage(cvPixelBuffer: buffer)
+        // a frame that still arrives sideways is turned upright for the picture
+        if picture.extent.width > picture.extent.height { picture = picture.oriented(.right) }
+        picture = picture.transformed(by: CGAffineTransform(translationX: -picture.extent.minX, y: -picture.extent.minY))
         lock.lock(); let look = lookValue, mirror = mirrorValue, clock = Date().timeIntervalSince(started); lock.unlock()
-        if let look { image = look.apply(image, at: clock, box: box, quality: .fast) }
-        if mirror { image = image.transformed(by: CGAffineTransform(scaleX: -1, y: 1).translatedBy(x: -box.width, y: 0)) }
-        let cg = context.createCGImage(image, from: box)
-        let queue = self.queue
-        Task { @MainActor [weak self] in
-            self?.frame = cg
-            queue.async { [weak self] in self?.busy = false }
+        let queue = self.queue, context = self.context, live = segmentation
+        drawQueue.async { [weak self] in
+            let scale = min(1, 720 / max(1, picture.extent.width))
+            var image = picture.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            let box = CGRect(origin: .zero, size: image.extent.size)
+            if let look { image = look.apply(image, at: clock, box: box, quality: .balanced, live: live) }
+            if mirror { image = image.transformed(by: CGAffineTransform(scaleX: -1, y: 1).translatedBy(x: -box.width, y: 0)) }
+            let cg = context.createCGImage(image, from: box)
+            Task { @MainActor [weak self] in
+                self?.frame = cg
+                queue.async { [weak self] in self?.busy = false }
+            }
         }
     }
 }

@@ -151,14 +151,14 @@ struct GreenScreenLook: @unchecked Sendable {
 
     /// Her (cut out of `picture`) over the background at `time`.
     func apply(_ picture: CIImage, at time: Double, box: CGRect,
-               quality: VNGeneratePersonSegmentationRequest.QualityLevel) -> CIImage {
+               quality: VNGeneratePersonSegmentationRequest.QualityLevel, live: LiveSegmentation? = nil) -> CIImage {
         if let copies {
             return copies.draw(speaking: picture, at: time, over: backdrop(at: time, box: box), box: box, quality: quality,
                                sharpEdge: sharpEdge, moving: live == nil ? nil : CopiesLive.editor.moving)
         }
         guard let backdrop = backdrop(at: time, box: box) else { return picture }
         return GreenScreen.apply(picture, backdrop: backdrop, box: box, quality: quality,
-                                 person: live?.person ?? person, sharpEdge: sharpEdge)
+                                 person: self.live?.person ?? person, sharpEdge: sharpEdge, live: live)
     }
 }
 
