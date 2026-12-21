@@ -73,6 +73,8 @@ struct CreateCameraView: View {
     @State private var talkUsedAutoPause = false
     @State private var keepShotOrder = true
     @State private var showingBrollGallery = false
+    @State private var summaryAfterGallery = false     // open "Ready to edit" once the gallery has gone
+    @State private var galleryAfterSummary = false     // back to the gallery once "Ready to edit" has gone
     @State private var galleryPick = BrollGalleryPick()
     @State private var shots: [LocalVideo] = []
     @State private var showingBrollSummary = false
@@ -147,7 +149,16 @@ struct CreateCameraView: View {
                 showingClone = false
             })
         }
-        .fullScreenCover(isPresented: $showingBrollSummary) {
+        // PO 21 Dec ("se queda la pantalla en negro"): when the summary closes, the camera comes back on, so the
+        // "Choose your style" sheet sits over the live camera, not a black screen.
+        .fullScreenCover(isPresented: $showingBrollSummary, onDismiss: {
+            if galleryAfterSummary {
+                galleryAfterSummary = false
+                showingBrollGallery = true
+            } else if !previewMode {
+                camera.startSession()
+            }
+        }) {
             if !talkVideos.isEmpty {
                 BrollSummaryView(
                     talks: talkVideos, fromGallery: talkFromGallery, silencesRemoved: talkUsedAutoPause,
@@ -170,7 +181,14 @@ struct CreateCameraView: View {
                 .sheet(isPresented: $pickingBrollClips) { clipsPicker }
             }
         }
-        .fullScreenCover(isPresented: $showingBrollGallery) {
+        // PO 21 Dec: "Ready to edit" opens when the gallery has really gone (onDismiss), never on a timer: with the
+        // old 0.45 s timer the summary could be dropped while the gallery was still closing -> a black screen.
+        .fullScreenCover(isPresented: $showingBrollGallery, onDismiss: {
+            if summaryAfterGallery {
+                summaryAfterGallery = false
+                showingBrollSummary = true
+            }
+        }) {
             BrollGalleryFlow(
                 pick: $galleryPick,
                 onClose: { showingBrollGallery = false; galleryPick = BrollGalleryPick() },
@@ -180,8 +198,8 @@ struct CreateCameraView: View {
                     talkFromGallery = true
                     shots = picked
                     keepShotOrder = true
-                    // After the gallery has gone (one full-screen view at a time).
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showingBrollSummary = true }
+                    // After the gallery has gone (one full-screen view at a time): see onDismiss above.
+                    summaryAfterGallery = true
                 },
                 onRecordInstead: { talks in
                     showingBrollGallery = false
@@ -899,7 +917,7 @@ struct CreateCameraView: View {
 
     private func reopenGallery() {
         galleryPick.step = .shots
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showingBrollGallery = true }
+        galleryAfterSummary = true          // opened by the summary's onDismiss (no timer)
     }
 
     /// E3: Flip, Flash, Grid, Mirror (Flip waits while a shot records).
