@@ -1140,3 +1140,45 @@ def test_an_unmuted_overlay_does_not_lower_the_voice(tmp_path):
                              capture_output=True, text=True)
         return float(res.stderr.split("mean_volume:")[1].split(" dB")[0])
     assert abs(level(out) - level(base)) < 1.0
+
+
+# PO 21 Dec 2026: a short talking video (about 10 s) gets its B-roll too.
+def _short_words(total_words: int, pause_every: int = 9):
+    words, t = [], 0.0
+    for i in range(total_words):
+        if i and i % pause_every == 0:
+            t += 0.4
+        words.append({"w": "word", "s": round(t, 3), "e": round(t + 0.4, 3)})
+        t += 0.5
+    return words
+
+
+@pytest.mark.parametrize("count", [14, 17, 20, 26])
+def test_short_video_gets_one_broll(count):
+    words = _short_words(count)
+    phrases = B.phrases_of(words)
+    total = words[-1]["e"]
+    assert B.is_short(total)
+    cta = B.protected_tail_start(total, phrases)
+    placed, unplaced = B.plan_placements(total=total, phrases=phrases, words=words, clips=[_clip(0, 6.0)],
+                                         cta_start=cta, product_times=(), keep_order=True)
+    assert len(placed) == 1, unplaced
+    piece = placed[0]
+    assert piece.start >= B.hook_sec(total) - 1e-6
+    assert piece.end <= total - B.tail_sec(total) + 1e-6
+    assert piece.end - piece.start >= B.MIN_SEC - 1e-6
+
+
+def test_short_one_sentence_video_gets_broll():
+    words = [{"w": "word", "s": round(i * 0.5, 3), "e": round(i * 0.5 + 0.4, 3)} for i in range(18)]   # no pause
+    phrases = B.phrases_of(words)
+    total = words[-1]["e"]
+    cta = B.protected_tail_start(total, phrases)
+    placed, _ = B.plan_placements(total=total, phrases=phrases, words=words, clips=[_clip(0, 6.0)],
+                                  cta_start=cta, product_times=(), keep_order=False)
+    assert len(placed) == 1
+
+
+def test_long_video_face_zones_unchanged():
+    assert B.hook_sec(20.0) == B.HOOK_SEC and B.tail_sec(20.0) == B.CTA_MIN_TAIL_SEC
+    assert B.hook_sec(9.0) < B.HOOK_SEC and B.hook_sec(4.0) == pytest.approx(B.SHORT_FACE_MIN_SEC)

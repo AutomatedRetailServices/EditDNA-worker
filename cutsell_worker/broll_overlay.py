@@ -62,6 +62,31 @@ PHOTO_EXTENSIONS = (".jpg", ".jpeg")      # = uploads.ALLOWED_PHOTO_SOURCE_EXTEN
 HOOK_SEC = 3.0            # the face shows for the hook
 CTA_MIN_TAIL_SEC = 3.0    # the face shows for at least the last 3 s even when no call to action was found
 MIN_SEC, MAX_SEC, TARGET_SEC = 2.0, 4.0, 3.0
+# PO 21 Dec 2026 ("no está adjuntando el b-roll"): in a SHORT video (under SHORT_VIDEO_SEC) the fixed 3 s of face at the
+# start and at the end left no 2 s gap, so no B-roll was placed at all. There the face zones shrink to
+# SHORT_FACE_SHARE of the video (never under SHORT_FACE_MIN_SEC), a piece may start on any word (not only on a phrase
+# start), and the closing zone never takes the room of one piece. Videos of SHORT_VIDEO_SEC or more: unchanged.
+SHORT_VIDEO_SEC = 15.0
+SHORT_FACE_SHARE = 0.15
+SHORT_FACE_MIN_SEC = 1.0
+
+
+def is_short(total: float) -> bool:
+    return 0 < total < SHORT_VIDEO_SEC
+
+
+def hook_sec(total: float) -> float:
+    """Seconds of face at the start: HOOK_SEC, less in a short video."""
+    if not is_short(total):
+        return HOOK_SEC
+    return round(min(HOOK_SEC, max(SHORT_FACE_MIN_SEC, SHORT_FACE_SHARE * total)), 3)
+
+
+def tail_sec(total: float) -> float:
+    """Seconds of face at the end when no call to action is found: CTA_MIN_TAIL_SEC, less in a short video."""
+    if not is_short(total):
+        return CTA_MIN_TAIL_SEC
+    return round(min(CTA_MIN_TAIL_SEC, max(SHORT_FACE_MIN_SEC, SHORT_FACE_SHARE * total)), 3)
 MAX_COVERAGE = 0.5
 PHRASE_GAP_SEC = 0.30     # a pause this long between two words starts a new phrase
 FRAMES_PER_CLIP = 3       # a clip under LONG_CLIP_SEC
@@ -597,7 +622,8 @@ def protected_tail_start(total: float, phrases: Sequence[Phrase], cta_times: Ite
     """Where the face must come back for the closing call to action: the start of the phrase holding the LAST call
     to action found (the model's cta_phrase or the engine's "cta" moments), never later than the last CTA_MIN_TAIL_SEC
     of the video nor than the start of the last phrase. A call to action found in the first half is not "closing"."""
-    tail = total - CTA_MIN_TAIL_SEC
+    latest = total - tail_sec(total)
+    tail = latest
     if phrases:
         tail = min(tail, phrases[-1].start)
     candidates = [t for t in cta_times if t is not None and t >= total / 2]
@@ -606,7 +632,21 @@ def protected_tail_start(total: float, phrases: Sequence[Phrase], cta_times: Ite
     for t in candidates:
         holder = next((p for p in phrases if p.start - 1e-6 <= t <= p.end + 1e-6), None)
         tail = min(tail, holder.start if holder else t)
+    if is_short(total):
+        # PO 21 Dec: in a short video the closing zone never takes the room of one B-roll piece.
+        tail = max(tail, min(latest, hook_sec(total) + TARGET_SEC + 0.5))
     return max(0.0, round(tail, 3))
+
+
+def word_starts(phrases: Sequence[Phrase], words: Sequence[dict]) -> list[Phrase]:
+    """Short video (PO 21 Dec): every word start is a possible piece start; each keeps its phrase's index."""
+    out: list[Phrase] = []
+    for p in phrases:
+        inside = [w for w in words if p.start - 1e-6 <= float(w["s"]) <= p.end + 1e-6]
+        for k, w in enumerate(inside):
+            out.append(p if k == 0 else Phrase(index=p.index, start=float(w["s"]), end=p.end, text=p.text,
+                                               word_ends=tuple(float(x["e"]) for x in inside[k:])))
+    return out or list(phrases)
 
 
 def best_ordered_assignment(requests: Sequence[Mapping], starts: Sequence[Phrase], *, lo: float, hi: float,
@@ -670,8 +710,9 @@ def plan_placements(
     placed: list[Placement] = []
     used_phrases: set[int] = set()
     unplaced: dict[int, str] = {}
-    lo, hi = HOOK_SEC, cta_start
-    starts = [p for p in phrases if lo - 1e-6 <= p.start and p.start + MIN_SEC <= hi + 1e-6]
+    lo, hi = hook_sec(total), cta_start
+    pool = word_starts(phrases, words) if is_short(total) else phrases
+    starts = [p for p in pool if lo - 1e-6 <= p.start and p.start + MIN_SEC <= hi + 1e-6]
 
     def used() -> float:
         return sum(p.end - p.start for p in placed)
@@ -754,6 +795,9 @@ def plan_placements(
                          key=lambda item: (item[0], item[1]))
         for n, i, at in matched:
             phrase = phrases[n - 1] if 1 <= n <= len(phrases) else None
+            if phrase is not None and phrase not in starts and is_short(total):
+                # short video: the first word of that phrase where a piece may start
+                phrase = next((p for p in starts if p.index == n), None)
             if phrase is None or phrase not in starts or n in used_phrases:
                 continue
             try_at(i, phrase, "matched", at)
@@ -933,7 +977,7 @@ def place_broll_overlays(
         for sid in unreadable:
             diag["sources"].append({"source_asset_id": sid, "kind": PHOTO, "placed": False, "why_not": "unreadable"})
         covered = sum(o.end - o.start for o in overlays)
-        diag.update({"timeline_sec": round(total, 3), "hook_sec": HOOK_SEC, "cta_start": cta_start,
+        diag.update({"timeline_sec": round(total, 3), "hook_sec": hook_sec(total), "short_video": is_short(total), "cta_start": cta_start,
                      "keep_order": keep_order, "coverage_sec": round(covered, 3),
                      "coverage_ratio": round(covered / total, 4) if total else 0.0,
                      "product_hint": bool(hint), "placed": len(overlays)})
