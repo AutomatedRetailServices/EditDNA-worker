@@ -46,7 +46,10 @@ struct MascotDirector {
     /// What a tap plays, in turn (never the same one twice in a row).
     static let tapOrder: [MascotClip] = [.joy, .cartJump, .selfie]
 
-    /// The clip that opens Home: the app was just started, or came back to the front.
+    /// PO 21 Dec ("el primer video debe ser ese… cuando aparece escondiéndose"): every launch opens with the walk-in.
+    static let launchClip: MascotClip = .enter
+
+    /// The clip when the app comes back to the front (waves, lies and gets up, or walks in).
     /// `lastSeen` = when Home was last on screen (nil = never: the first launch).
     static func opening(now: Date, lastSeen: Date?, isNight: Bool, calendar: Calendar = .current) -> MascotClip {
         guard let lastSeen else { return .enter }                 // first launch: walks in with the cart

@@ -981,7 +981,8 @@ struct HomeV2View: View {
         .task { await account.refresh(session: appState.session) }
         .onAppear {
             if mascotOpening == nil {
-                mascotOpening = MascotDirector.opening(now: Date(), lastSeen: MascotMemory.lastSeen, isNight: sun.isNight)
+                // PO 21 Dec: the app always opens with the mascot peeking in with its cart (then the rotation).
+                mascotOpening = MascotDirector.launchClip
             }
             MascotMemory.lastSeen = Date()
         }

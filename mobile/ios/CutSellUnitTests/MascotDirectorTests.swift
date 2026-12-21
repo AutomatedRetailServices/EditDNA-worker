@@ -79,4 +79,9 @@ final class MascotDirectorTests: XCTestCase {
         XCTAssertTrue(MascotDirector.idleNudge <= 2, "only a short breath between moves")
         XCTAssertEqual(MascotDirector.fadesIn, [.enter, .nightA, .nightB])
     }
+
+    func testEveryLaunchOpensWithTheWalkIn() {
+        XCTAssertEqual(MascotDirector.launchClip, .enter)
+        XCTAssertTrue(MascotDirector.fadesIn.contains(MascotDirector.launchClip))
+    }
 }
