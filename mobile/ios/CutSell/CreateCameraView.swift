@@ -73,8 +73,7 @@ struct CreateCameraView: View {
     @State private var talkUsedAutoPause = false
     @State private var keepShotOrder = true
     @State private var showingBrollGallery = false
-    @State private var summaryAfterGallery = false     // open "Ready to edit" once the gallery has gone
-    @State private var galleryAfterSummary = false     // back to the gallery once "Ready to edit" has gone
+    @State private var summaryInGallery = false        // "Ready to edit" shown inside the gallery's full screen
     @State private var galleryPick = BrollGalleryPick()
     @State private var shots: [LocalVideo] = []
     @State private var showingBrollSummary = false
@@ -149,70 +148,49 @@ struct CreateCameraView: View {
                 showingClone = false
             })
         }
-        // PO 21 Dec ("se queda la pantalla en negro"): when the summary closes, the camera comes back on, so the
-        // "Choose your style" sheet sits over the live camera, not a black screen.
+        // B-roll camera (E3 "Done"): "Ready to edit" over the camera; when it closes the camera comes back on.
         .fullScreenCover(isPresented: $showingBrollSummary, onDismiss: {
-            if galleryAfterSummary {
-                galleryAfterSummary = false
-                showingBrollGallery = true
-            } else if !previewMode {
-                camera.startSession()
-            }
+            if !previewMode { camera.startSession() }
         }) {
             if !talkVideos.isEmpty {
-                BrollSummaryView(
-                    talks: talkVideos, fromGallery: talkFromGallery, silencesRemoved: talkUsedAutoPause,
-                    shots: $shots, keepOrder: $keepShotOrder,
-                    onBack: {
-                        showingBrollSummary = false
-                        // From the gallery (F4): back to "B-roll shots" with the picks kept.
-                        if !inBrollCamera { reopenGallery() }
+                brollSummary(inGallery: false)
+                    .sheet(isPresented: $pickingBrollClips) { clipsPicker }
+            }
+        }
+        // PO 21 Dec ("se pone la pantalla negra" / "no sube automático la pantalla Ready to edit"): from the gallery,
+        // "Ready to edit" is shown INSIDE the gallery's own full screen (no closing one screen and opening another,
+        // which could leave a black screen). Continue closes it and the camera comes back on under "Choose your style".
+        .fullScreenCover(isPresented: $showingBrollGallery, onDismiss: {
+            summaryInGallery = false
+            if !previewMode, !inBrollCamera { camera.startSession() }
+        }) {
+            if summaryInGallery, !talkVideos.isEmpty {
+                brollSummary(inGallery: true)
+                    .sheet(isPresented: $pickingBrollClips) { clipsPicker }
+            } else {
+                BrollGalleryFlow(
+                    pick: $galleryPick,
+                    onClose: { showingBrollGallery = false; galleryPick = BrollGalleryPick() },
+                    onAdd: { talks, picked in
+                        talkVideos = talks
+                        talkFromGallery = true
+                        shots = picked
+                        keepShotOrder = true
+                        summaryInGallery = true
                     },
-                    onAddMore: {
-                        if inBrollCamera { showingBrollSummary = false } else { pickingBrollClips = true }
-                    },
-                    onContinue: {
-                        let talks = talkVideos, taken = shots, keep = keepShotOrder
-                        showingBrollSummary = false
-                        leaveBrollCamera()
-                        onRecordedWithBroll?(talks, taken, keep)
+                    onRecordInstead: { talks in
+                        showingBrollGallery = false
+                        galleryPick = BrollGalleryPick()
+                        talkVideos = talks
+                        talkFromGallery = true
+                        talkUsedAutoPause = false
+                        shots = []
+                        enterBrollCamera()
                     }
                 )
-                .sheet(isPresented: $pickingBrollClips) { clipsPicker }
             }
         }
-        // PO 21 Dec: "Ready to edit" opens when the gallery has really gone (onDismiss), never on a timer: with the
-        // old 0.45 s timer the summary could be dropped while the gallery was still closing -> a black screen.
-        .fullScreenCover(isPresented: $showingBrollGallery, onDismiss: {
-            if summaryAfterGallery {
-                summaryAfterGallery = false
-                showingBrollSummary = true
-            }
-        }) {
-            BrollGalleryFlow(
-                pick: $galleryPick,
-                onClose: { showingBrollGallery = false; galleryPick = BrollGalleryPick() },
-                onAdd: { talks, picked in
-                    showingBrollGallery = false
-                    talkVideos = talks
-                    talkFromGallery = true
-                    shots = picked
-                    keepShotOrder = true
-                    // After the gallery has gone (one full-screen view at a time): see onDismiss above.
-                    summaryAfterGallery = true
-                },
-                onRecordInstead: { talks in
-                    showingBrollGallery = false
-                    galleryPick = BrollGalleryPick()
-                    talkVideos = talks
-                    talkFromGallery = true
-                    talkUsedAutoPause = false
-                    shots = []
-                    enterBrollCamera()
-                }
-            )
-        }
-        .sheet(isPresented: Binding(get: { pickingBrollClips && !showingBrollSummary },
+        .sheet(isPresented: Binding(get: { pickingBrollClips && !showingBrollSummary && !showingBrollGallery },
                                     set: { if !$0 { pickingBrollClips = false } })) { clipsPicker }
         .fullScreenCover(isPresented: $recordingFailed) {
             CreateProblemView(
@@ -904,6 +882,26 @@ struct CreateCameraView: View {
         Task { await camera.applyAutoPauseChoice() }
     }
 
+    /// "Ready to edit" (E4 / F4). In the gallery it replaces the gallery in the same full screen.
+    private func brollSummary(inGallery: Bool) -> some View {
+        BrollSummaryView(
+            talks: talkVideos, fromGallery: talkFromGallery, silencesRemoved: talkUsedAutoPause,
+            shots: $shots, keepOrder: $keepShotOrder,
+            onBack: {
+                if inGallery { reopenGallery() } else { showingBrollSummary = false }
+            },
+            onAddMore: {
+                if inGallery || !inBrollCamera { pickingBrollClips = true } else { showingBrollSummary = false }
+            },
+            onContinue: {
+                let talks = talkVideos, taken = shots, keep = keepShotOrder
+                if inGallery { showingBrollGallery = false } else { showingBrollSummary = false }
+                leaveBrollCamera()
+                onRecordedWithBroll?(talks, taken, keep)
+            }
+        )
+    }
+
     /// Clips and photos you already have, added as B-roll shots (Upload on E3, "+" on F4).
     private var clipsPicker: some View {
         BrollClipsPicker(onPicked: { urls in
@@ -917,7 +915,7 @@ struct CreateCameraView: View {
 
     private func reopenGallery() {
         galleryPick.step = .shots
-        galleryAfterSummary = true          // opened by the summary's onDismiss (no timer)
+        summaryInGallery = false            // back to "B-roll shots" in the same full screen
     }
 
     /// E3: Flip, Flash, Grid, Mirror (Flip waits while a shot records).
