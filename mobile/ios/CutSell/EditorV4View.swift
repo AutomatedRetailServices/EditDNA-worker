@@ -86,7 +86,13 @@ struct EditorV4View: View {
     }
 
     var body: some View {
-        presentations(lifecycle(content))
+        // PO 22 Dec ("nada del menú funciona"): in her recording every tap ran, but nothing that enters with an animation
+        // ever appeared (tool rows, Adjust / Captions / Green screen panels, notices), while plain changes did. Until the
+        // cause of the stalled animations is known, the editor shows everything at once, without animations.
+        presentations(lifecycle(content.transaction { change in
+            change.animation = nil
+            change.disablesAnimations = true
+        }))
     }
 
     private var content: some View {
