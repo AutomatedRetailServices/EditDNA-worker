@@ -33,3 +33,6 @@ Tarjetas con íconos: descartadas. Nuevo formato: 3 tarjetas altas (One clip, Ma
 
 ### v5 (22 dic, PO sobre la v4: «eso está PEOR»)
 v4 descartada. Tres formatos simples con dibujos 3D propios hechos en Blender, sin costo (claqueta, tira de película, bolsa con video): A = 2 tarjetas + B-roll ancha; B = 3 iguales; C = lista. Espera que la PO escoja. Sin subir a Figma.
+
+### New video: APROBADA la B (22 dic, PO: «amo el b») · Home con el mismo estilo, 3 opciones
+B = tres tarjetas iguales con dibujos 3D propios (claqueta, tira, bolsa). Movimiento pendiente. Home (PO: «con ese estilo… el formato de TikCut»): 1 = Start + Record / Upload + caja «Making · Change»; 2 = las 3 tarjetas de la B dentro de Home (sin hoja) + Edit it myself / Ask Selly; 3 = botón grande New video + 2 tarjetas, fondo degradado. Espera que la PO escoja.
