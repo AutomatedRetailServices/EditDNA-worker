@@ -1911,3 +1911,4 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - 22 dic, PO: «rediseñar el app, recortar las pantallas» → propuesta «App simple v1», 8 pantallas, Figma 3320:213 (docs/design-audit/app-simple-v1). Espera OK.
 - 22 dic, PO: New video = hoja B y Home = opción 3 aprobadas (docs/design-audit/app-simple-v1). Sin construir todavía.
 - 22 dic, PO: en la Home 3 el PRIMER video de Selly es el de esconderse a un lado y otro (03_enter); después saluda. La sombra va aparte y sigue a Selly; al asomarse, el cuerpo queda detrás del panel blanco.
+- 22 dic, PO: orden de la entrada de Selly: NO empieza caminando en el centro. Se asoma derecha → izquierda, 2 veces, y luego entra con el carrito y saluda (cuadros a 15 fps de 03_enter: 37–107, 37–107, 120–180). Reemplaza el orden anterior.
