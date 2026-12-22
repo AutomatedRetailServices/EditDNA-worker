@@ -1909,3 +1909,4 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - 22 dic, PO (build 162): Sound off, Green screen, Adjust, Style y Edit siguen sin reaccionar → quitar las animaciones NO era la causa. En el simulador (iOS 26.2, corte de ejemplo) los toques en Adjust, Edit, Captions y sonido sí funcionan (run 51143524581); falta probar en iOS 27. ABIERTO.
 - 22 dic, PO: Extract repetido creaba copias («Music 5», «Music 6») → solo se extrae si el video tiene sonido; sin barras de sonido en un clip callado. CI 51151473139 OK, sin build.
 - 22 dic, PO: «rediseñar el app, recortar las pantallas» → propuesta «App simple v1», 8 pantallas, Figma 3320:213 (docs/design-audit/app-simple-v1). Espera OK.
+- 22 dic, PO: New video = hoja B y Home = opción 3 aprobadas (docs/design-audit/app-simple-v1). Sin construir todavía.

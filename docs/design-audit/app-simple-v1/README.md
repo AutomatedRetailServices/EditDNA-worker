@@ -36,3 +36,6 @@ v4 descartada. Tres formatos simples con dibujos 3D propios hechos en Blender, s
 
 ### New video: APROBADA la B (22 dic, PO: «amo el b») · Home con el mismo estilo, 3 opciones
 B = tres tarjetas iguales con dibujos 3D propios (claqueta, tira, bolsa). Movimiento pendiente. Home (PO: «con ese estilo… el formato de TikCut»): 1 = Start + Record / Upload + caja «Making · Change»; 2 = las 3 tarjetas de la B dentro de Home (sin hoja) + Edit it myself / Ask Selly; 3 = botón grande New video + 2 tarjetas, fondo degradado. Espera que la PO escoja.
+
+### Home: APROBADA la 3 (22 dic, PO: «me gusta el 3 y cuando se le da a New video sale el menú que elegimos»)
+Home 3 (degradado, Selly, botón New video, Edit it myself, Ask Selly PRO, barra Home · Videos · Plan · Tools) → New video abre la hoja B → la tarjeta abre la cámara. Muestra animada hecha (Selly saluda, claqueta golpea, los 3 videos saltan, la bolsa se mece). Falta el OK para construir. Fuentes de los dibujos: Blender, propias, sin costo.
