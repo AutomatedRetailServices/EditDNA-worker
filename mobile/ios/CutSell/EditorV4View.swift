@@ -1981,6 +1981,12 @@ struct EditorV4View: View {
     private func extractVideoSound() async {
         playback.pause()
         guard !extracting else { return }
+        // PO 22 Dec: once extracted, the sound is gone from the video. Extract again used to add a second copy of it
+        // ("Music 5", "Music 6") playing on top of the first one.
+        guard model.videoTrackVolume > 0.001 else {
+            show(.message("The video's sound is off: there is nothing to extract."))
+            return
+        }
         extracting = true
         defer { extracting = false }
         show(.message("Extracting the video's sound…"))

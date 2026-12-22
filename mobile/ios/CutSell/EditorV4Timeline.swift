@@ -546,7 +546,7 @@ struct TimelineV4: View {
                         number: index + 1,
                         caption: caption,
                         speech: trimDrag?.clipID == window.clipID ? trimDrag?.speech ?? [] : Self.speech(of: clip),
-                        muted: model.clipIsSilent(window.clipID),
+                        muted: model.clipIsSilent(window.clipID) || model.videoTrackVolume <= 0.001,
                         width: clipWidth,
                         isSelected: isSelected
                     )
@@ -1274,10 +1274,13 @@ private struct ClipBlockV4: View {
                     .frame(width: width, height: 15, alignment: .leading)
                     .background(Color.black.opacity(0.45))
             }
-            audioStrip
-                .frame(width: width, height: 10)
-                .background(Color.black.opacity(0.35))
-                .offset(y: 40)
+            // PO 22 Dec: a clip with no sound (muted, or its sound extracted) shows no sound bars.
+            if !muted {
+                audioStrip
+                    .frame(width: width, height: 10)
+                    .background(Color.black.opacity(0.35))
+                    .offset(y: 40)
+            }
         }
         .frame(width: width, height: 50)
         .clipShape(RoundedRectangle(cornerRadius: 7))
