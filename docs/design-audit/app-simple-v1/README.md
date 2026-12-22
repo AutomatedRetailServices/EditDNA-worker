@@ -18,3 +18,6 @@ Botón de menú arriba a la izquierda en Home → menú lateral (Figma `3321:234
 
 ## v3 (22 dic, PO: «como lo tenemos ahora en el app el menú… el botón»)
 Se descarta el menú de lado (marcado YA NO SE USA). Vuelve el botón de los 4 puntitos en la barra (Home · Videos · Plan · Tools) y su pantalla actual de tarjetas (clon de `3274:2` → `3322:229`). Perfil vuelve arriba a la derecha en Home.
+
+## Cada tool, paso a paso (22 dic, PO: «¿cómo funciona cada tool cuando se abre?»)
+Figma `3323:500`. 10 filas con clones de pantallas ya hechas (Green screen v3, Split screen, Sales Mix v6/v7, Shop board, My kit) y las de App simple. Pantallas nuevas: Voiceover claro (2). Sales Mix pasa de morado a azul; el selector de la semana va sin Single / Bulk / Combine.
