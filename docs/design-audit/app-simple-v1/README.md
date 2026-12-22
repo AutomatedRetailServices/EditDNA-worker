@@ -21,3 +21,6 @@ Se descarta el menú de lado (marcado YA NO SE USA). Vuelve el botón de los 4 p
 
 ## Cada tool, paso a paso (22 dic, PO: «¿cómo funciona cada tool cuando se abre?»)
 Figma `3323:500`. 10 filas con clones de pantallas ya hechas (Green screen v3, Split screen, Sales Mix v6/v7, Shop board, My kit) y las de App simple. Pantallas nuevas: Voiceover claro (2). Sales Mix pasa de morado a azul; el selector de la semana va sin Single / Bulk / Combine.
+
+## Plantillas · todos los pasos (22 dic, PO: «dame las plantillas de cada paso»)
+Figma `3325:278` (reemplaza `3323:500`): 49 pasos en 10 filas. Pantallas nuevas: «You picked 2 videos» (uno / uno por cada uno), Ready to edit sin B-roll, Style, Post or save, Putting your parts together, cambiar día y hora, My rules. El resto son clones de diseños previos en azul.
