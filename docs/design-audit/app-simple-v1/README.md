@@ -39,3 +39,4 @@ B = tres tarjetas iguales con dibujos 3D propios (claqueta, tira, bolsa). Movimi
 
 ### Home: APROBADA la 3 (22 dic, PO: «me gusta el 3 y cuando se le da a New video sale el menú que elegimos»)
 Home 3 (degradado, Selly, botón New video, Edit it myself, Ask Selly PRO, barra Home · Videos · Plan · Tools) → New video abre la hoja B → la tarjeta abre la cámara. Muestra animada hecha (Selly saluda, claqueta golpea, los 3 videos saltan, la bolsa se mece). Falta el OK para construir. Fuentes de los dibujos: Blender, propias, sin costo.
+- 22 dic, PO: en la Home 3 el PRIMER video de Selly es el de esconderse a un lado y otro (03_enter); después saluda. La sombra va aparte y sigue a Selly; al asomarse, el cuerpo queda detrás del panel blanco.

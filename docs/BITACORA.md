@@ -1910,3 +1910,4 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - 22 dic, PO: Extract repetido creaba copias («Music 5», «Music 6») → solo se extrae si el video tiene sonido; sin barras de sonido en un clip callado. CI 51151473139 OK, sin build.
 - 22 dic, PO: «rediseñar el app, recortar las pantallas» → propuesta «App simple v1», 8 pantallas, Figma 3320:213 (docs/design-audit/app-simple-v1). Espera OK.
 - 22 dic, PO: New video = hoja B y Home = opción 3 aprobadas (docs/design-audit/app-simple-v1). Sin construir todavía.
+- 22 dic, PO: en la Home 3 el PRIMER video de Selly es el de esconderse a un lado y otro (03_enter); después saluda. La sombra va aparte y sigue a Selly; al asomarse, el cuerpo queda detrás del panel blanco.
