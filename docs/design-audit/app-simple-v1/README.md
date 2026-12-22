@@ -30,3 +30,6 @@ Se quitan Single / Bulk / Combine y la pregunta «¿uno o varios?» (OK de la PO
 
 ### v4 de esa hoja (22 dic, PO: «no me gustan los iconos ni el formato, está horrible»)
 Tarjetas con íconos: descartadas. Nuevo formato: 3 tarjetas altas (One clip, Many clips, B-roll) con Selly en 3D recortada de sus clips actuales (ready, wave / joy / cart jump, selfie); la activa se ensancha y muestra su frase, las otras dos quedan delgadas; un toque en cualquiera la abre. Sin costo (no se generó nada). Imagen no subida a Figma (la red bloquea la subida). Espera OK.
+
+### v5 (22 dic, PO sobre la v4: «eso está PEOR»)
+v4 descartada. Tres formatos simples con dibujos 3D propios hechos en Blender, sin costo (claqueta, tira de película, bolsa con video): A = 2 tarjetas + B-roll ancha; B = 3 iguales; C = lista. Espera que la PO escoja. Sin subir a Figma.
