@@ -2308,25 +2308,28 @@ struct ToolbarV4: View {
                 .accessibilityIdentifier("toolBack")
                 .accessibilityLabel(L10n.tr("Back"))
                 divider
-                    .transition(.move(edge: .leading).combined(with: .opacity))
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 0) {
-                    ForEach(EditorTool.row(menu, captions: captions, copies: copies), id: \.self) { tool in
-                        item(tool, tint: active == tool ? Color(fixed: 0x1B46FA) : Self.ink)
+            // PO 22 Dec ("los botones no reaccionan"): ONE scroll view for every row. It used to be rebuilt for each
+            // row (.id(menu) + a slide transition); a row that was sliding out could stay on screen invisible and take
+            // the taps, so a tap ran the tool that used to be there (Duplicate / Delete) and the one shown did nothing.
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 0) {
+                        Color.clear.frame(width: 12, height: 1).id("toolbarStart")
+                        ForEach(EditorTool.row(menu, captions: captions, copies: copies), id: \.self) { tool in
+                            item(tool, tint: active == tool ? Color(fixed: 0x1B46FA) : Self.ink)
+                        }
+                        // PO 20 Dec: room at both ends, so the first and last tools never touch the screen's edge.
+                        Color.clear.frame(width: 12, height: 1)
                     }
                 }
-                // PO 20 Dec: room at both ends, so the first and last tools never touch the screen's edge.
-                .padding(.horizontal, 12)
+                .onChange(of: menu) { _, _ in reader.scrollTo("toolbarStart", anchor: .leading) }
             }
-            .id(menu)
-            .transition(.move(edge: .trailing).combined(with: .opacity))
             if pinnedDelete {
                 divider
                 item(.delete, tint: Self.red)
             }
         }
-        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: menu)
         .padding(.top, 8)
         .frame(height: Self.height, alignment: .top)
         .background(Color(fixed: 0xFFFFFF).ignoresSafeArea(edges: .bottom))
