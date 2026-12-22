@@ -26,4 +26,4 @@ Figma `3323:500`. 10 filas con clones de pantallas ya hechas (Green screen v3, S
 Figma `3325:278` (reemplaza `3323:500`): 49 pasos en 10 filas. Pantallas nuevas: «You picked 2 videos» (uno / uno por cada uno), Ready to edit sin B-roll, Style, Post or save, Putting your parts together, cambiar día y hora, My rules. El resto son clones de diseños previos en azul.
 
 ## New video · tarjetas con movimiento (22 dic, PO: «un opcional dinámico… así está muy feo y aburrido»)
-Se quitan Single / Bulk / Combine y la pregunta «¿uno o varios?» (OK de la PO: Clean Cut y B-roll dan siempre un solo video; varios videos = Batch and Plan, con «Sin fecha»). Al tocar New video sale una hoja con 3 tarjetas animadas: One take · Many clips · Talk + product. Diseño propio (no las dos tarjetas de CutAI). Espera OK.
+Se quitan Single / Bulk / Combine y la pregunta «¿uno o varios?» (OK de la PO: Clean Cut y B-roll dan siempre un solo video; varios videos = Batch and Plan, con «Sin fecha»). Al tocar New video sale una hoja con 3 tarjetas animadas: One clip · Many clips · B-roll (nombre pedido por la PO). Diseño propio (no las dos tarjetas de CutAI). Espera OK.
