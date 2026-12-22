@@ -27,3 +27,6 @@ Figma `3325:278` (reemplaza `3323:500`): 49 pasos en 10 filas. Pantallas nuevas:
 
 ## New video · tarjetas con movimiento (22 dic, PO: «un opcional dinámico… así está muy feo y aburrido»)
 Se quitan Single / Bulk / Combine y la pregunta «¿uno o varios?» (OK de la PO: Clean Cut y B-roll dan siempre un solo video; varios videos = Batch and Plan, con «Sin fecha»). Al tocar New video sale una hoja con 3 tarjetas animadas: One clip · Many clips · B-roll (nombre pedido por la PO). Diseño propio (no las dos tarjetas de CutAI). Espera OK.
+
+### v4 de esa hoja (22 dic, PO: «no me gustan los iconos ni el formato, está horrible»)
+Tarjetas con íconos: descartadas. Nuevo formato: 3 tarjetas altas (One clip, Many clips, B-roll) con Selly en 3D recortada de sus clips actuales (ready, wave / joy / cart jump, selfie); la activa se ensancha y muestra su frase, las otras dos quedan delgadas; un toque en cualquiera la abre. Sin costo (no se generó nada). Imagen no subida a Figma (la red bloquea la subida). Espera OK.
