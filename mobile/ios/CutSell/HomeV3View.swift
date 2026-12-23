@@ -135,12 +135,13 @@ struct HomeV3View: View {
                     .offset(x: layout.tapArea.minX, y: layout.tapArea.minY)
                     .onTapGesture { MascotController.shared.tap() }
                     .accessibilityIdentifier("homeMascot")
-                header.padding(.top, safe.top + 14)
+                header.padding(.top, safe.top + 14).frame(width: size.width)
                 panel(layout, safeBottom: safe.bottom)
                     .frame(width: size.width, height: size.height - layout.panelTop, alignment: .top)
                     .background(UnevenRoundedRectangle(topLeadingRadius: 38, topTrailingRadius: 38, style: .continuous).fill(.white))
                     .offset(y: layout.panelTop)
                 NewVideoSheet(isOpen: $sheetOpen, safeBottom: safe.bottom, onPick: onNewVideo)
+                    .frame(width: size.width, height: size.height)      // the clips are wider and taller than the screen
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .clipped()
