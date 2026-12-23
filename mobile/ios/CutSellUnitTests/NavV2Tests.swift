@@ -14,15 +14,18 @@ final class NavV2Tests: XCTestCase {
         calendar.date(from: DateComponents(year: y, month: m, day: d, hour: h))!
     }
 
+    /// 22 Dec (PO, Home v3): Home · Videos · Plan · Tools; exactly one is lit on every screen.
     func testBarLightsTheRightButton() {
-        XCTAssertTrue(CSTabBar.lit(.home, current: .create, modeChosen: false))
-        XCTAssertFalse(CSTabBar.lit(.tools, current: .create, modeChosen: false))
-        XCTAssertTrue(CSTabBar.lit(.tools, current: .create, modeChosen: true))     // a tool picked from All tools
-        XCTAssertTrue(CSTabBar.lit(.match, current: .match, modeChosen: true))
-        for tab in [MainTab.edits, .plan, .shopBoard, .you, .tools] {
-            XCTAssertTrue(CSTabBar.lit(.tools, current: tab, modeChosen: false), "\(tab)")
-            XCTAssertFalse(CSTabBar.lit(.home, current: tab, modeChosen: false))
+        func lit(_ current: MainTab, _ mode: Bool = false) -> [MainTab] {
+            MainTab.barTabs.filter { CSTabBar.lit($0, current: current, modeChosen: mode) }
         }
+        XCTAssertEqual(lit(.create), [.home])
+        XCTAssertEqual(lit(.create, true), [.tools])        // a tool picked from Tools
+        XCTAssertEqual(lit(.match, true), [.home])          // Selly opens from Home
+        XCTAssertEqual(lit(.edits), [.edits])
+        XCTAssertEqual(lit(.plan), [.plan])
+        for tab in [MainTab.shopBoard, .you, .tools] { XCTAssertEqual(lit(tab), [.tools], "\(tab)") }
+        XCTAssertEqual(MainTab.barTabs.map(CSTabBar.title), ["Home", "Videos", "Plan", "Tools"])
     }
 
     func testAllToolsKeepsEveryFunction() {
@@ -152,7 +155,7 @@ final class NavV7Tests: XCTestCase {
     }
 
     func testNightBarOnlyOnTheBlueScreens() {
-        XCTAssertTrue(CSTabBar.dark(current: .create, night: true))
+        XCTAssertFalse(CSTabBar.dark(current: .create, night: true))      // Home v3 is always light
         XCTAssertTrue(CSTabBar.dark(current: .match, night: true))
         XCTAssertFalse(CSTabBar.dark(current: .edits, night: true))
         XCTAssertFalse(CSTabBar.dark(current: .create, night: false))

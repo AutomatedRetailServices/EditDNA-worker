@@ -840,6 +840,11 @@ struct HomeV2View: View {
     var onGreenScreen: (Bool) -> Void = { _ in }
     /// Batch and Plan (3 Dec): Single (one video) or Multiple (2 to 10) -- cut clean, then Plan my week with them.
     var onBatchPlan: (CreateMode) -> Void = { _ in }
+    /// Home v3 (PO 22 Dec): the "New video" sheet's three cards, and "Edit it myself" (free, nothing cut).
+    var onNewVideo: (NewVideoKind) -> Void = { _ in }
+    var onEditMyself: () -> Void = {}
+    /// Design screenshots: the sheet already open.
+    var newVideoOpen = false
 
     @ObservedObject private var assets = DesignAssetStore.shared
     @ObservedObject private var menu = CreateMenuState.shared
@@ -855,6 +860,8 @@ struct HomeV2View: View {
     @State private var plusOpen = false
     /// 19 Dec: the mascot's opening clip, picked once when Home is built (first launch / back soon / after hours / night).
     @State private var mascotOpening: MascotClip?
+    /// Home v3 opens with the peeking walk-in once per launch; coming back from a tool it is just the loop.
+    @State private var homeOpening: MascotClip = MascotDirector.launchClip
     @Environment(\.scenePhase) private var scenePhase
 
     enum IdleStep: Equatable { case sellyIntro, sellyLoop, run, mode(CreateWithMode) }
@@ -907,7 +914,68 @@ struct HomeV2View: View {
     /// Selly runs off with the cart to the right and back in from the left (new video, added when it exists).
     static let runFile = "selly_home_run_v3.mp4"   // 3 Dec: clean edges (no motion bands); v3: no see-through body (PO)
 
+    /// PO 22 Dec (Home v3): the start screen is HomeV3View; a tool picked in Tools keeps its own screen for now.
     var body: some View {
+        ZStack {
+            if modeChosen {
+                modeScreen.safeAreaInset(edge: .bottom) { CSTabBar(current: .create, select: selectTab) }
+            } else {
+                HomeV3View(name: firstName, onNewVideo: { kind in menu.mode = kind == .broll ? .broll : .create; onNewVideo(kind) },
+                           onEditMyself: { menu.mode = .create; onEditMyself() }, onAskSelly: { selectTab(.match) },
+                           onProfile: { selectTab(.you) }, selectTab: selectTab, opening: homeOpening, sheetOpenAtStart: newVideoOpen)
+                    .onDisappear { homeOpening = .idle }
+            }
+        }
+        .task { await assets.ensure() }
+        .task { await account.refresh(session: appState.session) }
+        .onAppear {
+            if mascotOpening == nil {
+                // PO 21 Dec: the app always opens with the mascot peeking in with its cart (then the rotation).
+                mascotOpening = .idle
+            }
+            MascotMemory.lastSeen = Date()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active: MascotController.shared.cameBack(isNight: sun.isNight)
+            case .background: MascotController.shared.leaving()
+            default: break
+            }
+        }
+        .onChange(of: menu.openGreenScreen, initial: true) { _, open in
+            guard open else { return }
+            menu.openGreenScreen = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { onGreenScreen(false) }
+        }
+        .sheet(isPresented: $menu.showMenu) {
+            CreateWithMenu(selected: modeChosen ? menu.mode : nil) { mode in
+                withAnimation(.easeOut(duration: 0.25)) { menu.mode = mode; menu.modeChosen = true }
+                menu.showMenu = false
+                // Green screen v3 (PO 8 Dec): the card opens its camera straight away.
+                if mode == .greenScreen { DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { onGreenScreen(false) } }
+            }
+            .presentationDetents([.large])              // 7 Dec (PO): back to the cards
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(item: $shotListNext) { step in
+            ShotListSheet(onRecord: {
+                shotListNext = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { step.run() }
+            }, onNeverAgain: {
+                ShotList.hidden = true
+                shotListNext = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { step.run() }
+            })
+            .presentationDetents([.height(693)]).presentationCornerRadius(28)
+        }
+        .alert(L10n.tr("Voiceover"), isPresented: $voiceOverSoon) {
+            Button(L10n.tr("OK"), role: .cancel) {}
+        } message: {
+            Text(L10n.tr("Coming soon. For now you can record a voice over inside the editor of any cut."))
+        }
+    }
+
+    private var modeScreen: some View {
         ZStack {
             if let mascot = MascotClip.urls(assets) {
                 // 19 Dec (PO): the new mascot replaces the cart. It opens with the right clip (first launch / back
@@ -976,55 +1044,6 @@ struct HomeV2View: View {
                 }
             }
             .padding(.horizontal, 20)
-        }
-        .task { await assets.ensure() }
-        .task { await account.refresh(session: appState.session) }
-        .onAppear {
-            if mascotOpening == nil {
-                // PO 21 Dec: the app always opens with the mascot peeking in with its cart (then the rotation).
-                mascotOpening = MascotDirector.launchClip
-            }
-            MascotMemory.lastSeen = Date()
-        }
-        .onChange(of: scenePhase) { _, phase in
-            switch phase {
-            case .active: MascotController.shared.cameBack(isNight: sun.isNight)
-            case .background: MascotController.shared.leaving()
-            default: break
-            }
-        }
-        .task(id: "\(modeChosen)-\(cartURLs != nil)-\(showSource != nil)") { if !modeChosen { await runIdleShow() } }
-        .onChange(of: menu.openGreenScreen, initial: true) { _, open in
-            guard open else { return }
-            menu.openGreenScreen = false
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { onGreenScreen(false) }
-        }
-        .safeAreaInset(edge: .bottom) { CSTabBar(current: .create, select: selectTab) }
-        .sheet(isPresented: $menu.showMenu) {
-            CreateWithMenu(selected: modeChosen ? menu.mode : nil) { mode in
-                withAnimation(.easeOut(duration: 0.25)) { menu.mode = mode; menu.modeChosen = true }
-                menu.showMenu = false
-                // Green screen v3 (PO 8 Dec): the card opens its camera straight away.
-                if mode == .greenScreen { DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { onGreenScreen(false) } }
-            }
-            .presentationDetents([.large])              // 7 Dec (PO): back to the cards
-            .presentationDragIndicator(.visible)
-        }
-        .sheet(item: $shotListNext) { step in
-            ShotListSheet(onRecord: {
-                shotListNext = nil
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { step.run() }
-            }, onNeverAgain: {
-                ShotList.hidden = true
-                shotListNext = nil
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { step.run() }
-            })
-            .presentationDetents([.height(693)]).presentationCornerRadius(28)
-        }
-        .alert(L10n.tr("Voiceover"), isPresented: $voiceOverSoon) {
-            Button(L10n.tr("OK"), role: .cancel) {}
-        } message: {
-            Text(L10n.tr("Coming soon. For now you can record a voice over inside the editor of any cut."))
         }
     }
 

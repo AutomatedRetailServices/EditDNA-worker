@@ -23,6 +23,12 @@ struct CreateFlowView: View {
     @State private var galleryMode: CreateMode = .single
     /// Batch and Plan (3 Dec): the gallery was opened from Batch and Plan -- only the chosen kind, then Plan my week.
     @State private var galleryPlanAfter = false
+    /// Home v3 (PO 22 Dec): what she picked in "New video" (nil = opened from somewhere else), so the gallery offers
+    /// only that and the product is asked after the video, not before the camera.
+    @State private var newVideo: NewVideoKind?
+    /// Home v3 · "Edit it myself": the gallery picks one video that goes to the editor as it is (free).
+    @State private var editMyself = false
+    @State private var promotingSkip: (() -> Void)?
     @State private var recorded: LocalVideo?
     /// B-roll after STOP (PO 10 Nov 2026): the shots that go with `recorded` (empty = a normal recording).
     @State private var recordedShots: [LocalVideo] = []
@@ -67,15 +73,17 @@ struct CreateFlowView: View {
         NavigationStack(path: $path) {
             // 2 Dec (PO): the new home (Figma "📱 Diseño nuevo · 2 dic" §2); HomeHubView stays for the screenshots.
             HomeV2View(
-                onUpload: { mode in galleryMode = mode; galleryPlanAfter = false; showingGallery = true },
+                onUpload: { mode in newVideo = nil; editMyself = false; galleryMode = mode; galleryPlanAfter = false; showingGallery = true },
                 onMix: { showingMix = true },
-                onRecord: { showingCamera = true },
+                onRecord: { newVideo = nil; showingCamera = true },
                 onOpenProject: { path.append($0) },
                 selectTab: selectTab,
                 askPromoting: ask,
                 onShopBoard: { showingShopBoard = true },
                 onGreenScreen: { upload in greenScreenCamera = GreenScreenLaunch(upload: upload) },
-                onBatchPlan: { kind in galleryMode = kind; galleryPlanAfter = true; showingGallery = true }
+                onBatchPlan: { kind in newVideo = nil; editMyself = false; galleryMode = kind; galleryPlanAfter = true; showingGallery = true },
+                onNewVideo: openNewVideo,
+                onEditMyself: { newVideo = nil; editMyself = true; galleryMode = .single; galleryPlanAfter = false; showingGallery = true }
             )
             .onChange(of: router.pending) { _, destination in openFromGuide(destination) }
             .toolbar(.hidden, for: .navigationBar)
@@ -101,8 +109,16 @@ struct CreateFlowView: View {
                         let then = promotingThen
                         promoting = nil
                         promotingThen = nil
+                        promotingSkip = nil
                         then?()
-                    }, onClose: { promoting = nil; promotingThen = nil })
+                    }, onClose: {
+                        // Asked after the video (Home v3): closing it goes on without a product, the video is never lost.
+                        let skip = promotingSkip
+                        promoting = nil
+                        promotingThen = nil
+                        promotingSkip = nil
+                        skip?()
+                    })
                     .transition(.opacity)
                     .zIndex(5)
                 }
@@ -117,6 +133,8 @@ struct CreateFlowView: View {
         .onChange(of: queue.requestedCreateMode) { _, mode in
             guard let mode else { return }
             queue.requestedCreateMode = nil
+            newVideo = nil
+            editMyself = false
             galleryMode = mode
             showingGallery = true
         }
@@ -157,7 +175,7 @@ struct CreateFlowView: View {
         .fullScreenCover(isPresented: $showingCamera, onDismiss: {
             switch afterCamera {
             case .gallery: showingGallery = true
-            case .job(let next): launch(next)
+            case .job(let next): launchAskingProduct(next, .record)
             case nil: break
             }
             afterCamera = nil
@@ -169,6 +187,7 @@ struct CreateFlowView: View {
                     onUpload: { afterCamera = .gallery; showingCamera = false },
                     onRecorded: { recordedShots = []; recordedMoreTalks = []; recorded = $0 },
                     allowsClone: true,
+                    startsWithBroll: newVideo == .broll,
                     onRecordedWithBroll: { talks, shots, keep in
                         recordedShots = shots
                         recordedMoreTalks = Array(talks.dropFirst())
@@ -207,12 +226,12 @@ struct CreateFlowView: View {
         // Build 24: the gallery is presented from an item that carries the mode, so the Bulk / Combine chip
         // that opened it always wins (with isPresented the cover could read a stale galleryMode → Single).
         .fullScreenCover(item: Binding(
-            get: { showingGallery ? GalleryRoute(mode: galleryMode, planAfter: galleryPlanAfter) : nil },
+            get: { showingGallery ? GalleryRoute(mode: galleryMode, planAfter: galleryPlanAfter, kind: newVideo, editMyself: editMyself) : nil },
             set: { if $0 == nil { showingGallery = false } }
         ), onDismiss: {
             if let next = jobAfterGallery {
                 jobAfterGallery = nil
-                launch(next)
+                if next.straightToEdit { launch(next) } else { launchAskingProduct(next, .upload(next.mode)) }
             }
         }) { route in
             GalleryPickerView(
@@ -220,14 +239,17 @@ struct CreateFlowView: View {
                 onCreate: { mode, assets, style, broll in
                     var next = CreateJob(mode: mode, source: .library(assets), style: style, brollAssetIDs: broll)
                     next.planAfter = route.planAfter
+                    if route.editMyself { next.straightToEdit = true; next.promoting = nil; next.greenScreen = nil }
                     jobAfterGallery = next
                     showingGallery = false
                 },
                 initialMode: route.mode,
+                pickTitle: route.editMyself ? { _ in L10n.tr("Edit it myself") } : nil,
+                pickLimit: route.editMyself ? 1 : 10,
                 // Figma 484:214: Single · Bulk · Combine at the bottom of the gallery. Batch and Plan: only the
                 // kind she chose (Single = one video; Multiple = 2 to 10, PO 3 Dec).
-                allowedModes: route.planAfter ? [route.mode] : CreateMode.allCases,
-                minPick: route.planAfter && route.mode == .bulk ? 2 : 1
+                allowedModes: route.planAfter || route.kind != nil || route.editMyself ? [route.mode] : CreateMode.allCases,
+                minPick: (route.planAfter && route.mode == .bulk) || route.kind == .manyClips ? 2 : 1
             )
         }
         .fullScreenCover(item: $job, onDismiss: {
@@ -307,9 +329,38 @@ struct CreateFlowView: View {
         promoting = purpose
     }
 
+    /// Home v3: One clip and B-roll open the camera (which also uploads); Many clips picks them from the gallery.
+    private func openNewVideo(_ kind: NewVideoKind) {
+        newVideo = kind
+        editMyself = false
+        galleryPlanAfter = false
+        galleryMode = kind.galleryMode
+        CutSellDiagnostics.log("home_new_video", ["kind": kind.rawValue])
+        if kind == .manyClips { showingGallery = true } else { showingCamera = true }
+    }
+
+    /// From "New video" the product is asked here, once the video is ready (the camera opens straight away).
+    private func launchAskingProduct(_ next: CreateJob, _ purpose: PromotingPurpose) {
+        guard newVideo != nil else { launch(next); return }
+        newVideo = nil
+        promotingThen = {
+            var job = next
+            job.promoting = PromotingChoice.current
+            launch(job)
+        }
+        promotingSkip = {
+            var job = next
+            job.promoting = nil
+            launch(job)
+        }
+        promoting = purpose
+    }
+
     private func openFromGuide(_ destination: AppRouter.Destination?) {
         guard let destination, [.upload, .mix, .record, .script].contains(destination) else { return }
         router.pending = nil
+        newVideo = nil
+        editMyself = false
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 700_000_000)      // Perfil closes first
             switch destination {
@@ -603,6 +654,18 @@ struct CreateFlowView: View {
                     audioOverlap: current.style.overlapAudio, autoZoom: current.style.autoZoom, resumeProjectID: nil, appState: appState
                 )
                 startTracking(projectID: projectID, videos: [video], thumbnail: thumbnail)
+            case .library(let assets) where current.straightToEdit:
+                // Home v3 · "Edit it myself": the whole video to the editor, nothing cut and nothing heard (free).
+                guard let asset = assets.first else { return }
+                submitter.announce("Getting your video from Photos…")
+                let video = try await GalleryExport.export(asset, name: nil, progress: { fraction in
+                    Task { @MainActor in submitter.stage("Downloading from iCloud", fraction) }
+                })
+                let thumbnail = await prepareScreen(for: [video])
+                let projectID = try await submitter.submitClone(CloneLayers.Output(background: video.url, clones: []),
+                                                                duration: video.duration, title: Self.cutTitle([video]),
+                                                                appState: appState, captions: false, greenScreenProject: false)
+                startTracking(projectID: projectID, videos: [video], thumbnail: thumbnail)
             case .library(let assets):
                 if current.mode == .combine {
                     var videos: [LocalVideo] = []
@@ -758,5 +821,8 @@ struct GreenScreenLaunch: Identifiable {
 struct GalleryRoute: Identifiable {
     let mode: CreateMode
     var planAfter = false
-    var id: String { mode.rawValue + (planAfter ? "-plan" : "") }
+    /// Home v3: opened from a card of "New video" (only that kind is offered) or from "Edit it myself".
+    var kind: NewVideoKind? = nil
+    var editMyself = false
+    var id: String { mode.rawValue + (planAfter ? "-plan" : "") + (kind?.rawValue ?? "") + (editMyself ? "-edit" : "") }
 }

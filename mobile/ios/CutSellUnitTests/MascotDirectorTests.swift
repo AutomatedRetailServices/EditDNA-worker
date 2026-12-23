@@ -10,15 +10,15 @@ final class MascotDirectorTests: XCTestCase {
         return c
     }()
 
-    func testTenClipsAllDifferentFiles() {
-        XCTAssertEqual(MascotClip.allCases.count, 10)
-        XCTAssertEqual(Set(MascotClip.files).count, 10)
-        XCTAssertTrue(MascotClip.files.allSatisfy { $0.hasPrefix("mascot_v1_") && $0.hasSuffix(".mp4") })
+    func testClipsAllDifferentFiles() {
+        XCTAssertEqual(MascotClip.allCases.count, 11)
+        XCTAssertEqual(Set(MascotClip.files).count, 11)
+        XCTAssertTrue(MascotClip.files.allSatisfy { $0.hasPrefix("mascot_v") && $0.hasSuffix(".mp4") })
     }
 
     func testFirstLaunchWalksIn() {
-        XCTAssertEqual(MascotDirector.opening(now: now, lastSeen: nil, isNight: false), .enter)
-        XCTAssertEqual(MascotDirector.opening(now: now, lastSeen: nil, isNight: true), .enter)
+        XCTAssertEqual(MascotDirector.opening(now: now, lastSeen: nil, isNight: false), .hide)
+        XCTAssertEqual(MascotDirector.opening(now: now, lastSeen: nil, isNight: true), .hide)
     }
 
     func testBackSoonWavesAfterAWhileGetsUpAfterADayWalksIn() {
@@ -28,7 +28,7 @@ final class MascotDirectorTests: XCTestCase {
             let c = MascotDirector.opening(now: now, lastSeen: now.addingTimeInterval(-away), isNight: false, calendar: calendar)
             XCTAssertTrue([MascotClip.nightA, MascotClip.nightB].contains(c), "\(away)")
         }
-        XCTAssertEqual(MascotDirector.opening(now: now, lastSeen: now.addingTimeInterval(-25 * 3600), isNight: false), .enter)
+        XCTAssertEqual(MascotDirector.opening(now: now, lastSeen: now.addingTimeInterval(-25 * 3600), isNight: false), .hide)
     }
 
     func testNightGetsUpAndAlternatesTakes() {
@@ -75,13 +75,21 @@ final class MascotDirectorTests: XCTestCase {
             if let last = seen.last { XCTAssertNotEqual(last, next.clip) }
             seen.append(next.clip)
         }
-        XCTAssertEqual(Set(seen), Set(MascotClip.allCases).subtracting([.idle]), "every move plays (the loop is in between)")
+        XCTAssertEqual(Set(seen), Set(MascotClip.allCases).subtracting([.idle, .enter]), "every move plays (the loop is in between)")
         XCTAssertTrue(MascotDirector.idleNudge <= 2, "only a short breath between moves")
-        XCTAssertEqual(MascotDirector.fadesIn, [.enter, .nightA, .nightB])
+        XCTAssertEqual(MascotDirector.fadesIn, [.enter, .hide, .nightA, .nightB])
     }
 
     func testEveryLaunchOpensWithTheWalkIn() {
-        XCTAssertEqual(MascotDirector.launchClip, .enter)
+        XCTAssertEqual(MascotDirector.launchClip, .hide)
         XCTAssertTrue(MascotDirector.fadesIn.contains(MascotDirector.launchClip))
+    }
+
+    /// PO 22 Dec: Home opens peeking; the Selly screen, or a phone without the new clip yet, keeps the older walk-in.
+    func testHideOnlyOnHomeAndOnlyOnceDownloaded() {
+        XCTAssertEqual(MascotDirector.playable(.hide, home: true, has: { _ in true }), .hide)
+        XCTAssertEqual(MascotDirector.playable(.hide, home: false, has: { _ in true }), .enter)
+        XCTAssertEqual(MascotDirector.playable(.hide, home: true, has: { $0 != .hide }), .enter)
+        XCTAssertEqual(MascotDirector.playable(.wave, home: false, has: { _ in false }), .wave)
     }
 }

@@ -52,7 +52,7 @@ extension CutSubmitter {
     /// Sends a Clon video as layers: project → background + each clone uploaded → `/v1/clones/jobs`.
     /// Nothing is cut; in Edit the background is the video and each clone is its own line.
     func submitClone(_ layers: CloneLayers.Output, duration: Double, title: String?, appState: AppState,
-                     captions: Bool = true) async throws -> String {
+                     captions: Bool = true, greenScreenProject: Bool = true) async throws -> String {
         guard let session = appState.session else { throw UploadFlowError.notSignedIn }
         guard await AIConsentCenter.shared.ensure() else { throw AIConsentError.declined }
         isSubmittingClone(true)
@@ -69,7 +69,7 @@ extension CutSubmitter {
         defer { ActiveUploads.shared.remove(projectID) }
         PromotingChoice.place(projectID: projectID, pick: promoting, session: session)
         GreenScreenChoice.place(projectID: projectID, pick: greenScreen)
-        if !captions { GreenScreenChoice.markProject(projectID) }   // green screen v3: straight to Edit
+        if !captions, greenScreenProject { GreenScreenChoice.markProject(projectID) }   // green screen v3: straight to Edit
         markCloneProject(projectID)
 
         let files = [layers.background] + layers.clones
@@ -96,7 +96,7 @@ extension CutSubmitter {
         stage("Starting your cut")
         let body = CloneJobBody(
             project_id: projectID, user_id: session.userID,
-            background: CloneFileBody(uri: uris[0], original_name: captions ? "Clon video" : "Green screen video",
+            background: CloneFileBody(uri: uris[0], original_name: captions ? "Clon video" : (greenScreenProject ? "Green screen video" : "My video"),
                                       duration_sec: duration),
             clones: uris.dropFirst().map { CloneFileBody(uri: $0, original_name: "Clone", duration_sec: duration) },
             captions: captions)

@@ -39,6 +39,8 @@ struct CreateCameraView: View {
     /// Clon AR (beta, PO 8 Nov 2026): the "Clon" control, only on the Create tab's Record camera, and only on an
     /// iPhone whose AR can cut a person out of the picture.
     var allowsClone = false
+    /// Home v3 · New video · B-roll: "+ B-roll" already on.
+    var startsWithBroll = false
     /// B-roll after STOP (PO 10 Nov 2026, Figma E1-E4): the Record camera of the Create tab offers "+ B-roll". When
     /// it is on, STOP opens the B-roll camera, then "Ready to edit"; Continue hands over the talking part and the
     /// shots. nil = no switch (other cameras).
@@ -129,6 +131,7 @@ struct CreateCameraView: View {
         .animation(.easeOut(duration: 0.2), value: prompter.isOn)
         .onAppear {
             prompter.context = scriptContext ?? TeleprompterContext()
+            if startsWithBroll { brollAfter = true }
             // Home in Split screen mode (was Clon, 7 Dec) → Record: straight into Split screen.
             if allowsClone, CreateMenuState.shared.cloneNext {
                 CreateMenuState.shared.cloneNext = false

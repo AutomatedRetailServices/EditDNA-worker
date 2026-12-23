@@ -2103,5 +2103,22 @@ enum L10nES {
         "Close it. Selly tells you when they're ready": "Ciérralo. Selly te avisa cuando estén listos",
         "Close it. Selly tells you when it's ready": "Ciérralo. Selly te avisa cuando esté listo",
         "Plan week": "Planear semana",
+        // Home v3 (22 Dec)
+        "Good morning": "Buenos días",
+        "Good afternoon": "Buenas tardes",
+        "Good evening": "Buenas noches",
+        "What are you selling today?": "¿Qué vendes hoy?",
+        "New video": "Nuevo video",
+        "Record or upload": "Graba o sube",
+        "Edit it myself": "Lo edito yo",
+        "Ask Selly": "Pídele a Selly",
+        "Any change you want": "El cambio que quieras",
+        "One clip": "Un clip",
+        "Selly cuts mistakes": "Selly quita los errores",
+        "Many clips": "Varios clips",
+        "Joined into one video": "Unidos en un video",
+        "Product on top": "El producto encima",
+        "Tools": "Herramientas",
+        "Free": "Gratis",
     ]
 }

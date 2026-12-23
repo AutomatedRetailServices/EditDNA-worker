@@ -13,6 +13,8 @@ enum MascotClip: String, CaseIterable {
     case idle = "mascot_v1_07_idle.mp4"               // standing with the cart, blinking: the loop
     case idleAlt = "mascot_v1_01_idle_alt.mp4"        // the same, moving a little: every ~25 s of quiet
     case wave = "mascot_v1_05_wave.mp4"               // waves hello: opening the app / coming back soon
+    /// PO 22 Dec: peeks from the right and the left, twice, then walks in with the cart (made from `enter`, for Home v3).
+    case hide = "mascot_v2_01_hide.mp4"
     case enter = "mascot_v1_03_enter.mp4"             // walks in with the cart, peeks: first launch / back after hours
     case nightA = "mascot_v1_02_night_wake_a.mp4"     // lying with the phone, gets up: back after a while / night
     case nightB = "mascot_v1_08_night_wake_b.mp4"     // same idea, other take
@@ -34,9 +36,9 @@ struct MascotDirector {
     /// each clip a short breath on the loop, then the next one of the rotation.
     static let idleNudge: TimeInterval = 1.5
     /// Every clip, in an order that mixes small and big moves (the peeking walk-in and the lying-down ones included).
-    static let rotation: [MascotClip] = [.idleAlt, .wave, .enter, .joy, .cartJump, .nightA, .selfie, .ready, .idleAlt, .nightB]
+    static let rotation: [MascotClip] = [.idleAlt, .wave, .hide, .joy, .cartJump, .nightA, .selfie, .ready, .idleAlt, .nightB]
     /// Clips that do not start in the standing pose: they fade in instead of cutting.
-    static let fadesIn: Set<MascotClip> = [.enter, .nightA, .nightB]
+    static let fadesIn: Set<MascotClip> = [.enter, .hide, .nightA, .nightB]
 
     /// The next clip of the rotation after position `index` (wraps around).
     static func ambient(after index: Int) -> (clip: MascotClip, index: Int) {
@@ -47,17 +49,24 @@ struct MascotDirector {
     static let tapOrder: [MascotClip] = [.joy, .cartJump, .selfie]
 
     /// PO 21 Dec ("el primer video debe ser ese… cuando aparece escondiéndose"): every launch opens with the walk-in.
-    static let launchClip: MascotClip = .enter
+    /// PO 22 Dec: "que empiece mirando primero, no caminando en el centro… 2 veces antes de entrar arrastrando el carrito".
+    static let launchClip: MascotClip = .hide
+
+    /// `hide` is made for Home (her body goes down behind the white panel); elsewhere, or until it has been
+    /// downloaded, the older walk-in plays instead.
+    static func playable(_ clip: MascotClip, home: Bool, has: (MascotClip) -> Bool) -> MascotClip {
+        clip == .hide && !(home && has(.hide)) ? .enter : clip
+    }
 
     /// The clip when the app comes back to the front (waves, lies and gets up, or walks in).
     /// `lastSeen` = when Home was last on screen (nil = never: the first launch).
     static func opening(now: Date, lastSeen: Date?, isNight: Bool, calendar: Calendar = .current) -> MascotClip {
-        guard let lastSeen else { return .enter }                 // first launch: walks in with the cart
+        guard let lastSeen else { return .hide }                 // first launch: walks in with the cart
         let away = now.timeIntervalSince(lastSeen)
         if away < shortAway { return .wave }                       // back in a moment: waves
         // 19 Dec (PO: "también el de acostada cuando vuelve al app"): back after a while (day or night) it was
         // lying down with its phone and gets up; two takes, one per day, so it is not the same each time.
-        if away >= longAway && !isNight { return .enter }          // back after a day or more: walks in again
+        if away >= longAway && !isNight { return .hide }          // back after a day or more: walks in again
         let day = calendar.ordinality(of: .day, in: .era, for: now) ?? 0
         return day.isMultiple(of: 2) ? .nightA : .nightB
     }
@@ -128,6 +137,7 @@ struct MascotStage: UIViewRepresentable {
 
     func makeUIView(context: Context) -> StageView {
         let v = StageView()
+        v.home = answersTaps
         v.start(assets: assets, opening: opening)
         if answersTaps { MascotController.shared.stage = v }
         return v
@@ -151,6 +161,7 @@ struct MascotStage: UIViewRepresentable {
         private var nudge: Timer?
         /// The clip on screen now (nil = the idle loop).
         private(set) var current: MascotClip?
+        var home = true
         /// The clip on screen is one of the rotation (a tap may cut it).
         private var currentIsAmbient = false
         private var rotationIndex = -1
@@ -205,7 +216,8 @@ struct MascotStage: UIViewRepresentable {
         }
 
         /// Plays `clip` once, then the idle loop. `force` cuts whatever is on (opening / coming back).
-        func play(_ clip: MascotClip, force: Bool = false, ambient: Bool = false) {
+        func play(_ wanted: MascotClip, force: Bool = false, ambient: Bool = false) {
+            let clip = MascotDirector.playable(wanted, home: home, has: { assets[$0] != nil })
             if !force && busy { return }
             currentIsAmbient = ambient
             guard clip != .idle, let url = assets[clip] else {
@@ -284,10 +296,12 @@ struct MascotStage: UIViewRepresentable {
 }
 
 extension MascotClip {
-    /// Every clip on this iPhone, or nil until all of them are (then the older Home show stays).
+    /// Every clip on this iPhone, or nil until all of them are (`hide` may still be missing: `enter` plays instead).
     @MainActor static func urls(_ assets: DesignAssetStore) -> [MascotClip: URL]? {
         var out: [MascotClip: URL] = [:]
-        for clip in allCases { guard let u = assets.url(clip.rawValue) else { return nil }; out[clip] = u }
+        for clip in allCases {
+            if let u = assets.url(clip.rawValue) { out[clip] = u } else if clip != .hide { return nil }
+        }
         return out
     }
 }

@@ -11,7 +11,8 @@ enum MainTab: String, CaseIterable, Hashable {
     /// Selly in the middle (the chat, before "Match") and All tools (every function). Create, Edits, Plan, Shop
     /// board and Profile are reached from All tools (Profile also from Home's top button and the ⚙).
     /// 17 Dec (PO): Selly on the left, Home in the middle, tools on the right.
-    static let barTabs: [MainTab] = [.match, .home, .tools]
+    /// 22 Dec (PO, Home v3): Home · Videos (Edits) · Plan · Tools, with their names; Selly opens from Home's "Ask Selly".
+    static let barTabs: [MainTab] = [.home, .edits, .plan, .tools]
 
     var title: String {
         switch self {
@@ -241,86 +242,103 @@ struct ReadyBanner: View {
     }
 }
 
-/// Bottom bar, Nav v2 (PO 13 Dec, Figma 3256:121): a floating white capsule (300 × 64, 1 pt #E6E9EF, soft shadow)
-/// with three icons and no words, like ChatGPT -- Home, Selly (a simple cart with two eyes) and All tools (four
-/// circles). The picked one is filled and sits on a soft blue pill (84 × 48).
+/// Bottom bar, Home v3 (PO 22 Dec): a floating white capsule with four buttons and their names -- Home, Videos, Plan and
+/// Tools. The picked one is blue on a soft blue pill.
 struct CSTabBar: View {
     let current: MainTab
     let select: (MainTab) -> Void
     @ObservedObject private var menu = CreateMenuState.shared
     @ObservedObject private var sun = SunClock.shared
-    /// Night only on the screens with the blue dome (Home, Selly, All tools); the light screens keep the white bar.
-    static func dark(current: MainTab, night: Bool) -> Bool { night && [.create, .match, .tools].contains(current) }
+    /// Night only on Selly and Tools (they go dark after sunset); Home, Videos and Plan are always light.
+    static func dark(current: MainTab, night: Bool) -> Bool { night && [.match, .tools].contains(current) }
 
-    /// Home is lit on the start screen (no mode); a mode picked from All tools, Edits, Plan, Shop board and
-    /// Profile all live under All tools.
+    /// Home is lit on the start screen and on Selly (opened from Home); a tool's screen, Shop board and Profile
+    /// belong to Tools.
     static func lit(_ item: MainTab, current: MainTab, modeChosen: Bool) -> Bool {
+        let owner: MainTab
+        switch current {
+        case .create: owner = modeChosen ? .tools : .home
+        case .home, .match: owner = .home
+        case .edits, .plan: owner = current
+        case .shopBoard, .you, .tools: owner = .tools
+        }
+        return item == owner
+    }
+    static func title(_ item: MainTab) -> String {
         switch item {
-        case .home: return current == .create && !modeChosen
-        case .match: return current == .match
-        default: return !(current == .match || (current == .create && !modeChosen))
+        case .edits: return "Videos"
+        case .tools: return "Tools"
+        default: return item.title
         }
     }
 
     var body: some View {
-        HStack(spacing: 16) {
+        let dark = Self.dark(current: current, night: sun.isNight)
+        HStack(spacing: 0) {
             ForEach(MainTab.barTabs, id: \.self) { item in
                 let isActive = Self.lit(item, current: current, modeChosen: menu.modeChosen)
-                let dark = Self.dark(current: current, night: sun.isNight)
                 Button {
                     if item == .home { CreateMenuState.shared.goHome() }
                     select(item)
                 } label: {
-                    NavIcon(tab: item, filled: isActive, night: dark)
-                        .frame(width: 84, height: 48)
-                        .background(isActive ? (dark ? Color(fixed: 0x2C2C36) : CS.accentSoft) : .clear, in: Capsule())
-                        .contentShape(Capsule())
-                        .animation(.spring(response: 0.3, dampingFraction: 0.75), value: isActive)
+                    VStack(spacing: 3) {
+                        NavIcon(tab: item).frame(width: 22, height: 22)
+                        Text(L10n.tr(Self.title(item))).font(CS.jakarta(10.5, isActive ? .bold : .semibold))
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    .foregroundStyle(isActive ? (dark ? Color.white : Color(fixed: 0x1B46FA)) : Color(fixed: dark ? 0xAAAAB4 : 0x0B1020))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(isActive ? Color(fixed: dark ? 0x2C2C36 : 0xE8EEFF) : .clear, in: Capsule())
+                    .contentShape(Capsule())
+                    .animation(.spring(response: 0.3, dampingFraction: 0.75), value: isActive)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L10n.tr(item == .match ? "Selly" : item.title))
+                .accessibilityLabel(L10n.tr(Self.title(item)))
                 .accessibilityAddTraits(isActive ? .isSelected : [])
                 .accessibilityIdentifier("tab_\(item.rawValue)")
             }
         }
-        .frame(width: 300, height: 64)
-        .background(Self.dark(current: current, night: sun.isNight) ? Color(fixed: 0x16161C) : Color.white, in: Capsule())
-        .overlay(Capsule().stroke(Color(fixed: Self.dark(current: current, night: sun.isNight) ? 0x26262E : 0xE6E9EF), lineWidth: 1))
-        .shadow(color: Color(fixed: 0x0A0F21, opacity: 0.10), radius: 10, x: 0, y: 6)
+        .padding(6)
+        .frame(maxWidth: 350).frame(height: 66)
+        .background(Color(fixed: dark ? 0x16161C : 0xFFFFFF), in: Capsule())
+        .overlay(Capsule().stroke(Color(fixed: dark ? 0x26262E : 0xEAEEF6), lineWidth: 1))
+        .shadow(color: Color(fixed: 0x14235A, opacity: 0.14), radius: 12, x: 0, y: 8)
         .frame(maxWidth: .infinity)
         .padding(.bottom, 2)
     }
 }
 
-/// The three bar icons, drawn in code (Figma 3256:388): line when not picked, filled when picked; ink #0B1020.
+/// The four bar icons (24-pt line drawings, 2 pt, round ends), in the text's colour.
 struct NavIcon: View {
     let tab: MainTab
-    let filled: Bool
-    /// Night (PO 15 Dec, Figma Nav v7 noche): light icons on the dark bar.
-    var night = false
-    private var ink: Color { night ? (filled ? .white : Color(fixed: 0xAAAAB4)) : Color(fixed: 0x0B1020) }
 
-    var body: some View {
+    static func path(_ tab: MainTab) -> Path {
+        var p = Path()
+        func line(_ points: [(CGFloat, CGFloat)], close: Bool = false) {
+            p.move(to: CGPoint(x: points[0].0, y: points[0].1))
+            for q in points.dropFirst() { p.addLine(to: CGPoint(x: q.0, y: q.1)) }
+            if close { p.closeSubpath() }
+        }
         switch tab {
         case .home:
-            ZStack {
-                if filled { HomeShape().fill(ink) }
-                HomeShape().stroke(ink, style: StrokeStyle(lineWidth: 2.2, lineJoin: .round))
-            }
-            .frame(width: 26, height: 26)
-        case .match:
-            SellyCartIcon(filled: filled, ink: ink, eyeColor: night ? Color(fixed: 0x2C2C36) : .white).frame(width: 30, height: 28)
+            line([(3, 10.5), (12, 3), (21, 10.5), (21, 21), (15, 21), (15, 15), (9, 15), (9, 21), (3, 21)], close: true)
+        case .edits:
+            p.addRoundedRect(in: CGRect(x: 3, y: 4, width: 18, height: 16), cornerSize: CGSize(width: 4, height: 4))
+            line([(10, 9), (15, 12), (10, 15)], close: true)
+        case .plan:
+            p.addRoundedRect(in: CGRect(x: 3, y: 5, width: 18, height: 16), cornerSize: CGSize(width: 3, height: 3))
+            line([(3, 10), (21, 10)]); line([(8, 3), (8, 7)]); line([(16, 3), (16, 7)])
         default:
-            Canvas { context, size in
-                let s = size.width / 26
-                for (x, y) in [(7.5, 7.5), (18.5, 7.5), (7.5, 18.5), (18.5, 18.5)] {
-                    let circle = Path(ellipseIn: CGRect(x: (x - 4) * s, y: (y - 4) * s, width: 8 * s, height: 8 * s))
-                    if filled { context.fill(circle, with: .color(ink)) }
-                    context.stroke(circle, with: .color(ink), lineWidth: 2.2 * s)
-                }
+            for (x, y) in [(7, 7), (17, 7), (7, 17), (17, 17)] as [(CGFloat, CGFloat)] {
+                p.addEllipse(in: CGRect(x: x - 3.5, y: y - 3.5, width: 7, height: 7))
             }
-            .frame(width: 26, height: 26)
         }
+        return p
+    }
+
+    var body: some View {
+        Self.path(tab).stroke(style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            .frame(width: 24, height: 24).scaleEffect(22.0 / 24)
     }
 }
 

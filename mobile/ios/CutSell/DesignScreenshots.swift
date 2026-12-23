@@ -243,6 +243,8 @@ struct DesignScreenshotRoot: View {
             YouView(selectTab: { _ in })
         case "home_v2":
             HomeV2View(onUpload: { _ in }, onRecord: {}, onOpenProject: { _ in }, selectTab: { _ in })
+        case "home_v3_sheet":
+            HomeV2View(onUpload: { _ in }, onRecord: {}, onOpenProject: { _ in }, selectTab: { _ in }, newVideoOpen: true)
         case "batch_plan", "batch_plan_single":
             // Figma "Batch and Plan v1" 3169:71 (Multiple) / 3169:149 (Single).
             HomeV2View(onUpload: { _ in }, onRecord: {}, onOpenProject: { _ in }, selectTab: { _ in })
