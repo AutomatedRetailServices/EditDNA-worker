@@ -1,0 +1,36 @@
+TAPS PASS home newVideo button
+TAPS PASS home sheet opens
+TAPS PASS home three cards
+TAPS PASS home card closes the sheet
+TAPS PASS home homeEditMyself
+TAPS PASS home homeAskSelly
+TAPS PASS home homeProfile
+TAPS PASS home tab_edits
+TAPS PASS home tab_plan
+TAPS PASS home tab_tools
+TAPS ids ["rowVideoSound", "tool_split", "tool_sound", "tool_extract", "tool_text", "tool_overlay", "tool_captions", "tool_duplicate", "tool_delete", "tool_greenScreen", "tool_adjust", "tool_style", "tool_edit"]
+TAPS tool adjust frame=(245.99999999999997, 785.0, 48.00000000000003, 50.0)
+TAPS PASS editor_v4_heavy_pushed adjust
+TAPS tool edit frame=(342.0, 785.0, 48.0, 50.0)
+TAPS PASS editor_v4_heavy_pushed edit
+TAPS tool greenScreen frame=(170.33333333333334, 785.0, 75.66666666666663, 50.0)
+TAPS PASS editor_v4_heavy_pushed greenScreen
+TAPS tool style frame=(294.0, 785.0, 48.0, 50.0)
+TAPS tool captions frame=(252.0, 785.0, 54.333333333333314, 50.0)
+TAPS PASS editor_v4_heavy_pushed captions
+TAPS PASS editor_v4_heavy_pushed sound off
+TAPS ids ["rowVideoSound", "tool_split", "tool_sound", "tool_extract", "tool_text", "tool_overlay", "tool_captions", "tool_duplicate", "tool_delete", "tool_greenScreen", "tool_adjust", "tool_style", "tool_edit"]
+TAPS tool adjust frame=(245.99999999999997, 785.0, 48.00000000000003, 50.0)
+TAPS PASS editor_v4_heavy adjust
+TAPS tool edit frame=(342.0, 785.0, 48.0, 50.0)
+TAPS PASS editor_v4_heavy edit
+TAPS tool greenScreen frame=(170.33333333333334, 785.0, 75.66666666666663, 50.0)
+TAPS PASS editor_v4_heavy greenScreen
+TAPS tool style frame=(294.0, 785.0, 48.0, 50.0)
+TAPS tool captions frame=(252.0, 785.0, 54.333333333333314, 50.0)
+TAPS PASS editor_v4_heavy captions
+TAPS PASS editor_v4_heavy sound off
+Test Case '-[CutSellUITests.EditorTapsUITests testTools]' passed (935.372 seconds).
+Test Suite 'EditorTapsUITests' passed at 2026-12-23 00:59:42.483.
+Test Suite 'CutSellUITests.xctest' passed at 2026-12-23 00:59:42.485.
+Test Suite 'Selected tests' passed at 2026-12-23 00:59:42.486.
