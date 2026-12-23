@@ -15,48 +15,51 @@ struct EditorV4View: View {
 
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appState: AppState
+    /// 23 Dec: everything the taps change (tool row, panel, card, selection, notices…) lives in this object, not in
+    /// @State: see EditorLive.
+    @StateObject private var ui = EditorUIState()
     @StateObject private var playback = DraftPlaybackController()
     @StateObject private var recorder = VoiceRecorder()
-    @State private var selection: EditorSelection?
-    @State private var toast: EditorToast?
-    @State private var sheet: EditorSheet?
-    @State private var panel: EditorPanel = .none
-    @State private var fullScreen = false
+    private var selection: EditorSelection? { get { ui.selection } nonmutating set { ui.selection = newValue } }
+    private var toast: EditorToast? { get { ui.toast } nonmutating set { ui.toast = newValue } }
+    private var sheet: EditorSheet? { get { ui.sheet } nonmutating set { ui.sheet = newValue } }
+    private var panel: EditorPanel { get { ui.panel } nonmutating set { ui.panel = newValue } }
+    private var fullScreen: Bool { get { ui.fullScreen } nonmutating set { ui.fullScreen = newValue } }
     /// 22 Oct: export on this iPhone from the original (Figma 950:8730 / 950:8790).
     @StateObject private var deviceExport = DeviceExport()
-    @State private var exportSettings = ExportSettings()
-    @State private var showExport = false
+    private var exportSettings: ExportSettings { get { ui.exportSettings } nonmutating set { ui.exportSettings = newValue } }
+    private var showExport: Bool { get { ui.showExport } nonmutating set { ui.showExport = newValue } }
     /// Green screen v3 (Figma 3226:2): Export asks "Export & post" or "Save as B-roll".
-    @State private var greenScreenExport = false
-    @State private var greenScreenSaved = false
-    @State private var exportDefaultSet = false
-    @State private var renaming = false
-    @State private var newTitle = ""
-    @State private var displayTitle: String?
-    @State private var pixelsPerSecond: CGFloat = 30
-    @State private var captionText = ""
+    private var greenScreenExport: Bool { get { ui.greenScreenExport } nonmutating set { ui.greenScreenExport = newValue } }
+    private var greenScreenSaved: Bool { get { ui.greenScreenSaved } nonmutating set { ui.greenScreenSaved = newValue } }
+    private var exportDefaultSet: Bool { get { ui.exportDefaultSet } nonmutating set { ui.exportDefaultSet = newValue } }
+    private var renaming: Bool { get { ui.renaming } nonmutating set { ui.renaming = newValue } }
+    private var newTitle: String { get { ui.newTitle } nonmutating set { ui.newTitle = newValue } }
+    private var displayTitle: String? { get { ui.displayTitle } nonmutating set { ui.displayTitle = newValue } }
+    private var pixelsPerSecond: CGFloat { get { ui.pixelsPerSecond } nonmutating set { ui.pixelsPerSecond = newValue } }
+    private var captionText: String { get { ui.captionText } nonmutating set { ui.captionText = newValue } }
     @FocusState private var captionFocused: Bool
     /// Editor v5 panel above the toolbar (overlay, volume, speed, voice-over, sounds…).
-    @State private var card: EditorPanelKind?
+    private var card: EditorPanelKind? { get { ui.card } nonmutating set { ui.card = newValue } }
     /// PO 10 Dec (Figma 27b / 28b): Speed and Volume work on "This part" or the "Whole video".
-    @State private var wholeScope = false
+    private var wholeScope: Bool { get { ui.wholeScope } nonmutating set { ui.wholeScope = newValue } }
     /// Duplícate con Selly (Figma 3234:219): the copy her fingers move.
-    @State private var copySelected = 0
+    private var copySelected: Int { get { ui.copySelected } nonmutating set { ui.copySelected = newValue } }
     /// 3 · 2 · 1 over the video before a voice-over records.
-    @State private var countdown: Int?
+    private var countdown: Int? { get { ui.countdown } nonmutating set { ui.countdown = newValue } }
     /// The voice-over sheet follows a finger dragging it down; past 80 pt it asks to close.
-    @State private var voiceSheetDrag: CGFloat = 0
+    private var voiceSheetDrag: CGFloat { get { ui.voiceSheetDrag } nonmutating set { ui.voiceSheetDrag = newValue } }
     /// "Discard recording?" (closing with a take in progress or not saved).
-    @State private var confirmDiscardVoice = false
+    private var confirmDiscardVoice: Bool { get { ui.confirmDiscardVoice } nonmutating set { ui.confirmDiscardVoice = newValue } }
     /// "Record again" on a voice-over: the take replaces that one.
-    @State private var recordAgainID: String?
-    @State private var musicPicker = false
-    @State private var musicNotice = false
+    private var recordAgainID: String? { get { ui.recordAgainID } nonmutating set { ui.recordAgainID = newValue } }
+    private var musicPicker: Bool { get { ui.musicPicker } nonmutating set { ui.musicPicker = newValue } }
+    private var musicNotice: Bool { get { ui.musicNotice } nonmutating set { ui.musicNotice = newValue } }
     /// 30 Oct (PO): which row the toolbar shows (main tools, or the Edit / Audio row).
-    @State private var toolMenu: ToolMenu = .main
+    private var toolMenu: ToolMenu { get { ui.toolMenu } nonmutating set { ui.toolMenu = newValue } }
     @StateObject private var textSheet = TextSheetLayout()
     /// "Almost no voice" is shown once each time this editor opens on such a cut.
-    @State private var littleSpeechShown = false
+    private var littleSpeechShown: Bool { get { ui.littleSpeechShown } nonmutating set { ui.littleSpeechShown = newValue } }
     @AppStorage("cutsell.musicRightsNoticeShown") private var musicNoticeShown = false
     /// Build 17: the preview rebuilds when a sound finishes downloading or a clean copy is ready.
     @ObservedObject private var sounds = SfxLibrary.shared
@@ -64,15 +67,15 @@ struct EditorV4View: View {
     /// Build 18: what the preview mixes (probe label; Diagnostics reads the same).
     @ObservedObject private var diagnostics = EditorDiagnostics.shared
     /// A framing made with the fingers at the cursor, not kept yet (◇ keeps it as a keyframe).
-    @State private var keyPending: TransformValue?
-    @State private var keyPendingTarget: KeyframeTarget?
-    @State private var keyPendingTime: Double = 0
-    @State private var keyGestureBase: TransformValue?
-    @State private var lastVideoTap = Date.distantPast
+    private var keyPending: TransformValue? { get { ui.keyPending } nonmutating set { ui.keyPending = newValue } }
+    private var keyPendingTarget: KeyframeTarget? { get { ui.keyPendingTarget } nonmutating set { ui.keyPendingTarget = newValue } }
+    private var keyPendingTime: Double { get { ui.keyPendingTime } nonmutating set { ui.keyPendingTime = newValue } }
+    private var keyGestureBase: TransformValue? { get { ui.keyGestureBase } nonmutating set { ui.keyGestureBase = newValue } }
+    private var lastVideoTap: Date { get { ui.lastVideoTap } nonmutating set { ui.lastVideoTap = newValue } }
     /// Editor v6.1 Extract is making the sound file.
-    @State private var extracting = false
+    private var extracting: Bool { get { ui.extracting } nonmutating set { ui.extracting = newValue } }
     /// The last moment the fingers framed the video (a tap right after is part of that gesture).
-    @State private var lastFraming = Date.distantPast
+    private var lastFraming: Date { get { ui.lastFraming } nonmutating set { ui.lastFraming = newValue } }
 
     private var duration: Double { max(0.1, playback.duration > 0 ? playback.duration : model.timelineDuration) }
     static let previewTop: CGFloat = 17
@@ -89,10 +92,17 @@ struct EditorV4View: View {
         // PO 22 Dec ("nada del menú funciona"): in her recording every tap ran, but nothing that enters with an animation
         // ever appeared (tool rows, Adjust / Captions / Green screen panels, notices), while plain changes did. Until the
         // cause of the stalled animations is known, the editor shows everything at once, without animations.
-        presentations(lifecycle(content.transaction { change in
-            change.animation = nil
-            change.disablesAnimations = true
-        }))
+        live {
+            presentations(lifecycle(content.transaction { change in
+                change.animation = nil
+                change.disablesAnimations = true
+            }))
+        }
+    }
+
+    /// A part of the editor that redraws by itself when a tap changes something (see EditorLive).
+    private func live<Content: View>(@ViewBuilder _ content: @escaping () -> Content) -> some View {
+        EditorLive(ui: ui, model: model, playback: playback, recorder: recorder, export: deviceExport, content: content)
     }
 
     private var content: some View {
@@ -110,80 +120,10 @@ struct EditorV4View: View {
             }
             #endif
             GeometryReader { geo in
-                // The video keeps its size whatever is open below it (Figma: 266 x 472 on a 390 x 844
-                // iPhone); the timeline, a menu or the voice-over panel use the space under the controls.
-                // Editor v6.1 (Figma 3308:123): the video is 409 pt high at most, with ‹ / Export beside it.
-                let previewHeight = max(200, min(Self.previewMax, geo.size.height - Self.previewTop - reservedBelowVideo))
-                VStack(spacing: 0) {
-                    preview
-                        .frame(height: previewHeight)
-                        .overlay(alignment: .top) { header }
-                        .padding(.top, Self.previewTop)
-                    if showsControls {
-                        controlsRow
-                            .padding(.top, 3)
-                            .padding(.bottom, 3)
-                            .overlay(alignment: .top) {
-                                if case .zoom(let id)? = selection { curveBar(id).offset(y: -30) }
-                            }
-                    }
-                    bottomArea
-                        .frame(maxHeight: .infinity, alignment: .top)
-                }
-                .animation(.easeOut(duration: 0.22), value: panel)
+                live { editorColumn(size: geo.size) }
             }
             .ignoresSafeArea(.container, edges: .bottom)
-            greenScreenExportLayer
-            if isVoicePanel {
-                // Figma 1119:2316 / 1120:4: the voice-over sheet in two steps, over the timeline. It closes like the
-                // other panels: drag it down, tap outside it, or its X (a take in progress asks first).
-                GeometryReader { geo in
-                // Figma 1120:4: the sheet starts right under the 472 pt video (nothing of the editor between them);
-                // the taller record step (1119:2316) overlaps the video's bottom.
-                let videoBottom = Self.previewTop + max(200, min(Self.previewMax, geo.size.height - Self.previewTop - VoiceOverSheetV5.height(.review)))
-                let sheetHeight = max(VoiceOverSheetV5.height(recorder.recordedURL != nil ? .review : .record), geo.size.height - videoBottom)
-                VStack(spacing: 0) {
-                    Color.black.opacity(0.001)
-                        .contentShape(Rectangle())
-                        .onTapGesture { requestCloseVoiceSheet() }
-                        .accessibilityIdentifier("voiceSheetOutside")
-                    VoiceOverSheetV5(model: model, recorder: recorder, start: playback.currentTime, replacing: recordAgainID,
-                                     countdown: $countdown) { outcome in
-                        panel = .none
-                        let replaced = recordAgainID != nil
-                        recordAgainID = nil
-                        if outcome != .failed {
-                            let number = model.voiceClips.count + model.pendingVoiceOvers.filter { !$0.isMusic }.count
-                            show(.message(replaced ? "Voiceover recorded again · tap ↶ to undo"
-                                                   : "Voiceover \(max(1, number)) added · tap ↶ to undo", undo: true))
-                        }
-                    } onCancel: {
-                        requestCloseVoiceSheet()
-                    }
-                    .frame(height: sheetHeight)
-                    .padding(.horizontal, 1)
-                    .offset(y: max(0, voiceSheetDrag))
-                    .gesture(DragGesture(minimumDistance: 12)
-                        .onChanged { voiceSheetDrag = $0.translation.height }
-                        .onEnded { value in
-                            let close = value.translation.height > 80 || value.predictedEndTranslation.height > 200
-                            withAnimation(.easeOut(duration: 0.2)) { voiceSheetDrag = 0 }
-                            if close { requestCloseVoiceSheet() }
-                        })
-                }
-                }
-                .ignoresSafeArea(.container, edges: .bottom)
-                .transition(.move(edge: .bottom))
-                .alert(L10n.tr("Discard recording?"), isPresented: $confirmDiscardVoice) {
-                    Button(L10n.tr("Discard"), role: .destructive) { cancelVoiceSheet() }
-                    Button(L10n.tr("Keep recording"), role: .cancel) {}
-                } message: {
-                    Text(L10n.tr("Your voice-over hasn’t been saved."))
-                }
-            }
-            if panel == .micPermission {
-                micPermissionCard
-            }
+            live { layersOverEditor }
             #if DEBUG
             if let probe = previewState?.probe, probe == "b17_ui" || probe.hasPrefix("b18") {
                 // Build 17 / 18 probes only: the editor's state as text, read by the UI test.
@@ -222,6 +162,88 @@ struct EditorV4View: View {
                 }
             }
             #endif
+        }
+    }
+
+    /// The video, its controls, the timeline or an open menu, and the tool row.
+    @ViewBuilder
+    private func editorColumn(size: CGSize) -> some View {
+        // The video keeps its size whatever is open below it (Figma: 266 x 472 on a 390 x 844
+        // iPhone); the timeline, a menu or the voice-over panel use the space under the controls.
+        // Editor v6.1 (Figma 3308:123): the video is 409 pt high at most, with ‹ / Export beside it.
+        let previewHeight = max(200, min(Self.previewMax, size.height - Self.previewTop - reservedBelowVideo))
+        VStack(spacing: 0) {
+            preview
+                .frame(height: previewHeight)
+                .overlay(alignment: .top) { header }
+                .padding(.top, Self.previewTop)
+            if showsControls {
+                controlsRow
+                    .padding(.top, 3)
+                    .padding(.bottom, 3)
+                    .overlay(alignment: .top) {
+                        if case .zoom(let id)? = selection { curveBar(id).offset(y: -30) }
+                    }
+            }
+            bottomArea
+                .frame(maxHeight: .infinity, alignment: .top)
+        }
+        .animation(.easeOut(duration: 0.22), value: panel)
+    }
+
+    /// What opens over the editor: the green screen export, the voice-over sheet and the microphone card.
+    @ViewBuilder
+    private var layersOverEditor: some View {
+        greenScreenExportLayer
+        if isVoicePanel {
+            // Figma 1119:2316 / 1120:4: the voice-over sheet in two steps, over the timeline. It closes like the
+            // other panels: drag it down, tap outside it, or its X (a take in progress asks first).
+            GeometryReader { geo in
+            // Figma 1120:4: the sheet starts right under the 472 pt video (nothing of the editor between them);
+            // the taller record step (1119:2316) overlaps the video's bottom.
+            let videoBottom = Self.previewTop + max(200, min(Self.previewMax, geo.size.height - Self.previewTop - VoiceOverSheetV5.height(.review)))
+            let sheetHeight = max(VoiceOverSheetV5.height(recorder.recordedURL != nil ? .review : .record), geo.size.height - videoBottom)
+            VStack(spacing: 0) {
+                Color.black.opacity(0.001)
+                    .contentShape(Rectangle())
+                    .onTapGesture { requestCloseVoiceSheet() }
+                    .accessibilityIdentifier("voiceSheetOutside")
+                VoiceOverSheetV5(model: model, recorder: recorder, start: playback.currentTime, replacing: recordAgainID,
+                                 countdown: $ui.countdown) { outcome in
+                    panel = .none
+                    let replaced = recordAgainID != nil
+                    recordAgainID = nil
+                    if outcome != .failed {
+                        let number = model.voiceClips.count + model.pendingVoiceOvers.filter { !$0.isMusic }.count
+                        show(.message(replaced ? "Voiceover recorded again · tap ↶ to undo"
+                                               : "Voiceover \(max(1, number)) added · tap ↶ to undo", undo: true))
+                    }
+                } onCancel: {
+                    requestCloseVoiceSheet()
+                }
+                .frame(height: sheetHeight)
+                .padding(.horizontal, 1)
+                .offset(y: max(0, voiceSheetDrag))
+                .gesture(DragGesture(minimumDistance: 12)
+                    .onChanged { voiceSheetDrag = $0.translation.height }
+                    .onEnded { value in
+                        let close = value.translation.height > 80 || value.predictedEndTranslation.height > 200
+                        withAnimation(.easeOut(duration: 0.2)) { voiceSheetDrag = 0 }
+                        if close { requestCloseVoiceSheet() }
+                    })
+            }
+            }
+            .ignoresSafeArea(.container, edges: .bottom)
+            .transition(.move(edge: .bottom))
+            .alert(L10n.tr("Discard recording?"), isPresented: $ui.confirmDiscardVoice) {
+                Button(L10n.tr("Discard"), role: .destructive) { cancelVoiceSheet() }
+                Button(L10n.tr("Keep recording"), role: .cancel) {}
+            } message: {
+                Text(L10n.tr("Your voice-over hasn’t been saved."))
+            }
+        }
+        if panel == .micPermission {
+            micPermissionCard
         }
     }
 
@@ -354,7 +376,7 @@ struct EditorV4View: View {
                                                                   : "\(name) added", undo: true))
                 }
             }
-            .fileImporter(isPresented: $musicPicker, allowedContentTypes: MusicImport.types) { result in
+            .fileImporter(isPresented: $ui.musicPicker, allowedContentTypes: MusicImport.types) { result in
                 guard case .success(let url) = result else { return }
                 let at = playback.currentTime
                 Task {
@@ -367,7 +389,7 @@ struct EditorV4View: View {
                     }
                 }
             }
-            .alert(L10n.tr("Music from Files"), isPresented: $musicNotice) {
+            .alert(L10n.tr("Music from Files"), isPresented: $ui.musicNotice) {
                 Button(L10n.tr("OK")) { musicNoticeShown = true; musicPicker = true }
                 Button(L10n.tr("Cancel"), role: .cancel) {}
             } message: {
@@ -477,10 +499,10 @@ struct EditorV4View: View {
 
     private func presentations<V: View>(_ view: V) -> some View {
         view
-            .sheet(item: $sheet) { which in sheetView(which) }
-            .fullScreenCover(isPresented: $fullScreen) { fullScreenPlayer }
-            .fullScreenCover(isPresented: $showExport) {
-                ExportSettingsView(model: model, exporter: deviceExport, settings: $exportSettings, projectID: project.projectID,
+            .sheet(item: $ui.sheet) { which in sheetView(which) }
+            .fullScreenCover(isPresented: $ui.fullScreen) { fullScreenPlayer }
+            .fullScreenCover(isPresented: $ui.showExport) {
+                ExportSettingsView(model: model, exporter: deviceExport, settings: $ui.exportSettings, projectID: project.projectID,
                                    session: appState.session) {
                     // The server export (1080p): the old sheet with its progress.
                     sheet = .export
@@ -496,8 +518,8 @@ struct EditorV4View: View {
                     exportDefaultSet = !model.selectedClips.isEmpty
                 }
             }
-            .alert(L10n.tr("Rename cut"), isPresented: $renaming) {
-                TextField(L10n.tr("Name"), text: $newTitle)
+            .alert(L10n.tr("Rename cut"), isPresented: $ui.renaming) {
+                TextField(L10n.tr("Name"), text: $ui.newTitle)
                 Button(L10n.tr("Save")) { Task { await rename() } }
                 Button(L10n.tr("Cancel"), role: .cancel) {}
             }
@@ -753,7 +775,7 @@ struct EditorV4View: View {
                 }
                 .buttonStyle(BubblePress())
                 .accessibilityIdentifier("editorExport")
-                ExportQualityMenu(settings: $exportSettings, info: deviceExport.info)
+                ExportQualityMenu(settings: $ui.exportSettings, info: deviceExport.info)
             }
         }
         .padding(.leading, 12)
@@ -823,8 +845,10 @@ struct EditorV4View: View {
 
     private var preview: some View {
         GeometryReader { proxy in
-            videoCard(size: Self.fit(CGSize(width: 266, height: 472), in: proxy.size))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            live {
+                videoCard(size: Self.fit(CGSize(width: 266, height: 472), in: proxy.size))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .frame(maxWidth: .infinity)
         .animation(.easeOut(duration: 0.2), value: toast)
@@ -869,7 +893,7 @@ struct EditorV4View: View {
             textsOnVideo(frame: size)
             if card == .copies, model.hasCopies {
                 // Duplícate con Selly (Figma 3234:219): touch a copy and move it with your fingers.
-                CopiesGestureLayer(model: model, selected: $copySelected, redraw: { playback.seek(to: playback.currentTime) })
+                CopiesGestureLayer(model: model, selected: $ui.copySelected, redraw: { playback.seek(to: playback.currentTime) })
                     .frame(width: size.width, height: size.height)
             }
             if card == .background, model.hasGreenScreen {
@@ -1107,7 +1131,7 @@ struct EditorV4View: View {
                         .multilineTextAlignment(.center)
                         .lineLimit(3)
                 }
-                TextField("", text: $captionText, axis: .vertical)
+                TextField("", text: $ui.captionText, axis: .vertical)
                     .lineLimit(1...3)
                     .font(.custom(spec.postScriptName, size: 21))
                     .multilineTextAlignment(.center)
@@ -1549,8 +1573,8 @@ struct EditorV4View: View {
                         .padding(.bottom, 12)
                 default:
                     TimelineV4(
-                        model: model, playback: playback, selection: $selection,
-                        pixelsPerSecond: $pixelsPerSecond,
+                        model: model, playback: playback, selection: $ui.selection,
+                        pixelsPerSecond: $ui.pixelsPerSecond,
                         onAddVideo: { playback.pause(); sheet = .brollGallery },
                         onAddVoice: { openVoiceOver() },
                         onAddOverlay: { openOverlayPanel() },
@@ -1597,7 +1621,7 @@ struct EditorV4View: View {
         case .adjust:
             AdjustPanelV6(model: model, onClose: { closeCard() })
         case .copies:
-            CopiesPanel(model: model, selected: $copySelected, onClose: { closeCard() })
+            CopiesPanel(model: model, selected: $ui.copySelected, onClose: { closeCard() })
         case .overlay(let id):
             OverlayPanelV5(model: model, overlayID: id, onClose: { closeCard() })
         case .volume:
@@ -2135,6 +2159,61 @@ struct EditorV4View: View {
         }
         return result
     }
+}
+
+
+/// 23 Dec: what the taps of the editor change. On the PO's iPhone (iOS 27.2, a project with many edits) every tap ran
+/// but the tool row, the panels and the notices never changed, while the timeline did: the timeline observes its
+/// objects itself; the rest was only redrawn from the whole screen's @State, through a GeometryReader. Now every part
+/// observes these objects itself, like the timeline.
+@MainActor
+final class EditorUIState: ObservableObject {
+    @Published var selection: EditorSelection?
+    @Published var toast: EditorToast?
+    @Published var sheet: EditorSheet?
+    @Published var panel: EditorPanel = .none
+    @Published var fullScreen: Bool = false
+    @Published var exportSettings: ExportSettings = ExportSettings()
+    @Published var showExport: Bool = false
+    @Published var greenScreenExport: Bool = false
+    @Published var greenScreenSaved: Bool = false
+    @Published var exportDefaultSet: Bool = false
+    @Published var renaming: Bool = false
+    @Published var newTitle: String = ""
+    @Published var displayTitle: String?
+    @Published var pixelsPerSecond: CGFloat = 30
+    @Published var captionText: String = ""
+    @Published var card: EditorPanelKind?
+    @Published var wholeScope: Bool = false
+    @Published var copySelected: Int = 0
+    @Published var countdown: Int?
+    @Published var voiceSheetDrag: CGFloat = 0
+    @Published var confirmDiscardVoice: Bool = false
+    @Published var recordAgainID: String?
+    @Published var musicPicker: Bool = false
+    @Published var musicNotice: Bool = false
+    @Published var toolMenu: ToolMenu = .main
+    @Published var littleSpeechShown: Bool = false
+    @Published var keyPending: TransformValue?
+    @Published var keyPendingTarget: KeyframeTarget?
+    @Published var keyPendingTime: Double = 0
+    @Published var keyGestureBase: TransformValue?
+    @Published var lastVideoTap: Date = Date.distantPast
+    @Published var extracting: Bool = false
+    @Published var lastFraming: Date = Date.distantPast
+}
+
+/// A part of the editor drawn on its own: it observes the editor's objects directly, so it redraws even when the
+/// screen around it does not.
+struct EditorLive<Content: View>: View {
+    @ObservedObject var ui: EditorUIState
+    @ObservedObject var model: DraftEditorViewModel
+    @ObservedObject var playback: DraftPlaybackController
+    @ObservedObject var recorder: VoiceRecorder
+    @ObservedObject var export: DeviceExport
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
 }
 
 // MARK: - Panels and tools
