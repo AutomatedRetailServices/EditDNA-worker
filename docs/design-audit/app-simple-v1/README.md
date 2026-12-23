@@ -1,3 +1,5 @@
+> **22 dic: DESCARTADO como mapa por la PO.** Se parte de las pantallas reales del build 162 (ver BITACORA).
+
 # App simple v1 (propuesta, 22 dic 2026, ESPERA OK de la PO)
 
 Figma `rXfUuJQgwZIZJTuONvU1Z7`, frame `3320:213`. Nada de esto está en el app.
