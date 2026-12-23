@@ -321,10 +321,13 @@ struct NewVideoSheet: View {
             onPick(kind)
         } label: {
             VStack(spacing: 4) {
-                NewVideoIcon(asset: kind.animation)
-                    .frame(width: kind.iconWidth * NewVideoIcon.tileScale, height: kind.iconWidth * NewVideoIcon.tileScale)
+                // The picture lies over the tile, so its size never makes the three cards wider than the screen.
+                LinearGradient(colors: kind.tile, startPoint: .top, endPoint: .bottom)
                     .frame(maxWidth: .infinity).frame(height: 122)
-                    .background(LinearGradient(colors: kind.tile, startPoint: .top, endPoint: .bottom))
+                    .overlay {
+                        NewVideoIcon(asset: kind.animation)
+                            .frame(width: kind.iconWidth * NewVideoIcon.tileScale, height: kind.iconWidth * NewVideoIcon.tileScale)
+                    }
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .padding(.bottom, 8)
                 Text(L10n.tr(kind.title)).font(CS.jakarta(15.5, .heavy)).foregroundStyle(Color(fixed: 0x0B1020))
