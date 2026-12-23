@@ -159,12 +159,35 @@ struct DesignScreenshotRoot: View {
             WelcomeView()
         case "edits_products":
             ProjectsView(initialTab: .products)
-        case "ready":
-            ReadyContent(
-                cut: CutTracker.Cut(id: "sample", title: "Sample edit", fileName: "IMG_4821.MOV", footageSeconds: 366),
-                project: Self.sampleProjects[0], onBack: {}, onReview: {}
-            )
-            .background(CS.wiPage.ignoresSafeArea())
+        // Flow v6 (PO 23 Dec).
+        case "cutting", "cutting_upload", "cutting_stalled", "ready":
+            SellyCuttingView(
+                stage: screen == "cutting" ? .init(step: 3, title: "Cutting your video…", percent: 21)
+                    : screen == "ready" ? .init(step: 8, title: "Your cut is ready", percent: 100)
+                    : .init(step: 1, title: "Uploading your video", percent: 37),
+                uploading: screen == "cutting_upload" || screen == "cutting_stalled",
+                stalled: screen == "cutting_stalled" ? "No data sent for 90 seconds. Check your connection." : nil,
+                onClose: {})
+        case "your_video", "your_video_one", "your_video_many", "your_video_shots":
+            YourVideoSample(screen: screen)
+        case "flow_gallery":
+            gallery(GalleryPreview(durations: Self.durations, mode: .combine, selected: [9, 1, 4, 6], flow: true, broll: [1, 4, 6]))
+        case "flow_gallery_one":
+            gallery(GalleryPreview(durations: Self.durations, mode: .combine, selected: [9], flow: true))
+        case "err_upload_paused":
+            ProblemScreen(screenTitle: "Upload paused", heading: "The upload stopped",
+                          message: "The connection was lost.\n\nYour video is saved on this iPhone. Try again to continue where it stopped.",
+                          primaryTitle: "Try again", primaryAction: {}, secondaryTitle: "Go to Edits", secondaryAction: {})
+        case "err_not_started":
+            ProblemScreen(screenTitle: "Couldn’t start the cut", heading: "The upload didn’t start",
+                          message: "The connection was lost.\n\nCheck your connection and try again. Your video is still here.",
+                          primaryTitle: "Try again", primaryAction: {}, secondaryTitle: "Cancel", secondaryAction: {})
+        case "err_no_voice":
+            ProcessingContent(stage: .init(step: 6, title: "Structuring your cut", percent: 68), fileName: "Cut 14 Oct", thumbnail: nil,
+                              failed: true, noSpeech: true, onClose: {}, onOpenEdits: {})
+                .background(CS.wiPage.ignoresSafeArea())
+        case "perm_photos":
+            PermissionScreen(kind: .photos, deniedBefore: true, onClose: {}) {}
         case "camera_clone":
             CreateCameraView(onBack: {}, onUpload: {}, onRecorded: { _ in }, previewMode: true, allowsClone: true)
         case "clone_start":
@@ -771,6 +794,30 @@ private final class SampleEditorHolder: ObservableObject {
 }
 #endif
 
+
+/// "Your video" with sample clips: 1 talking + 3 B-roll, one clip, or 14 shots.
+private struct YourVideoSample: View {
+    let screen: String
+    @State private var clips: [YourClip] = []
+    @State private var keep = true
+
+    var body: some View {
+        Group {
+            if screen == "your_video_shots" {
+                YourShotsSheet(shots: $clips, keepOrder: $keep, onDone: {})
+            } else {
+                YourVideoView(clips: $clips, keepOrder: $keep, corner: screen == "your_video_one" ? .retake : .add,
+                              onBack: {}, onCorner: {}, onCreate: { _ in })
+            }
+        }
+        .onAppear {
+            let count = ["your_video": 4, "your_video_one": 1, "your_video_many": 15, "your_video_shots": 14][screen] ?? 4
+            clips = (0..<count).map {
+                YourClip(id: "s\($0)", source: .sample($0), isBroll: screen == "your_video_shots" || $0 > 0, keepsSound: $0 == 2, duration: [10, 7, 2, 6][$0 % 4])
+            }
+        }
+    }
+}
 
 /// The promoting sheet over Home; closing it (tap outside or pull down, PO 21 Nov) really hides it.
 private struct PromotingSheetSample: View {

@@ -1,8 +1,8 @@
 import Photos
 import SwiftUI
 
-/// The Create tab: Home Hub (Figma 1068:22) → Upload (gallery) or Record (camera) → "Choose your
-/// style" → Processing (upload %, then the cut's real progress on the server) → Ready → editor.
+/// The Create tab. Flow v6 (PO 23 Dec): New video → What are you promoting? → camera or gallery → Your video →
+/// Selly is cutting your video (upload %, then the cut's real progress on the server) → the editor, by itself.
 /// Uploading and starting the cut use `CutSubmitter`, the same pipeline as before.
 struct CreateFlowView: View {
     let selectTab: (MainTab) -> Void
@@ -24,17 +24,14 @@ struct CreateFlowView: View {
     /// Batch and Plan (3 Dec): the gallery was opened from Batch and Plan -- only the chosen kind, then Plan my week.
     @State private var galleryPlanAfter = false
     /// Home v3 (PO 22 Dec): what she picked in "New video" (nil = opened from somewhere else), so the gallery offers
-    /// only that and the product is asked after the video, not before the camera.
+    /// knows where it came from (B-roll: photos too, and its camera starts with B-roll on).
     @State private var newVideo: NewVideoKind?
     /// Home v3 · "Edit it myself": the gallery picks one video that goes to the editor as it is (free).
     @State private var editMyself = false
+    /// Upload on the camera with "+ B-roll" on: the gallery offers photos too.
+    @State private var galleryPhotos = false
     @State private var promotingSkip: (() -> Void)?
     @State private var recorded: LocalVideo?
-    /// B-roll after STOP (PO 10 Nov 2026): the shots that go with `recorded` (empty = a normal recording).
-    @State private var recordedShots: [LocalVideo] = []
-    /// B-roll v2: more talking videos after `recorded` (gallery, joined in order) and "Keep this order".
-    @State private var recordedMoreTalks: [LocalVideo] = []
-    @State private var recordedKeepOrder = true
     @State private var job: CreateJob?
     /// Chosen in the gallery; started once the gallery has finished closing.
     @State private var jobAfterGallery: CreateJob?
@@ -73,9 +70,9 @@ struct CreateFlowView: View {
         NavigationStack(path: $path) {
             // 2 Dec (PO): the new home (Figma "📱 Diseño nuevo · 2 dic" §2); HomeHubView stays for the screenshots.
             HomeV2View(
-                onUpload: { mode in newVideo = nil; editMyself = false; galleryMode = mode; galleryPlanAfter = false; showingGallery = true },
+                onUpload: { mode in newVideo = nil; editMyself = false; galleryPhotos = false; galleryMode = mode; galleryPlanAfter = false; showingGallery = true },
                 onMix: { showingMix = true },
-                onRecord: { newVideo = nil; showingCamera = true },
+                onRecord: { newVideo = nil; galleryMode = .single; galleryPlanAfter = false; editMyself = false; showingCamera = true },
                 onOpenProject: { path.append($0) },
                 selectTab: selectTab,
                 askPromoting: ask,
@@ -112,7 +109,7 @@ struct CreateFlowView: View {
                         promotingSkip = nil
                         then?()
                     }, onClose: {
-                        // Asked after the video (Home v3): closing it goes on without a product, the video is never lost.
+                        // New video: closing it goes on without a product (it can be chosen later on "Your video").
                         let skip = promotingSkip
                         promoting = nil
                         promotingThen = nil
@@ -175,64 +172,52 @@ struct CreateFlowView: View {
         .fullScreenCover(isPresented: $showingCamera, onDismiss: {
             switch afterCamera {
             case .gallery: showingGallery = true
-            case .job(let next): launchAskingProduct(next, .record)
+            case .job(let next): launch(next)
             case nil: break
             }
             afterCamera = nil
+            recorded = nil
         }) {
             GeometryReader { screen in
             ZStack {
                 CreateCameraView(
                     onBack: { showingCamera = false },
-                    onUpload: { afterCamera = .gallery; showingCamera = false },
-                    onRecorded: { recordedShots = []; recordedMoreTalks = []; recorded = $0 },
+                    onUpload: { galleryPhotos = false; afterCamera = .gallery; showingCamera = false },
+                    onRecorded: { recorded = $0 },
                     allowsClone: true,
                     startsWithBroll: newVideo == .broll,
-                    onRecordedWithBroll: { talks, shots, keep in
-                        recordedShots = shots
-                        recordedMoreTalks = Array(talks.dropFirst())
-                        recordedKeepOrder = keep
-                        recorded = talks.first
-                    }
-                )
-                // Never taller than the screen, so the sheet below always slides up completely.
-                .frame(width: screen.size.width, height: screen.size.height)
-                BottomSheetOverlay(isPresented: Binding(
-                    get: { recorded != nil },
-                    set: { if !$0, let video = recorded {
-                        recorded = nil
-                        discardRecording(video)
-                        recordedShots.forEach(discardRecording)
-                        recordedMoreTalks.forEach(discardRecording)
-                        recordedShots = []
-                        recordedMoreTalks = []
-                    } }
-                )) {
-                    StyleSheetView(ctaTitle: CreateMode.single.ctaTitle(1)) { style in
-                        guard let video = recorded else { return }
-                        recorded = nil
-                        let shots = recordedShots, more = recordedMoreTalks, keep = recordedKeepOrder
-                        recordedShots = []
-                        recordedMoreTalks = []
-                        afterCamera = .job(CreateJob(mode: .single, source: .recorded(video), style: style,
-                                                     brollShots: shots, brollMoreTalks: more, brollKeepOrder: keep))
+                    onRecordedWithBroll: { talks, shots, keep, style in
+                        guard let first = talks.first else { return }
+                        afterCamera = .job(CreateJob(mode: .single, source: .recorded(first), style: style, brollShots: shots,
+                                                     brollMoreTalks: Array(talks.dropFirst()), brollKeepOrder: keep))
                         showingCamera = false
-                    }
-                }
+                    },
+                    onUploadWithBroll: { galleryPhotos = true; afterCamera = .gallery; showingCamera = false }
+                )
+                .frame(width: screen.size.width, height: screen.size.height)
             }
             .frame(width: screen.size.width, height: screen.size.height)
+            }
+            // One clip: "Your video" right after STOP ("Retake" and "‹" go back to the camera).
+            .fullScreenCover(isPresented: Binding(get: { recorded != nil }, set: { if !$0 { recorded = nil } })) {
+                if let video = recorded {
+                    YourVideoView(clips: .constant([.local(video)]), keepOrder: .constant(true), corner: .retake,
+                                  onBack: { retake(video) }, onCorner: { retake(video) },
+                                  onCreate: { style in
+                                      afterCamera = .job(CreateJob(mode: .single, source: .recorded(video), style: style))
+                                      showingCamera = false
+                                  })
+                    .environmentObject(appState)
+                }
             }
         }
         // Build 24: the gallery is presented from an item that carries the mode, so the Bulk / Combine chip
         // that opened it always wins (with isPresented the cover could read a stale galleryMode → Single).
         .fullScreenCover(item: Binding(
-            get: { showingGallery ? GalleryRoute(mode: galleryMode, planAfter: galleryPlanAfter, kind: newVideo, editMyself: editMyself) : nil },
+            get: { showingGallery ? GalleryRoute(mode: galleryMode, planAfter: galleryPlanAfter, kind: newVideo, editMyself: editMyself, photos: galleryPhotos) : nil },
             set: { if $0 == nil { showingGallery = false } }
         ), onDismiss: {
-            if let next = jobAfterGallery {
-                jobAfterGallery = nil
-                if next.straightToEdit { launch(next) } else { launchAskingProduct(next, .upload(next.mode)) }
-            }
+            if let next = jobAfterGallery { jobAfterGallery = nil; launch(next) }
         }) { route in
             GalleryPickerView(
                 onCancel: { showingGallery = false },
@@ -246,10 +231,19 @@ struct CreateFlowView: View {
                 initialMode: route.mode,
                 pickTitle: route.editMyself ? { _ in L10n.tr("Edit it myself") } : nil,
                 pickLimit: route.editMyself ? 1 : 10,
-                // Figma 484:214: Single · Bulk · Combine at the bottom of the gallery. Batch and Plan: only the
-                // kind she chose (Single = one video; Multiple = 2 to 10, PO 3 Dec).
-                allowedModes: route.planAfter || route.kind != nil || route.editMyself ? [route.mode] : CreateMode.allCases,
-                minPick: (route.planAfter && route.mode == .bulk) || route.kind == .manyClips ? 2 : 1
+                // Batch and Plan: only the kind she chose (Single = one video; Multiple = 2 to 10, PO 3 Dec).
+                allowedModes: [route.mode],
+                minPick: route.planAfter && route.mode == .bulk ? 2 : 1,
+                // Flow v6: one gallery for one clip, several or B-roll; one tap = one clip, more = joined.
+                onCreateVideo: route.isFlow ? { pick in
+                    var next = CreateJob(mode: pick.assets.count > 1 ? .combine : .single, source: .library(pick.assets),
+                                         style: pick.style, brollAssetIDs: pick.brollIDs)
+                    next.brollKeepOrder = pick.keepOrder
+                    next.brollSoundIDs = pick.soundIDs
+                    jobAfterGallery = next
+                    showingGallery = false
+                } : nil,
+                withPhotos: route.photos && route.isFlow
             )
         }
         .fullScreenCover(item: $job, onDismiss: {
@@ -264,6 +258,7 @@ struct CreateFlowView: View {
                     projectID: processingProjectID,
                     fileName: processingFileName,
                     thumbnail: processingThumbnail,
+                    cutting: !current.straightToEdit,
                     // Build 24: "Continue in background" works at every step; the work goes on here.
                     onClose: { closeProcessing() },
                     onOpenEdits: { closeProcessing(); openEditsProcessing() }
@@ -329,31 +324,24 @@ struct CreateFlowView: View {
         promoting = purpose
     }
 
-    /// Home v3: One clip and B-roll open the camera (which also uploads); Many clips picks them from the gallery.
+    /// Flow v6: right after "New video" comes "What are you promoting?" (closing it goes on without a product), then
+    /// One clip and B-roll open the camera (which also uploads) and Many clips the gallery.
     private func openNewVideo(_ kind: NewVideoKind) {
         newVideo = kind
         editMyself = false
         galleryPlanAfter = false
         galleryMode = kind.galleryMode
+        galleryPhotos = kind == .broll
+        PromotingChoice.current = nil
         CutSellDiagnostics.log("home_new_video", ["kind": kind.rawValue])
-        if kind == .manyClips { showingGallery = true } else { showingCamera = true }
+        let open: () -> Void = { if kind == .manyClips { showingGallery = true } else { showingCamera = true } }
+        ask(kind == .manyClips ? .upload(.combine) : .record, then: open)
+        promotingSkip = open
     }
 
-    /// From "New video" the product is asked here, once the video is ready (the camera opens straight away).
-    private func launchAskingProduct(_ next: CreateJob, _ purpose: PromotingPurpose) {
-        guard newVideo != nil else { launch(next); return }
-        newVideo = nil
-        promotingThen = {
-            var job = next
-            job.promoting = PromotingChoice.current
-            launch(job)
-        }
-        promotingSkip = {
-            var job = next
-            job.promoting = nil
-            launch(job)
-        }
-        promoting = purpose
+    private func retake(_ video: LocalVideo) {
+        recorded = nil
+        discardRecording(video)
     }
 
     private func openFromGuide(_ destination: AppRouter.Destination?) {
@@ -364,7 +352,7 @@ struct CreateFlowView: View {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 700_000_000)      // Perfil closes first
             switch destination {
-            case .upload: ask(.upload(.single)) { galleryMode = .single; showingGallery = true }
+            case .upload: ask(.upload(.single)) { galleryPhotos = false; galleryPlanAfter = false; galleryMode = .single; showingGallery = true }
             case .mix: ask(.salesMix) { showingMix = true }
             case .record: ask(.record) { showingCamera = true }
             case .script: TeleprompterStore.shared.openSheetNext = true; showingCamera = true
@@ -670,8 +658,10 @@ struct CreateFlowView: View {
                 if current.mode == .combine {
                     var videos: [LocalVideo] = []
                     for (index, asset) in assets.enumerated() {
-                        videos.append(try await export(asset, index: index, count: assets.count, broll: current.brollAssetIDs))
+                        videos.append(try await export(asset, index: index, count: assets.count, broll: current.brollAssetIDs, sound: current.brollSoundIDs))
                     }
+                    // B-roll marked on some of them: the voice first, then the shots in their order (as from the camera).
+                    videos = Self.withBroll(videos, keepOrder: current.brollKeepOrder)
                     let thumbnail = await prepareScreen(for: videos)
                     let projectID = try await submitter.submit(
                         videos: videos, title: Self.cutTitle(videos), mode: CutSubmitter.multipleMode,
@@ -737,10 +727,20 @@ struct CreateFlowView: View {
         return videos.count > 1 ? "\(base) +\(videos.count - 1)" : base
     }
 
-    private func export(_ asset: PHAsset, index: Int, count: Int, broll: Set<String> = []) async throws -> LocalVideo {
+    /// Clips from the gallery with some marked B-roll = one voice + numbered shots. All talking (or all B-roll): as picked.
+    static func withBroll(_ videos: [LocalVideo], keepOrder: Bool) -> [LocalVideo] {
+        let talks = videos.filter { !$0.isBroll }, shots = videos.filter(\.isBroll)
+        guard !talks.isEmpty, !shots.isEmpty else { return videos }
+        return BrollAfterStop.uploadVideos(talks: talks, shots: shots, keepOrder: keepOrder)
+    }
+
+    private func export(_ asset: PHAsset, index: Int, count: Int, broll: Set<String> = [], sound: Set<String> = []) async throws -> LocalVideo {
+        if asset.mediaType == .image { return try await BrollMediaLibrary.exportPhoto(asset) }
         var video = try await exportFromPhotos(asset, index: index, count: count)
         video.albumHint = GalleryExport.albumName(of: asset)
-        return ClipMark.marked(video, assetID: asset.localIdentifier, brollIDs: broll)
+        var marked = ClipMark.marked(video, assetID: asset.localIdentifier, brollIDs: broll)
+        if marked.isBroll { marked.keepsSound = sound.contains(asset.localIdentifier) }
+        return marked
     }
 
     private func exportFromPhotos(_ asset: PHAsset, index: Int, count: Int) async throws -> LocalVideo {
@@ -801,6 +801,8 @@ struct CreateJob: Identifiable {
     /// B-roll v2: more talking videos (gallery, joined after the first in this order) and "Keep this order".
     var brollMoreTalks: [LocalVideo] = []
     var brollKeepOrder = true
+    /// Gallery B-roll that keeps its own sound (its speaker is on in "Your video").
+    var brollSoundIDs: Set<String> = []
     /// What she is promoting, chosen before this job (captured when the job is made).
     var promoting: PromotingChoice.Pick? = PromotingChoice.current
     /// Batch and Plan (3 Dec): once every video is cut, the notice opens Plan my week with them chosen.
@@ -824,5 +826,9 @@ struct GalleryRoute: Identifiable {
     /// Home v3: opened from a card of "New video" (only that kind is offered) or from "Edit it myself".
     var kind: NewVideoKind? = nil
     var editMyself = false
-    var id: String { mode.rawValue + (planAfter ? "-plan" : "") + (kind?.rawValue ?? "") + (editMyself ? "-edit" : "") }
+    /// B-roll: photos too.
+    var photos = false
+    /// The create-video flow (v6). Not Batch and Plan, Bulk (separate videos) or "Edit it myself".
+    var isFlow: Bool { !planAfter && !editMyself && mode != .bulk }
+    var id: String { mode.rawValue + (planAfter ? "-plan" : "") + (kind?.rawValue ?? "") + (editMyself ? "-edit" : "") + (photos ? "-photos" : "") }
 }

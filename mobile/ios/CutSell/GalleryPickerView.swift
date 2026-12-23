@@ -42,6 +42,8 @@ enum CreateMode: String, CaseIterable, Hashable {
 final class GalleryLibrary: NSObject, ObservableObject, PHPhotoLibraryChangeObserver {
     @Published private(set) var status: PHAuthorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
     @Published private(set) var assets: [PHAsset] = []
+    /// Flow v6, B-roll: photos too (a photo always goes as B-roll).
+    var withPhotos = false
     let imageManager = PHCachingImageManager()
     private var observing = false
 
@@ -65,7 +67,11 @@ final class GalleryLibrary: NSObject, ObservableObject, PHPhotoLibraryChangeObse
     func reload() {
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        let result = PHAsset.fetchAssets(with: .video, options: options)
+        if withPhotos {
+            options.predicate = NSPredicate(format: "mediaType == %d OR mediaType == %d",
+                                            PHAssetMediaType.video.rawValue, PHAssetMediaType.image.rawValue)
+        }
+        let result = withPhotos ? PHAsset.fetchAssets(with: options) : PHAsset.fetchAssets(with: .video, options: options)
         var list: [PHAsset] = []
         list.reserveCapacity(result.count)
         result.enumerateObjects { asset, _, _ in list.append(asset) }
@@ -294,6 +300,18 @@ struct GalleryPreview {
     var selected: [Int]
     var showStyle = false
     var showLimitedCard = false
+    /// Flow v6: the one gallery (these ones marked B-roll).
+    var flow = false
+    var broll: Set<Int> = []
+}
+
+/// Flow v6: what "Your video" hands over from the gallery.
+struct GalleryPick {
+    var assets: [PHAsset]
+    var brollIDs: Set<String>
+    var soundIDs: Set<String>
+    var keepOrder: Bool
+    var style: StyleChoice
 }
 
 struct GalleryPickerView: View {
@@ -311,6 +329,11 @@ struct GalleryPickerView: View {
     var allowedModes: [CreateMode] = CreateMode.allCases
     /// Batch and Plan · Multiple: at least 2 videos (one video is "Single").
     var minPick: Int = 1
+    /// Flow v6 (PO 23 Dec): ONE gallery for one clip, several or B-roll. No modes; "Continue" opens "Your video", and
+    /// its "Create video" calls this instead of `onCreate`.
+    var onCreateVideo: ((GalleryPick) -> Void)? = nil
+    /// Photos too (New video · B-roll).
+    var withPhotos = false
 
     @StateObject private var library = GalleryLibrary()
     @State private var mode: CreateMode = .single
@@ -318,6 +341,12 @@ struct GalleryPickerView: View {
     /// Selected videos marked B-roll (one toggle per clip, on its tile). Not offered in Mix (pickTitle).
     @State private var brollIDs: Set<String> = []
     @State private var showingStyle = false
+    /// Flow v6: "Your video" over the gallery (which keeps what was picked, for "+ Add" / "Change").
+    @State private var showingVideo = false
+    @State private var soundIDs: Set<String> = []
+    @State private var keepOrder = true
+    private var isFlow: Bool { onCreateVideo != nil || preview?.flow == true }
+    private var brollCount: Int { selection.filter(brollIDs.contains).count }
     @State private var showingLimitedCard = false
     @State private var problem: CreateProblem?
 
@@ -341,6 +370,16 @@ struct GalleryPickerView: View {
                     onCreate(mode, chosen, style, brollIDs.intersection(selection))
                 }
             }
+            if showingVideo {
+                YourVideoView(clips: yourClips, keepOrder: $keepOrder, corner: selection.count > 1 ? .add : .change,
+                              onBack: { showingVideo = false }, onCorner: { showingVideo = false },
+                              onCreate: { style in
+                                  onCreateVideo?(GalleryPick(assets: chosen, brollIDs: brollIDs.intersection(selection),
+                                                             soundIDs: soundIDs.intersection(selection), keepOrder: keepOrder, style: style))
+                              })
+                .transition(.move(edge: .trailing))
+                .zIndex(3)
+            }
             if showingLimitedCard {
                 GalleryAccessCard(
                     onSelectMore: {
@@ -357,23 +396,26 @@ struct GalleryPickerView: View {
             }
         }
         .appColorScheme()
+        .animation(.easeOut(duration: 0.25), value: showingVideo)
         .task {
             if let preview {
                 mode = preview.mode
                 selection = preview.selected.map { "preview-\($0)" }
                 showingLimitedCard = preview.showLimitedCard
+                brollIDs = Set(preview.broll.map { "preview-\($0)" })
                 if preview.showStyle {
                     try? await Task.sleep(nanoseconds: 300_000_000)
                     showingStyle = true
                 }
                 return
             }
-            mode = initialMode
+            mode = isFlow ? .combine : initialMode
+            library.withPhotos = withPhotos
             await library.start()
             if library.status == .limited { showingLimitedCard = true }
         }
         // The mode chip that opened the gallery wins even if it arrives after the first render.
-        .onChange(of: initialMode) { _, newMode in if selection.isEmpty { mode = newMode } }
+        .onChange(of: initialMode) { _, newMode in if selection.isEmpty, !isFlow { mode = newMode } }
         .onDisappear { library.stop() }
         .fullScreenCover(item: $problem) { current in
             CreateProblemView(
@@ -452,7 +494,45 @@ struct GalleryPickerView: View {
                 }
             }
 
-            bottomPanel
+            if isFlow { flowPanel } else { bottomPanel }
+        }
+    }
+
+    /// The picked clips, in the order they were tapped.
+    private var chosen: [PHAsset] { selection.compactMap { id in library.assets.first { $0.localIdentifier == id } } }
+
+    private var yourClips: Binding<[YourClip]> {
+        Binding(get: {
+            chosen.map { .asset($0, broll: brollIDs.contains($0.localIdentifier), keepsSound: soundIDs.contains($0.localIdentifier)) }
+        }, set: { clips in
+            selection = clips.map(\.id)
+            soundIDs = Set(clips.filter(\.keepsSound).map(\.id))
+            brollIDs.formIntersection(selection)
+            if selection.isEmpty { showingVideo = false }
+        })
+    }
+
+    /// Photos only go on top of a video where she talks.
+    private var canContinue: Bool {
+        !selection.isEmpty && (selection.count > brollCount || !selection.contains(where: isPhoto))
+    }
+
+    /// Flow v6: what is picked, how it works, Continue.
+    private var flowPanel: some View {
+        VStack(spacing: 0) {
+            Text(L10n.tr(YourVideoRules.galleryTitle(talking: selection.count - brollCount, broll: brollCount)))
+                .font(CS.jakarta(16.5, .bold)).foregroundStyle(Color(fixed: 0x0B1020)).padding(.top, 18)
+                .accessibilityIdentifier("galleryPicked")
+            Text(L10n.tr(selection.isEmpty || canContinue ? YourVideoRules.galleryHint(count: selection.count) : "Add a video where you talk"))
+                .font(CS.jakarta(14, .regular)).foregroundStyle(Color(fixed: 0x5A6480)).padding(.top, 4)
+            CreateBlueButton(title: "Continue", enabled: canContinue) { if !chosen.isEmpty { showingVideo = true } }
+                .padding(.top, 16).padding(.bottom, 8)
+                .accessibilityIdentifier("galleryContinue")
+        }
+        .padding(.horizontal, 18)
+        .frame(maxWidth: .infinity)
+        .background {
+            Rectangle().fill(.white).shadow(color: Color(fixed: 0x0B1020, opacity: 0.08), radius: 11, y: -8).ignoresSafeArea(edges: .bottom)
         }
     }
 
@@ -530,8 +610,9 @@ struct GalleryPickerView: View {
     @ViewBuilder
     private func brollChip(_ id: String) -> some View {
         if pickTitle == nil, selection.contains(id) {
-            let on = brollIDs.contains(id)
+            let on = brollIDs.contains(id), photo = isPhoto(id)
             Button {
+                guard !photo else { return }             // a photo has no voice: always B-roll
                 if on { brollIDs.remove(id) } else { brollIDs.insert(id) }
             } label: {
                 HStack(spacing: 4) {
@@ -552,6 +633,10 @@ struct GalleryPickerView: View {
         }
     }
 
+    private func isPhoto(_ id: String) -> Bool {
+        withPhotos && library.assets.first { $0.localIdentifier == id }?.mediaType == .image
+    }
+
     private func badge(forID id: String) -> GalleryTile.Badge {
         guard let index = selection.firstIndex(of: id) else { return .none }
         return mode == .bulk ? .check : .number(index + 1)
@@ -562,6 +647,7 @@ struct GalleryPickerView: View {
         if let index = selection.firstIndex(of: id) {
             selection.remove(at: index)
             brollIDs.remove(id)
+            soundIDs.remove(id)
             return
         }
         if CreateLimits.sizeAndLengthLimitsOn, asset.duration > CreateLimits.maxDurationSeconds + 0.5 {
@@ -572,7 +658,10 @@ struct GalleryPickerView: View {
             selection = [id]
         } else if pickTitle != nil, selection.count >= pickLimit {
             return
-        } else if selection.count >= CreateLimits.maxClips {
+        } else if asset.mediaType == .image {
+            brollIDs.insert(id)
+            selection.append(id)
+        } else if selection.count - (isFlow ? brollCount : 0) >= CreateLimits.maxClips {
             problem = .clipLimit
         } else {
             selection.append(id)
@@ -610,11 +699,12 @@ struct GalleryPreviewTile: View {
 struct GalleryTileChrome: View {
     let duration: Double
     let badge: GalleryTile.Badge
+    var isPhoto = false
 
     var body: some View {
         ZStack {
             Color.clear
-            Text(CreateLimits.durationText(duration))
+            Text(isPhoto ? L10n.tr("PHOTO") : CreateLimits.durationText(duration))
                 .font(CS.inter(12, .semibold))
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.6), radius: 2)
@@ -660,7 +750,7 @@ struct GalleryTile: View {
                     Image(uiImage: image).resizable().scaledToFill()
                 }
             }
-            .overlay(GalleryTileChrome(duration: asset.duration, badge: badge))
+            .overlay(GalleryTileChrome(duration: asset.duration, badge: badge, isPhoto: asset.mediaType == .image))
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay {
                 if badge != .none {
@@ -669,7 +759,7 @@ struct GalleryTile: View {
             }
             .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(L10n.tr("Video, \(CreateLimits.durationText(asset.duration))"))
+            .accessibilityLabel(asset.mediaType == .image ? L10n.tr("Photo") : L10n.tr("Video, \(CreateLimits.durationText(asset.duration))"))
             .accessibilityAddTraits(badge == .none ? .isButton : [.isButton, .isSelected])
             .task(id: asset.localIdentifier) { await loadThumbnail() }
     }

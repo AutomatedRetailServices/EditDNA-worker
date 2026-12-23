@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Processing → Ready (Figma 08: "Prototype/Master/Single/Processing · Canonical" 670:409 and
-/// "Ready · Canonical" 672:405). Step 1 is the upload (its real %); the rest follows the cut's
-/// REAL state on the server (CutTracker) until it is ready. Then "Review & edit" opens the editor.
+/// "Selly is cutting your video" (flow v6, PO 23 Dec). Step 1 is the upload (its real %); the rest follows the cut's
+/// REAL state on the server (CutTracker) until it is ready. Then the editor opens by itself (no "Your cut is ready").
 struct CutProgressView: View {
     /// Set while the video is still uploading from this iPhone (Create flow).
     var submitter: CutSubmitter?
@@ -10,6 +9,8 @@ struct CutProgressView: View {
     var projectID: String?
     var fileName: String
     var thumbnail: UIImage?
+    /// false = the video goes to the editor as it is ("Edit it myself", green screen): nothing is being cut.
+    var cutting = true
     /// Back arrow / "Continue in background".
     let onClose: () -> Void
     /// "Edits" in the top right.
@@ -19,36 +20,35 @@ struct CutProgressView: View {
     @ObservedObject private var tracker = CutTracker.shared
     @ObservedObject private var videos = BackgroundVideoUploads.shared
     @State private var openEditor = false
+    /// Ready: the editor is being prepared; it opens once.
+    @State private var opening = false
 
     private var cut: CutTracker.Cut? { projectID.flatMap { tracker.cut($0) } }
 
     var body: some View {
         ZStack {
-            HomeBackdrop()
-            if let cut, cut.isReady, let project = readyProject(cut) {
-                ReadyContent(cut: cut, project: project, onBack: onClose, onReview: { openEditor = true })
-            } else {
-                ProcessingContent(
-                    stage: stage,
-                    // The cut's name ("Cut 14 Oct"), never the phone's file name ("copy_9E49…"); nothing yet
-                    // while it has no name.
-                    fileName: CutName.display(cut?.title),
-                    thumbnail: uploading ? thumbnail : (cut?.thumbnail ?? thumbnail),
-                    failed: !uploading && cut?.isFailed == true,
-                    noSpeech: ProcessingContent.isNoSpeech(cut?.error),
-                    queued: !uploading && cut?.isFailed != true && cut?.jobState == "queued",
-                    uploading: uploading,
-                    stalled: uploading ? submitter?.stalled : nil,
-                    background: projectID.flatMap { videos.status($0)?.text },
-                    onTryAgain: { submitter?.restartStuckParts() },
-                    onRetryProcessing: {
-                        guard let projectID else { return false }
-                        return await tracker.retry(projectID: projectID)
-                    },
-                    onClose: onClose,
-                    onOpenEdits: onOpenEdits
-                )
-            }
+            if failed { HomeBackdrop() }
+            ProcessingContent(
+                stage: stage,
+                // The cut's name ("Cut 14 Oct"), never the phone's file name ("copy_9E49…"); nothing yet
+                // while it has no name.
+                fileName: CutName.display(cut?.title),
+                thumbnail: uploading ? thumbnail : (cut?.thumbnail ?? thumbnail),
+                failed: failed,
+                noSpeech: ProcessingContent.isNoSpeech(cut?.error),
+                queued: !uploading && cut?.isFailed != true && cut?.jobState == "queued",
+                uploading: uploading,
+                stalled: uploading ? submitter?.stalled : nil,
+                background: projectID.flatMap { videos.status($0)?.text },
+                cutting: cutting && !(projectID.map(GreenScreenChoice.isProject) ?? false),
+                onTryAgain: { submitter?.restartStuckParts() },
+                onRetryProcessing: {
+                    guard let projectID else { return false }
+                    return await tracker.retry(projectID: projectID)
+                },
+                onClose: onClose,
+                onOpenEdits: onOpenEdits
+            )
         }
         .navigationDestination(isPresented: $openEditor) {
             if let cut, let project = readyProject(cut) {
@@ -56,13 +56,37 @@ struct CutProgressView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
-        // Green screen v3 (PO 8 Dec): "pasa directo a edit" -- the editor opens by itself once it is ready.
-        .onChange(of: cut?.isReady == true) { _, ready in
-            if ready, let projectID, GreenScreenChoice.isProject(projectID) { openEditor = true }
-        }
+        // The editor opens by itself once the cut is ready; coming back from it closes this screen too.
+        .onChange(of: isReady, initial: true) { _, ready in if ready { openWhenReady() } }
+        .onChange(of: openEditor) { _, open in if !open { onClose() } }
         .onAppear { tracker.visibleProjectID = projectID }
         .onChange(of: projectID) { _, id in tracker.visibleProjectID = id }
         .onDisappear { if tracker.visibleProjectID == projectID { tracker.visibleProjectID = nil } }
+    }
+
+    private var failed: Bool { !uploading && cut?.isFailed == true }
+    private var isReady: Bool { cut.map { $0.isReady && readyProject($0) != nil } ?? false }
+
+    /// The draft is fetched while Selly celebrates, so the editor does not wait for it ("Opening your cut…").
+    private func openWhenReady() {
+        guard !opening, let cut else { return }
+        opening = true
+        let session = appState.session, celebrate = UInt64(1_300_000_000)
+        Task { @MainActor in
+            let draft = Task { await EditorPrewarm.prewarm(projectID: cut.id, session: session) }
+            try? await Task.sleep(nanoseconds: celebrate)
+            // At most 3 s more for the draft; the editor loads it by itself after that.
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await draft.value }
+                group.addTask { try? await Task.sleep(nanoseconds: 3_000_000_000) }
+                _ = await group.next()
+                group.cancelAll()
+            }
+            if let session, let footage = cut.footageSeconds {
+                TimeSavedLedger.record(userID: session.userID, projectID: cut.id, footageSeconds: footage)
+            }
+            openEditor = true
+        }
     }
 
     /// Videos are still going up from this iPhone (also cuts 2..N of a Bulk).
@@ -128,6 +152,7 @@ struct ProcessingContent: View {
     var stalled: String? = nil
     /// Build 23: "Uploading video in background · 40 % · about 1 min left" (audio first).
     var background: String? = nil
+    var cutting = true
     /// "Try again": restarts only the parts in flight.
     var onTryAgain: () -> Void = {}
     /// "Retry processing" (Figma 1233:3123): the server makes the cut again. false = it could not.
@@ -139,10 +164,17 @@ struct ProcessingContent: View {
 
     private static let errorRed = Color(fixed: 0xF23468)
 
-    /// White Indigo (Figma 1179:2 "Single · Processing ✅ APROBADO").
     var body: some View {
+        if failed { failedBody } else {
+            SellyCuttingView(stage: stage, queued: queued, uploading: uploading, cutting: cutting, stalled: stalled, background: background,
+                             onTryAgain: onTryAgain, onClose: onClose)
+        }
+    }
+
+    /// The cut failed (White Indigo, Figma 1233:3123).
+    private var failedBody: some View {
         VStack(spacing: 0) {
-            WIBackBar(title: failed ? "Processing issue" : queued ? "Queued" : "Processing", onBack: onClose, trailingTitle: "Edits", onTrailing: onOpenEdits)
+            WIBackBar(title: "Processing issue", onBack: onClose, trailingTitle: "Edits", onTrailing: onOpenEdits)
 
             VStack(spacing: 16) {
                 VideoFirstFrame(image: thumbnail, width: 100, height: 156, cornerRadius: 20)
@@ -156,160 +188,42 @@ struct ProcessingContent: View {
             }
             .padding(.top, 14)
 
-            if failed {
-                // White Indigo · ERROR · Processing/Error (Figma 1233:3123).
-                Text(L10n.tr("We couldn’t finish this cut"))
-                    .font(CS.inter(22, .heavy))
-                    .foregroundStyle(Color(fixed: 0x4A5263))
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 14)
-                BrandRing(animating: false)
-                    .frame(width: 150, height: 150)
-                    .overlay(alignment: .bottomTrailing) {
-                        Text(verbatim: "!").font(CS.inter(13, .heavy)).foregroundStyle(Color(fixed: 0xFFFFFF))
-                            .frame(width: 22, height: 22)
-                            .background(Self.errorRed, in: Circle())
-                            .overlay(Circle().stroke(Color(fixed: 0xFFFFFF), lineWidth: 2))
-                            .padding(.trailing, 34).padding(.bottom, 34)
-                    }
-                    .padding(.top, 8)
-                VStack(spacing: 4) {
-                    if noSpeech {
-                        Text(L10n.tr("We couldn’t hear anyone talking")).font(CS.inter(19, .heavy)).foregroundStyle(Self.errorRed)
-                            .multilineTextAlignment(.center)
-                            .accessibilityIdentifier("processingStage")
-                        Text(L10n.tr("CutSell edits videos where someone speaks. Try a video with your voice."))
-                            .font(CS.inter(13, .medium)).foregroundStyle(CS.wiSecondary)
-                            .multilineTextAlignment(.center).padding(.horizontal, 24)
-                            .accessibilityIdentifier("noSpeechNote")
-                    } else {
-                        Text(L10n.tr("Processing stopped")).font(CS.inter(15, .semibold)).foregroundStyle(Self.errorRed)
-                        Text(L10n.tr("Error")).font(CS.inter(22, .heavy)).foregroundStyle(Self.errorRed)
-                            .accessibilityIdentifier("processingStage")
-                        Text(L10n.tr("Your original recording is safe")).font(CS.inter(12, .medium)).foregroundStyle(CS.wiSecondary)
-                    }
+            // White Indigo · ERROR · Processing/Error (Figma 1233:3123).
+            Text(L10n.tr("We couldn’t finish this cut"))
+                .font(CS.inter(22, .heavy))
+                .foregroundStyle(Color(fixed: 0x4A5263))
+                .multilineTextAlignment(.center)
+                .padding(.top, 14)
+            BrandRing(animating: false)
+                .frame(width: 150, height: 150)
+                .overlay(alignment: .bottomTrailing) {
+                    Text(verbatim: "!").font(CS.inter(13, .heavy)).foregroundStyle(Color(fixed: 0xFFFFFF))
+                        .frame(width: 22, height: 22)
+                        .background(Self.errorRed, in: Circle())
+                        .overlay(Circle().stroke(Color(fixed: 0xFFFFFF), lineWidth: 2))
+                        .padding(.trailing, 34).padding(.bottom, 34)
                 }
-                .padding(.top, 6)
-            } else {
-            if queued {
-                Text(L10n.tr("Your cut is next in line"))
-                    .font(CS.inter(24, .bold))
-                    .foregroundStyle(Color(fixed: 0x4A5263))
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 14)
-            } else {
-            VStack(spacing: 6) {
-                Text(L10n.tr("Hold on…"))
-                    .font(CS.inter(30, .heavy))
-                    .tracking(-0.6)
-                    .foregroundStyle(CS.wiInk)
-                Text(L10n.tr("We’re saving you hours per day…"))
-                    .font(CS.inter(15, .medium))
-                    .foregroundStyle(CS.wiSecondary)
-            }
-            .multilineTextAlignment(.center)
-            .padding(.top, 14)
-            }
-
-                BrandRing(animating: true)
-                    .frame(width: 150, height: 150)
-                    .padding(.top, 16)
-            }
-
-            if !failed {
+                .padding(.top, 8)
             VStack(spacing: 4) {
-                Text(L10n.tr(queued ? "Waiting to start" : stage.title))
-                    .accessibilityIdentifier("processingStage")
-                    .font(CS.inter(17, .bold))
-                    .foregroundStyle(CS.wiInk)
-                    .multilineTextAlignment(.center)
-                Text(L10n.tr(queued ? "0%" : stage.percent >= 0 ? "\(stage.percent)%" : "…"))
-                    .font(CS.inter(26, .heavy))
-                    .foregroundStyle(CS.accent)
-                    .contentTransition(.numericText())
-                    .animation(.easeOut, value: stage.percent)
-                    .accessibilityIdentifier("processingPercent")
-                if queued {
-                    Text(L10n.tr("Waiting for a processing slot"))
-                        .font(CS.inter(13, .medium))
-                        .foregroundStyle(CS.wiSecondary)
-                        .accessibilityIdentifier("queuedLine")
-                }
-                if let background {
-                    Text(L10n.tr(background))
-                        .font(CS.inter(13, .medium))
-                        .foregroundStyle(CS.wiSecondary)
+                if noSpeech {
+                    Text(L10n.tr("We couldn’t hear anyone talking")).font(CS.inter(19, .heavy)).foregroundStyle(Self.errorRed)
                         .multilineTextAlignment(.center)
-                        .padding(.top, 6)
-                        .padding(.horizontal, 24)
-                        .accessibilityIdentifier("backgroundVideoUpload")
-                }
-                if let stalled {
-                    VStack(spacing: 8) {
-                        Text(L10n.tr(stalled))
-                            .font(CS.inter(13, .medium))
-                            .foregroundStyle(Color(fixed: 0xB26A00))
-                            .multilineTextAlignment(.center)
-                            .accessibilityIdentifier("uploadStalled")
-                        Button(L10n.tr("Try again"), action: onTryAgain)
-                            .font(CS.inter(15, .bold))
-                            .foregroundStyle(CS.accent)
-                            .accessibilityIdentifier("uploadTryAgain")
-                    }
-                    .padding(.top, 8)
-                    .padding(.horizontal, 24)
-                }
-            }
-            .padding(.top, 14)
-            }
-
-            if failed {
-                // The note and the button follow the text (same spacing as the rest of the app), not the bottom edge.
-                failedFooter.padding(.top, 28)
-                Spacer(minLength: 0)
-            } else {
-            Spacer(minLength: 12)
-            VStack(spacing: 12) {
-                // Figma 1179:22 "Note": 52 high, radius 18, info icon + Medium 13.
-                if queued {
-                    Text(L10n.tr("We’ll start automatically when a slot opens."))
-                        .font(CS.inter(13, .medium))
-                        .foregroundStyle(CS.wiSecondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 16)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .softPuff(.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .accessibilityIdentifier("processingStage")
+                    Text(L10n.tr("CutSell edits videos where someone speaks. Try a video with your voice."))
+                        .font(CS.inter(13, .medium)).foregroundStyle(CS.wiSecondary)
+                        .multilineTextAlignment(.center).padding(.horizontal, 24)
+                        .accessibilityIdentifier("noSpeechNote")
                 } else {
-                HStack(spacing: 8) {
-                    Image("WIInfo").renderingMode(.template).resizable().frame(width: 18, height: 18)
-                        .foregroundStyle(CS.wiInk)
-                    Text(L10n.tr(uploading ? "Your video keeps uploading if you leave this screen or CutSell." : "Processing continues if you leave this screen."))
-                        .font(CS.inter(13, .medium))
-                        .foregroundStyle(CS.wiInk)
-                        .lineLimit(2).minimumScaleFactor(0.85)
+                    Text(L10n.tr("Processing stopped")).font(CS.inter(15, .semibold)).foregroundStyle(Self.errorRed)
+                    Text(L10n.tr("Error")).font(CS.inter(22, .heavy)).foregroundStyle(Self.errorRed)
+                        .accessibilityIdentifier("processingStage")
+                    Text(L10n.tr("Your original recording is safe")).font(CS.inter(12, .medium)).foregroundStyle(CS.wiSecondary)
                 }
-                .padding(.horizontal, 16)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 52)
-                .wiCard(radius: 18, shadow: false)
-                }
-                Button(action: onClose) {
-                    Text(L10n.tr("Continue in background"))
-                        .font(CS.inter(16, .bold))
-                        .foregroundStyle(Color(fixed: 0xFFFFFF))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 52)
-                        .background(queued ? CS.accent : CS.neutralButton, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                // Build 24: active at every step (uploading, analysing, cutting, saving).
-                .accessibilityIdentifier("continueInBackground")
-                Text(L10n.tr(queued ? "We’ll notify you when processing begins." : "We’ll notify you when your cut is ready."))
-                    .font(CS.inter(12, .medium))
-                    .foregroundStyle(CS.wiSecondary)
             }
-            .padding(.bottom, 8)
-            }
+            .padding(.top, 6)
+            // The note and the button follow the text (same spacing as the rest of the app), not the bottom edge.
+            failedFooter.padding(.top, 28)
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 20)
     }
@@ -455,186 +369,132 @@ struct StageDots: View {
     }
 }
 
-// MARK: - Ready (672:405)
+// MARK: - Selly is cutting your video (flow v6)
 
-struct ReadyContent: View {
-    let cut: CutTracker.Cut
-    let project: Project
-    let onBack: () -> Void
-    let onReview: () -> Void
+/// Selly in video over the blue that fades to white, the step, the real %, and "Continue in background".
+struct SellyCuttingView: View {
+    let stage: CutTracker.Stage
+    var queued = false
+    var uploading = false
+    var cutting = true
+    var stalled: String?
+    var background: String?
+    var onTryAgain: () -> Void = {}
+    let onClose: () -> Void
 
-    @EnvironmentObject private var appState: AppState
-    @State private var finalSeconds: Double?
-    @State private var keptClips: Int?
-    @State private var footageSeconds: Double?
-    @State private var totalSaved: Double?
+    @ObservedObject private var assets = DesignAssetStore.shared
+    private var percent: Int { queued ? 0 : stage.percent }
 
-    /// White Indigo (Figma 1179:30 "Single · Ready"). Combine · Ready uses the same screen.
+    /// Where Selly's clip goes: the screen's width (its own background fills the screen), lifted on short phones so
+    /// the %, the bar and the button always fit under it. Pure numbers (unit-tested).
+    static func clip(in size: CGSize) -> CGRect {
+        let scale = size.width / 1080, floor = HomeV3Layout.clipFloor * scale
+        return CGRect(x: 0, y: min(0, size.height - 330 - floor), width: size.width, height: 2340 * scale)
+    }
+
+    static func title(cutting: Bool, queued: Bool) -> String {
+        queued ? "Your cut is next in line" : cutting ? "Selly is cutting your video" : "Getting your video ready"
+    }
+    /// While it uploads, the real step ("Downloading from iCloud"); on the server, what Selly does.
+    static func subtitle(stage: CutTracker.Stage, cutting: Bool, queued: Bool, uploading: Bool) -> String {
+        if queued { return "Waiting for a processing slot" }
+        if stage.percent >= 100, !uploading { return "Opening the editor…" }
+        return uploading || !cutting ? stage.title : "Removing mistakes and silences"
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                WIBackBar(onBack: onBack)
-
-                VideoFirstFrame(image: cut.thumbnail, width: 132, height: 206, cornerRadius: 20)
-                    .overlay {
-                        Image("WIPlay").renderingMode(.template).resizable().frame(width: 24, height: 24)
-                            .foregroundStyle(Color(fixed: 0xFFFFFF))
-                            .offset(x: 1)
-                            .frame(width: 52, height: 52)
-                            .background(Color(fixed: 0x0B1020, opacity: 0.55), in: Circle())
-                    }
-                    .padding(.top, -46)
-                    .onTapGesture(perform: onReview)
-
-                Text(L10n.tr("Your cut is ready"))
-                    .font(CS.inter(26, .heavy))
-                    .tracking(-0.52)
-                    .foregroundStyle(CS.wiInk)
-                    .padding(.top, 24)
-                Text(CutName.display(cut.title))
-                    .font(CS.inter(13, .medium))
-                    .foregroundStyle(CS.wiSecondary)
-                    .lineLimit(1)
-                    .padding(.top, 4)
-
-                if let footage = footageSeconds ?? cut.footageSeconds, footage > 0 {
-                    Text(L10n.tr("YOU JUST SAVED"))
-                        .font(CS.inter(11, .bold))
-                        .tracking(1.1)
-                        .foregroundStyle(CS.accent)
-                        .padding(.top, 18)
-                    Text(Self.clock(TimeSavedLedger.saved(forFootage: footage)))
-                        .font(CS.inter(54, .heavy))
-                        .tracking(-1.62)
-                        .foregroundStyle(CS.wiInk)
-                        .accessibilityIdentifier("timeSaved")
-                    Text(L10n.tr("of editing time back in your day"))
-                        .font(CS.inter(14, .medium))
-                        .foregroundStyle(CS.wiSecondary)
+        GeometryReader { geo in
+            let safe = geo.safeAreaInsets
+            let size = CGSize(width: geo.size.width + safe.leading + safe.trailing, height: geo.size.height + safe.top + safe.bottom)
+            let clip = Self.clip(in: size)
+            ZStack(alignment: .topLeading) {
+                Color(fixed: 0xFDFDFD)
+                LinearGradient(stops: HomeV3View.sky, startPoint: .top, endPoint: .bottom)
+                    .frame(width: clip.width, height: clip.height).offset(y: clip.minY)
+                if let mascot = MascotClip.urls(assets) {
+                    MascotStage(assets: mascot, opening: .idle, answersTaps: false, rotates: false, celebrates: !uploading && percent >= 100)
+                        .frame(width: clip.width, height: clip.height).offset(y: clip.minY)
+                        .allowsHitTesting(false).accessibilityHidden(true)
                 }
-
-                // Figma 1179:43 "Stats": three columns with dividers.
-                HStack(spacing: 0) {
-                    metric("WIStatFootage", footage, "your footage")
-                    Rectangle().fill(CS.wiBorder).frame(width: 1, height: 60)
-                    metric("WIStatTrims", keptClips.map { "\($0)" } ?? "–", "clips kept")
-                    Rectangle().fill(CS.wiBorder).frame(width: 1, height: 60)
-                    metric("WIStatFinal", finalSeconds.map(Self.clock) ?? "–", "your final cut")
-                }
-                .frame(height: 96)
-                .wiCard(shadow: false)
-                .padding(.top, 20)
-
-                if let totalSaved, totalSaved > 0 {
-                    // Figma 1179:65 "TotalSaved": blue gradient, clock in a light circle, total and the workdays badge.
-                    HStack(alignment: .center, spacing: 14) {
-                        Image("WIClockWhite").renderingMode(.template).resizable().frame(width: 24, height: 24)
-                            .foregroundStyle(Color(fixed: 0xFFFFFF))
-                            .frame(width: 48, height: 48)
-                            .background(Color(fixed: 0xFFFFFF, opacity: 0.18), in: Circle())
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(TimeSavedLedger.hoursMinutes(totalSaved))
-                                .font(CS.inter(24, .heavy))
-                                .foregroundStyle(Color(fixed: 0xFFFFFF))
-                            Text(L10n.tr("Your total editing time saved"))
-                                .font(CS.inter(12, .medium))
-                                .foregroundStyle(Color(fixed: 0xFFFFFF, opacity: 0.85))
-                                .lineLimit(1).minimumScaleFactor(0.8)
+                VStack(spacing: 0) {
+                    HStack {
+                        Button(action: onClose) {
+                            Image(systemName: "chevron.left").font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
+                                .frame(width: 44, height: 44).contentShape(Rectangle())
                         }
-                        Spacer(minLength: 0)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.tr("Back"))
+                        Spacer()
                     }
-                    .padding(.horizontal, 16)
-                    .frame(height: 84)
-                    .frame(maxWidth: .infinity)
-                    .overlay(alignment: .topTrailing) {
-                        if let days = TimeSavedLedger.workdays(totalSaved) {
-                            Text(L10n.tr("\(days)+ WORKDAY\(days == 1 ? "" : "S")"))
-                                .font(CS.inter(10, .bold))
-                                .tracking(0.6)
-                                .foregroundStyle(Color(fixed: 0xFFFFFF))
-                                .padding(.horizontal, 8)
-                                .frame(height: 22)
-                                .background(Color(fixed: 0xFFFFFF, opacity: 0.2), in: Capsule())
-                                .padding(.top, 14).padding(.trailing, 14)
-                        }
-                    }
-                    .background(CS.accentGradient, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .padding(.top, 12)
-                    .accessibilityIdentifier("totalTimeSaved")
+                    .padding(.leading, 8)
+                    Text(L10n.tr(Self.title(cutting: cutting, queued: queued)))
+                        .font(CS.jakarta(27, .heavy)).tracking(-0.4).foregroundStyle(.white)
+                        .lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center)
+                        .accessibilityIdentifier("processingTitle")
+                    Text(L10n.tr(Self.subtitle(stage: stage, cutting: cutting, queued: queued, uploading: uploading)))
+                        .font(CS.jakarta(15, .regular)).foregroundStyle(Color(fixed: 0xDFE7FF))
+                        .lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center).padding(.top, 4)
+                        .accessibilityIdentifier("processingStage")
                 }
+                .padding(.horizontal, 4).padding(.top, safe.top + 4)
+                .frame(width: size.width)
 
-                HStack(spacing: 10) {
-                    Button(action: onReview) {
-                        Text(L10n.tr("Review & edit"))
-                            .font(CS.inter(15, .bold))
-                            .foregroundStyle(CS.wiInk)
-                            .lineLimit(1).minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 52)
-                            .softPuff(.white, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("readyReviewButton")
-                    Button(action: onReview) {
-                        Text(L10n.tr("Export video"))
-                            .font(CS.inter(15, .bold))
-                            .foregroundStyle(Color(fixed: 0xFFFFFF))
-                            .lineLimit(1).minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 52)
-                            .softPuff(.blue, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
+                numbers.frame(width: size.width).offset(y: clip.minY + HomeV3Layout.clipFloor * size.width / 1080 + 18)
+
+                Button(action: onClose) {
+                    Text(L10n.tr("Continue in background")).font(CS.jakarta(18, .bold)).foregroundStyle(Color(fixed: 0x0B1020))
+                        .frame(maxWidth: .infinity).frame(height: 60)
+                        .background(Capsule().fill(.white).shadow(color: Color(fixed: 0x1B46FA, opacity: 0.16), radius: 9, y: 6))
+                        .contentShape(Capsule())
                 }
-                .padding(.top, 22)
+                .buttonStyle(BubblePress())
+                .padding(.horizontal, 18).padding(.bottom, max(safe.bottom, 12) + 4)
+                .frame(width: size.width, height: size.height, alignment: .bottom)
+                .accessibilityIdentifier("continueInBackground")
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 24)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .clipped()
+            .ignoresSafeArea()
         }
-        .task { await loadNumbers() }
+        .task { await assets.ensure() }
+        .environment(\.colorScheme, .light)
     }
 
-    private var footage: String {
-        (footageSeconds ?? cut.footageSeconds).map(Self.clock) ?? "–"
-    }
-
-    private func metric(_ icon: String, _ value: String, _ label: String) -> some View {
-        VStack(spacing: 4) {
-            Image(icon).renderingMode(.template).resizable().frame(width: 20, height: 20).foregroundStyle(CS.accent)
-            Text(value).font(CS.inter(20, .heavy)).foregroundStyle(CS.wiInk)
-            Text(L10n.tr(label)).font(CS.inter(12, .medium)).foregroundStyle(CS.wiSecondary).lineLimit(1).minimumScaleFactor(0.8)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    /// Real numbers from the saved draft: kept clips, final length, and the footage length.
-    private func loadNumbers() async {
-        guard let session = appState.session else {
-            if let footage = cut.footageSeconds { totalSaved = TimeSavedLedger.saved(forFootage: footage) }
-            return
-        }
-        defer {
-            if let footage = footageSeconds ?? cut.footageSeconds {
-                totalSaved = TimeSavedLedger.record(userID: session.userID, projectID: project.projectID, footageSeconds: footage)
-            } else {
-                totalSaved = TimeSavedLedger.total(userID: session.userID)
+    private var numbers: some View {
+        VStack(spacing: 0) {
+            Text(verbatim: percent >= 0 ? "\(percent)%" : "…")
+                .font(CS.jakarta(58, .heavy)).tracking(-2).foregroundStyle(Color(fixed: 0x1B46FA))
+                .contentTransition(.numericText()).animation(.easeOut, value: percent)
+                .frame(height: 64)
+                .accessibilityIdentifier("processingPercent")
+            GeometryReader { bar in
+                Capsule().fill(Color(fixed: 0xE6ECFD))
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(LinearGradient(colors: [Color(fixed: 0x19C8F0), Color(fixed: 0x1B46FA)], startPoint: .leading, endPoint: .trailing))
+                            .frame(width: bar.size.width * CGFloat(min(100, max(0, percent))) / 100)
+                            .animation(.easeOut, value: percent)
+                    }
             }
+            .frame(height: 12).padding(.horizontal, 40).padding(.top, 14)
+            Group {
+                if let stalled {
+                    VStack(spacing: 4) {
+                        Text(L10n.tr(stalled)).font(CS.jakarta(13, .medium)).foregroundStyle(Color(fixed: 0xB26A00))
+                            .lineLimit(3).minimumScaleFactor(0.8).accessibilityIdentifier("uploadStalled")
+                        Button(L10n.tr("Try again"), action: onTryAgain).font(CS.jakarta(16, .bold)).foregroundStyle(Color(fixed: 0x1B46FA))
+                            .frame(height: 40).accessibilityIdentifier("uploadTryAgain")
+                    }
+                } else {
+                    Text(L10n.tr(queued ? "We’ll start automatically when a slot opens." : "You can leave. We will tell you when it is ready."))
+                        .font(CS.jakarta(14.5, .regular)).foregroundStyle(Color(fixed: 0x4A5473))
+                    if let background {
+                        Text(L10n.tr(background)).font(CS.jakarta(13, .medium)).foregroundStyle(Color(fixed: 0x4A5473))
+                            .lineLimit(2).minimumScaleFactor(0.8).padding(.top, 6)
+                            .accessibilityIdentifier("backgroundVideoUpload")
+                    }
+                }
+            }
+            .multilineTextAlignment(.center).padding(.horizontal, 24).padding(.top, 16)
         }
-        guard let snapshot: DraftSnapshot = try? await APIClient.shared.request(
-            "/v1/projects/\(project.projectID)/draft",
-            query: [URLQueryItem(name: "user_id", value: session.userID)]
-        ) else { return }
-        // The cut is ready: keep its draft (and, on Wi-Fi, its video) so the editor opens at once.
-        Task { await EditorPrewarm.prewarm(projectID: project.projectID, session: session, snapshot: snapshot) }
-        let selected = snapshot.draft["selected"]?.arrayValue?.compactMap(\.objectValue) ?? []
-        keptClips = selected.count
-        finalSeconds = selected.reduce(0) { $0 + max(0, ($1["end"]?.doubleValue ?? 0) - ($1["start"]?.doubleValue ?? 0)) }
-        let sourceSeconds = snapshot.sources.compactMap { $0.objectValue?["duration_sec"]?.doubleValue }
-        if !sourceSeconds.isEmpty { footageSeconds = sourceSeconds.reduce(0, +) }
-    }
-
-    static func clock(_ seconds: Double) -> String {
-        let total = max(0, Int(seconds.rounded()))
-        return String(format: "%d:%02d", total / 60, total % 60)
     }
 }

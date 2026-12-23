@@ -134,15 +134,21 @@ struct MascotStage: UIViewRepresentable {
     let opening: MascotClip
     /// Home's stage answers taps and events; the Selly tab's only plays the rotation.
     var answersTaps = true
+    /// false = only the loop (the cutting screen); `celebrates` plays the happy clip once, at 100 %.
+    var rotates = true
+    var celebrates = false
 
     func makeUIView(context: Context) -> StageView {
         let v = StageView()
         v.home = answersTaps
+        v.rotates = rotates
         v.start(assets: assets, opening: opening)
         if answersTaps { MascotController.shared.stage = v }
         return v
     }
-    func updateUIView(_ view: StageView, context: Context) {}
+    func updateUIView(_ view: StageView, context: Context) {
+        if celebrates, !view.celebrated { view.celebrated = true; view.play(.ready, force: true) }
+    }
     static func dismantleUIView(_ view: StageView, coordinator: ()) { view.stop() }
 
     /// PO 20 Dec: no flash and no jump when the clip changes. The idle loop plays without a break on the bottom layer
@@ -162,6 +168,8 @@ struct MascotStage: UIViewRepresentable {
         /// The clip on screen now (nil = the idle loop).
         private(set) var current: MascotClip?
         var home = true
+        var rotates = true
+        var celebrated = false
         /// The clip on screen is one of the rotation (a tap may cut it).
         private var currentIsAmbient = false
         private var rotationIndex = -1
@@ -276,6 +284,7 @@ struct MascotStage: UIViewRepresentable {
         /// After a quiet while on the loop, one small move (then the loop again).
         private func scheduleNudge() {
             nudge?.invalidate()
+            guard rotates else { return }
             nudge = Timer.scheduledTimer(withTimeInterval: MascotDirector.idleNudge, repeats: false) { [weak self] _ in
                 guard let self, self.current == nil else { return }
                 let next = MascotDirector.ambient(after: self.rotationIndex)

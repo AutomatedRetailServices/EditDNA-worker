@@ -2120,5 +2120,22 @@ enum L10nES {
         "Product on top": "El producto encima",
         "Tools": "Herramientas",
         "Free": "Gratis",
+        // Flow v6 (PO 23 Dec)
+        "None": "Ninguno",
+        "Talking": "Hablando",
+        "Create video": "Crear video",
+        "Auto Zoom": "Auto Zoom",
+        "{} talking · {} B-roll": "{} hablando · {} B-roll",
+        "1 clip · {}": "1 clip · {}",
+        "{} clips · {}": "{} clips · {}",
+        "1 clip selected": "1 clip elegido",
+        "{} clips selected": "{} clips elegidos",
+        "Tap more to join them": "Toca más para unirlos",
+        "In the order you tap": "En el orden que los toques",
+        "Add a video where you talk": "Agrega un video donde hables",
+        "Selly is cutting your video": "Selly está cortando tu video",
+        "Removing mistakes and silences": "Quitando errores y silencios",
+        "Opening the editor…": "Abriendo el editor…",
+        "You can leave. We will tell you when it is ready.": "Puedes salir. Te avisamos cuando esté listo.",
     ]
 }

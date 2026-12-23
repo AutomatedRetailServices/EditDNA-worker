@@ -109,7 +109,7 @@ struct HomeV3View: View {
     @State private var floating = false
 
     /// The clips' own background (blue → white), read from them, so the screen is never empty before they arrive.
-    private static let sky: [Gradient.Stop] = [
+    static let sky: [Gradient.Stop] = [
         (0, 0x1941FC), (460, 0x1840FB), (700, 0x1E44FB), (900, 0x3558FA), (1000, 0x506DFA), (1200, 0x91A3F8),
         (1337, 0xBEC8F7), (1447, 0xDCE1F9), (1600, 0xFAF9FC), (2340, 0xFDFDFD),
     ].map { Gradient.Stop(color: Color(fixed: $0.1), location: $0.0 / 2340) }

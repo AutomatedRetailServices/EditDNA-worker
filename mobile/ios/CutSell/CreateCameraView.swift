@@ -46,7 +46,9 @@ struct CreateCameraView: View {
     /// shots. nil = no switch (other cameras).
     /// B-roll v2 (PO 11 Nov 2026): the talking videos (one recording, or gallery videos in order), the shots in
     /// their order, and "Keep this order".
-    var onRecordedWithBroll: (([LocalVideo], [LocalVideo], Bool) -> Void)? = nil
+    var onRecordedWithBroll: (([LocalVideo], [LocalVideo], Bool, StyleChoice) -> Void)? = nil
+    /// Upload with "+ B-roll" on: the same gallery, with photos too (they go as B-roll). nil = `onUpload`.
+    var onUploadWithBroll: (() -> Void)? = nil
 
     @StateObject private var camera = CameraController()
     @State private var gate: Gate = .checking
@@ -70,13 +72,7 @@ struct CreateCameraView: View {
     /// The B-roll camera (E3) is showing; the talking part is kept in `talkVideo`.
     @State private var inBrollCamera = false
     @State private var talkVideos: [LocalVideo] = []
-    /// The talking part came from the gallery (F2), not from the camera.
-    @State private var talkFromGallery = false
-    @State private var talkUsedAutoPause = false
     @State private var keepShotOrder = true
-    @State private var showingBrollGallery = false
-    @State private var summaryInGallery = false        // "Ready to edit" shown inside the gallery's full screen
-    @State private var galleryPick = BrollGalleryPick()
     @State private var shots: [LocalVideo] = []
     @State private var showingBrollSummary = false
     @State private var pickingBrollClips = false
@@ -151,49 +147,16 @@ struct CreateCameraView: View {
                 showingClone = false
             })
         }
-        // B-roll camera (E3 "Done"): "Ready to edit" over the camera; when it closes the camera comes back on.
+        // B-roll camera (E3 "Done"): "Your video" (flow v6) over the camera; "‹" and "+ Add" come back to it.
         .fullScreenCover(isPresented: $showingBrollSummary, onDismiss: {
             if !previewMode { camera.startSession() }
         }) {
             if !talkVideos.isEmpty {
-                brollSummary(inGallery: false)
+                yourVideo
                     .sheet(isPresented: $pickingBrollClips) { clipsPicker }
             }
         }
-        // PO 21 Dec ("se pone la pantalla negra" / "no sube automático la pantalla Ready to edit"): from the gallery,
-        // "Ready to edit" is shown INSIDE the gallery's own full screen (no closing one screen and opening another,
-        // which could leave a black screen). Continue closes it and the camera comes back on under "Choose your style".
-        .fullScreenCover(isPresented: $showingBrollGallery, onDismiss: {
-            summaryInGallery = false
-            if !previewMode, !inBrollCamera { camera.startSession() }
-        }) {
-            if summaryInGallery, !talkVideos.isEmpty {
-                brollSummary(inGallery: true)
-                    .sheet(isPresented: $pickingBrollClips) { clipsPicker }
-            } else {
-                BrollGalleryFlow(
-                    pick: $galleryPick,
-                    onClose: { showingBrollGallery = false; galleryPick = BrollGalleryPick() },
-                    onAdd: { talks, picked in
-                        talkVideos = talks
-                        talkFromGallery = true
-                        shots = picked
-                        keepShotOrder = true
-                        summaryInGallery = true
-                    },
-                    onRecordInstead: { talks in
-                        showingBrollGallery = false
-                        galleryPick = BrollGalleryPick()
-                        talkVideos = talks
-                        talkFromGallery = true
-                        talkUsedAutoPause = false
-                        shots = []
-                        enterBrollCamera()
-                    }
-                )
-            }
-        }
-        .sheet(isPresented: Binding(get: { pickingBrollClips && !showingBrollSummary && !showingBrollGallery },
+        .sheet(isPresented: Binding(get: { pickingBrollClips && !showingBrollSummary },
                                     set: { if !$0 { pickingBrollClips = false } })) { clipsPicker }
         .fullScreenCover(isPresented: $recordingFailed) {
             CreateProblemView(
@@ -736,9 +699,8 @@ struct CreateCameraView: View {
             if inBrollCamera {
                 pickingBrollClips = true
             } else if brollAfter, onRecordedWithBroll != nil {
-                // F1: "+ B-roll" on → the 2-step gallery (talking videos, then shots).
-                galleryPick = BrollGalleryPick()
-                showingBrollGallery = true
+                // Flow v6: one gallery for everything; B-roll is marked on the videos there.
+                if let onUploadWithBroll { onUploadWithBroll() } else { onUpload() }
             } else {
                 onUpload()
             }
@@ -857,9 +819,7 @@ struct CreateCameraView: View {
             onRecorded(video)
             return
         }
-        talkUsedAutoPause = camera.usesAutoPause
         talkVideos = [BrollAfterStop.talk(video)]
-        talkFromGallery = false
         keepShotOrder = true
         shots = []
         enterBrollCamera()
@@ -877,31 +837,23 @@ struct CreateCameraView: View {
     private func leaveBrollCamera() {
         inBrollCamera = false
         talkVideos = []
-        talkFromGallery = false
-        galleryPick = BrollGalleryPick()
         shots = []
         elapsed = 0
         camera.mode = .talk
         Task { await camera.applyAutoPauseChoice() }
     }
 
-    /// "Ready to edit" (E4 / F4). In the gallery it replaces the gallery in the same full screen.
-    private func brollSummary(inGallery: Bool) -> some View {
-        BrollSummaryView(
-            talks: talkVideos, fromGallery: talkFromGallery, silencesRemoved: talkUsedAutoPause,
-            shots: $shots, keepOrder: $keepShotOrder,
-            onBack: {
-                if inGallery { reopenGallery() } else { showingBrollSummary = false }
-            },
-            onAddMore: {
-                if inGallery || !inBrollCamera { pickingBrollClips = true } else { showingBrollSummary = false }
-            },
-            onContinue: {
-                let talks = talkVideos, taken = shots, keep = keepShotOrder
-                if inGallery { showingBrollGallery = false } else { showingBrollSummary = false }
-                leaveBrollCamera()
-                onRecordedWithBroll?(talks, taken, keep)
-            }
+    /// "Your video" (flow v6, was "Ready to edit" + "Choose your style"): the talking part and the shots taken.
+    private var yourVideo: some View {
+        YourVideoView(
+            clips: Binding(get: { (talkVideos + shots).map(YourClip.local) },
+                           set: { shots = $0.filter(\.isBroll).compactMap(\.localVideo) }),
+            keepOrder: $keepShotOrder,
+            corner: .add,
+            onBack: { showingBrollSummary = false },
+            onCorner: { showingBrollSummary = false },
+            // The camera's own screen closes with this one on top of it.
+            onCreate: { style in onRecordedWithBroll?(talkVideos, shots, keepShotOrder, style) }
         )
     }
 
@@ -914,11 +866,6 @@ struct CreateCameraView: View {
             }
         }, onCancel: { pickingBrollClips = false })
         .ignoresSafeArea()
-    }
-
-    private func reopenGallery() {
-        galleryPick.step = .shots
-        summaryInGallery = false            // back to "B-roll shots" in the same full screen
     }
 
     /// E3: Flip, Flash, Grid, Mirror (Flip waits while a shot records).
