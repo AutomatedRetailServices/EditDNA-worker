@@ -195,6 +195,11 @@ struct DesignScreenshotRoot: View {
             SampleEditor(state: EditorPreviewState(sheet: .overlay))
         case "editor_v4_video_overlay":
             SampleEditor(state: EditorPreviewState(), videoOverlay: true)
+        case "editor_v4_heavy", "editor_v4_heavy_pushed":
+            // 22 Dec: an edit like the one where the tools stopped answering -- sound off, four extracted sounds on top of
+            // each other, a fifth still uploading, a silent video over it, many parts and keyframes; "_pushed" opens it
+            // the way Edits does (pushed, and shown while the push is still moving).
+            SampleEditor(state: EditorPreviewState(), heavy: true, pushed: screen.hasSuffix("_pushed"))
         case "editor_v4_overlay_selected":
             SampleEditor(state: EditorPreviewState(selection: .overlay("m1", isText: false)), overlays: true)
         case "editor_v4_text_selected":
@@ -613,18 +618,39 @@ private struct SampleEditor: View {
     var voice = false
     /// PO 20 Nov (Figma 14c): a drawn picture as an overlay, to see it on the timeline (photo/video use the same block).
     var videoOverlay = false
+    var heavy = false
+    var pushed = false
     @StateObject private var holder = SampleEditorHolder()
+    @State private var path: [String] = []
 
     var body: some View {
-        NavigationStack {
-            if let model = holder.model {
+        NavigationStack(path: $path) {
+            if pushed {
+                Button("Open") { path = ["cut"] }.accessibilityIdentifier("openHeavy")
+                    .navigationDestination(for: String.self) { _ in
+                        Group {
+                            if let model = holder.model {
+                                EditorV4View(model: model, project: holder.project, previewState: nil)
+                            } else {
+                                ProgressView()
+                            }
+                        }
+                        .toolbar(.hidden, for: .navigationBar)
+                        .task {
+                            try? await Task.sleep(nanoseconds: 150_000_000)
+                            build()
+                        }
+                    }
+            } else if let model = holder.model {
                 EditorV4View(model: model, project: holder.project, previewState: state)
             }
         }
-        .onAppear {
-            holder.build(preset: preset, font: font, overlays: overlays, voice: voice,
-                         pictureURL: videoOverlay ? Self.samplePicture() : nil)
-        }
+        .onAppear { if !pushed { build() } }
+    }
+
+    private func build() {
+        holder.build(preset: preset, font: font, overlays: overlays, voice: voice,
+                     pictureURL: videoOverlay || heavy ? Self.samplePicture() : nil, heavy: heavy)
     }
 
     /// A drawn picture (no user media) written to a file, used as the overlay's picture on the timeline.
@@ -651,7 +677,7 @@ private final class SampleEditorHolder: ObservableObject {
     let project = Project(projectID: "sample", userID: "sample", title: "Untitled Cut", state: "draft_ready",
                           latestJobID: nil, sourceCount: 1, updatedAt: nil, createdAt: "2026-10-13T08:00:00+00:00")
 
-    func build(preset: String, font: String, overlays: Bool, voice: Bool = false, pictureURL: URL? = nil) {
+    func build(preset: String, font: String, overlays: Bool, voice: Bool = false, pictureURL: URL? = nil, heavy: Bool = false) {
         guard model == nil else { return }
         let model = DraftEditorViewModel(project: project, session: CutSellSession(userID: "sample", accessToken: "sample"))
         let clips: [JSONValue] = [
@@ -687,6 +713,31 @@ private final class SampleEditorHolder: ObservableObject {
         if voice {
             object["audio_clips"] = .array([.object(["audio_id": .string("vo1"), "kind": .string("voice"), "asset_id": .string("a1"),
                                                      "start": .number(0.4), "source_in": .number(0), "source_out": .number(8)])])
+        }
+        if heavy {
+            func key(_ i: Int, _ t: Double, _ scale: Double, ai: Bool) -> JSONValue {
+                .object(["keyframe_id": .string("k\(i)"), "target": .string("video"), "source_asset_id": .string("s1"),
+                         "source_time": .number(t), "scale": .number(scale), "origin": .string(ai ? "ai" : "user")])
+            }
+            var many = clips
+            for copy in 1...2 {
+                many += clips.map { clip in
+                    var o = clip.objectValue ?? [:]
+                    o["clip_id"] = .string("\(o["clip_id"]?.stringValue ?? "c")-copy\(copy)")
+                    return .object(o)
+                }
+            }
+            object["selected"] = .array(many)
+            object["video_volume"] = .number(0)
+            object["audio_clips"] = .array((1...4).map { i in
+                .object(["audio_id": .string("ac_\(i)"), "kind": .string("music"), "asset_id": .string("a\(i)"),
+                         "start": .number(i == 2 ? 2.7 : 0), "source_in": .number(0), "source_out": .number(12)])
+            })
+            object["keyframes"] = .array((0..<14).map { key($0, Double($0) * 2.4 + 0.3, $0.isMultiple(of: 2) ? 1 : 1.18, ai: $0 > 3) })
+            Task { @MainActor [weak model] in
+                // Fails (there is no server here) and tries again, like an upload with a bad signal.
+                if let tone = EditorV4View.sampleTone() { _ = await model?.addRecordedVoiceOver(fileURL: tone, at: 0, music: true) }
+            }
         }
         if MixSelfTest.enabled {
             // A generated 38 s tone movie as the cut's source (no user media), so the preview has real sound.
