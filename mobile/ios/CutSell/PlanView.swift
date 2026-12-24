@@ -70,7 +70,8 @@ struct PlanView: View {
         .onChange(of: menu.openPlanMenu, initial: true) { _, open in
             guard open else { return }
             menu.openPlanMenu = false
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { batchMenu = true }
+            // A moment after Plan is on screen: opened in the same instant, the first picture took seconds to come.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { batchMenu = true }
         }
         .task { await week.refresh(session: appState.session) }
         // A guide's "Try Plan my week now".
