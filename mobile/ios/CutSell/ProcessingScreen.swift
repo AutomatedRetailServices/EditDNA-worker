@@ -11,6 +11,8 @@ struct CutProgressView: View {
     var thumbnail: UIImage?
     /// false = the video goes to the editor as it is ("Edit it myself", green screen): nothing is being cut.
     var cutting = true
+    /// Batch and Plan · Single video: once ready this closes and the notice opens Week Plan with it.
+    var opensEditor = true
     /// Back arrow / "Continue in background".
     let onClose: () -> Void
     /// "Edits" in the top right.
@@ -85,7 +87,7 @@ struct CutProgressView: View {
             if let session, let footage = cut.footageSeconds {
                 TimeSavedLedger.record(userID: session.userID, projectID: cut.id, footageSeconds: footage)
             }
-            openEditor = true
+            if opensEditor { openEditor = true } else { onClose() }
         }
     }
 

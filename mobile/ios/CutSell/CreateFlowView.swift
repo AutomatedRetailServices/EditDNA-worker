@@ -237,6 +237,7 @@ struct CreateFlowView: View {
                     fileName: processingFileName,
                     thumbnail: processingThumbnail,
                     cutting: !current.straightToEdit,
+                    opensEditor: !current.planAfter,
                     // Build 24: "Continue in background" works at every step; the work goes on here.
                     onClose: { closeProcessing() },
                     onOpenEdits: { closeProcessing(); openEditsProcessing() }
