@@ -552,7 +552,7 @@ struct BulkStartedSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(L10n.tr(title))
                 .font(CS.inter(15, .semibold))
-                .foregroundStyle(highlighted ? CS.cyan : .white)
+                .foregroundStyle(highlighted ? CS.cyan : Color.ink)
             Text(L10n.tr(subtitle))
                 .font(CS.inter(11))
                 .foregroundStyle(Color(hex: 0x99A3BD))

@@ -34,6 +34,9 @@ enum GreenScreenChoice {
         func same(_ other: Pick?) -> Bool { other.map { $0.kind == kind && $0.file == file && $0.color == color } ?? false }
     }
 
+    /// 24 Dec (PO): the camera always opens on plain green, never on the last photo or video she used.
+    static let plainGreen = Pick(kind: "color", file: nil, color: "00B140", name: "Green")
+
     /// The pick of the Green screen flow being opened now; captured by each job when it is made.
     nonisolated(unsafe) static var current: Pick?
 

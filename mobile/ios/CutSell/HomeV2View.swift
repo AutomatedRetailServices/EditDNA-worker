@@ -955,7 +955,11 @@ struct HomeV2View: View {
             menu.batchPick = nil
             menu.mode = .create
             menu.modeChosen = false
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { askPromoting(.upload(kind.batchMode)) { onBatchPlan(kind.batchMode) } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                // 24 Dec (PO): a Batch is several products, so it never asks for one; each video gets its own later.
+                PromotingChoice.current = nil
+                onBatchPlan(kind.batchMode)
+            }
         }
         .overlay {
             GeometryReader { geo in

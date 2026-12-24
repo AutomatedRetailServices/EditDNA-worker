@@ -104,6 +104,12 @@ struct DesignScreenshotRoot: View {
             EditsProcessingPreview()
         case "promoting_sheet", "promoting_bulk":
             PromotingSheetSample(bulk: screen == "promoting_bulk")
+        case "bulk_started":
+            ZStack(alignment: .bottom) {
+                ProjectsView(initialTab: .ready)
+                BulkStartedSheet(count: 4, onGoToEdits: {}, onStay: {})
+            }
+            .ignoresSafeArea(edges: .bottom)
         case "edits_ready":
             ProjectsView(initialTab: .ready)
         case "product_detail":

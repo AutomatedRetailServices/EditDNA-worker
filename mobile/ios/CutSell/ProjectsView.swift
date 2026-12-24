@@ -219,6 +219,7 @@ struct ProjectsView: View {
                     .padding(.bottom, 20)
                 }
                 .refreshable { await refreshAll() }
+                .wiBelowStatusBar()
             // Cuts still being made: follow them on the server until they are Ready
             // (the card then turns green and gets its thumbnail).
             .task(id: appState.projects.filter { Project.processingStates.contains($0.state) }.map(\.id)) {

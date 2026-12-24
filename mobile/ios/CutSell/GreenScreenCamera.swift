@@ -224,7 +224,7 @@ struct GreenScreenCameraView: View {
     @State private var tab: GreenScreenTabs.Tab = .videos
     @State private var photos = GreenScreenChoice.photos
     @State private var videos = GreenScreenChoice.videos
-    @State private var chosen: GreenScreenChoice.Pick?
+    @State private var chosen: GreenScreenChoice.Pick? = GreenScreenChoice.plainGreen
     @State private var adding: PhotosPickerItem?
     @State private var uploading: PhotosPickerItem?
     @State private var showUpload = false
@@ -299,10 +299,8 @@ struct GreenScreenCameraView: View {
         .preferredColorScheme(.dark)
         .statusBarHidden()
         .task {
-            if previewMode { chosen = videos.first ?? photos.first; return }
+            if previewMode { return }
             guard await allowed() else { denied = true; return }
-            chosen = (tab == .videos ? videos.first : photos.first) ?? photos.first
-            if chosen?.isVideo == false { tab = .photos }
             await camera.configure(position: .front)
             camera.mirrorPreview = !mirrorOn
             await updateLook()
@@ -366,6 +364,8 @@ struct GreenScreenCameraView: View {
         } else if previewMode, let url = chosen.flatMap({ $0.isVideo ? $0.thumbURL : $0.localURL }),
                   let image = UIImage(contentsOfFile: url.path) {
             Image(uiImage: image).resizable().scaledToFill().frame(width: size.width, height: size.height).clipped()
+        } else if previewMode, chosen?.kind == "color" {
+            Color(fixed: 0x00B140)
         } else {
             Color.black
         }
@@ -516,9 +516,12 @@ struct GreenScreenCameraView: View {
     }
 
     private func updateLook() async {
+        if let hex = chosen?.color, chosen?.kind == "color",
+           let colour = GreenScreen.backdrop(photo: nil, colorHex: hex, box: CGRect(x: 0, y: 0, width: 16, height: 16)) {
+            camera.look = GreenScreenLook(source: .still(colour), sharpEdge: sharpEdge)
+            return
+        }
         guard let chosen, let url = chosen.localURL else { camera.look = nil; return }
-        var pick = chosen
-        pick.sharpEdge = sharpEdge
         if chosen.isVideo {
             guard let video = await VideoBackdrop.load(url: url, maxSide: 1280) else { camera.look = nil; return }
             camera.look = GreenScreenLook(source: .video(video), sharpEdge: sharpEdge)
