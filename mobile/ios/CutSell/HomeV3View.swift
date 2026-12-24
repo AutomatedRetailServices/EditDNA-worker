@@ -30,8 +30,13 @@ enum NewVideoKind: String, CaseIterable, Identifiable {
         }
     }
     var iconWidth: CGFloat { self == .manyClips ? 98 : 94 }
-    /// 24 Dec: the blue icons (PO's option A) sit on one light blue.
-    var tile: [Color] { [Color(fixed: 0xEEF4FF), Color(fixed: 0xDCE8FF)] }
+    var tile: [Color] {
+        switch self {
+        case .oneClip: return [Color(fixed: 0xEEF4FF), Color(fixed: 0xDCE8FF)]
+        case .manyClips: return [Color(fixed: 0xEDFBFF), Color(fixed: 0xD5F2FA)]
+        case .broll: return [Color(fixed: 0xFFF1F6), Color(fixed: 0xFFDCE8)]
+        }
+    }
     /// Batch and Plan: One video, or up to 10 different ones (each its own cut), then the Plan. No B-roll there.
     static let batch: [NewVideoKind] = [.oneClip, .manyClips]
     var batchTitle: String { self == .manyClips ? "Multiple" : "Single video" }
