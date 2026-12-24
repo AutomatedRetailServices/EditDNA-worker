@@ -82,8 +82,8 @@ struct CreateFlowView: View {
                 onGreenScreen: { upload in greenScreenCamera = GreenScreenLaunch(upload: upload) },
                 onBatchPlan: { kind in newVideo = nil; editMyself = false; galleryPhotos = false; galleryMode = kind; galleryPlanAfter = true; showingGallery = true },
                 onNewVideo: openNewVideo,
-                onSplit: { ask(.record) { CreateMenuState.shared.cloneNext = true; newVideo = nil; editMyself = false; galleryMode = .single; galleryPlanAfter = false; showingCamera = true } },
-                onEditMyself: { newVideo = nil; editMyself = true; galleryMode = .single; galleryPlanAfter = false; showingGallery = true }
+                onEditMyself: { newVideo = nil; editMyself = true; galleryMode = .single; galleryPlanAfter = false; showingGallery = true },
+                onSplit: { ask(.record) { CreateMenuState.shared.cloneNext = true; newVideo = nil; editMyself = false; galleryMode = .single; galleryPlanAfter = false; showingCamera = true } }
             )
             .onChange(of: router.pending) { _, destination in openFromGuide(destination) }
             .toolbar(.hidden, for: .navigationBar)
