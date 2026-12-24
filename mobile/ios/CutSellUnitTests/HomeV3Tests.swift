@@ -47,6 +47,10 @@ final class HomeV3Tests: XCTestCase {
         XCTAssertEqual(NewVideoKind.manyClips.galleryMode, .combine)
         XCTAssertEqual(NewVideoKind.oneClip.galleryMode, .single)
         XCTAssertEqual(NewVideoKind.broll.galleryMode, .single)
+        // Batch and Plan (PO 23 Dec): the same menu without B-roll; Many clips = separate videos, never joined.
+        XCTAssertEqual(NewVideoKind.batch.map(\.title), ["One clip", "Many clips"])
+        XCTAssertEqual(NewVideoKind.batch.map(\.batchMode), [.single, .bulk])
+        XCTAssertNotNil(L10nES.table[NewVideoKind.manyClips.batchPhrase])
         for kind in NewVideoKind.allCases {
             let image = NewVideoIcon.image(kind.animation)
             XCTAssertEqual(image?.cgImage?.width, 304 * NewVideoIcon.columns, kind.animation)

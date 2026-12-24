@@ -815,6 +815,8 @@ final class CreateMenuState: ObservableObject {
     @Published var modeChosen = false
     /// Nav v2 (13 Dec): Green screen picked in All tools -- Home opens its camera, as the Create menu card does.
     @Published var openGreenScreen = false
+    /// Batch and Plan: One clip or Many clips, picked in its menu (over Tools).
+    @Published var batchPick: NewVideoKind?
 
     /// 3 Dec (PO): the Home tab -- back to the start screen (Selly's show, no mode).
     func goHome() {
@@ -850,6 +852,7 @@ struct HomeV2View: View {
     @ObservedObject private var menu = CreateMenuState.shared
     @ObservedObject private var account = AccountProfile.shared
     @EnvironmentObject private var appState: AppState
+    @State private var batchMenu = false
     @State private var voiceOverSoon = false
     /// Auto-anuncio (Figma 3202:217): the shot list before recording (can be turned off).
     @State private var shotListNext: GreenScreenStep?
@@ -947,8 +950,25 @@ struct HomeV2View: View {
             menu.openGreenScreen = false
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { onGreenScreen(false) }
         }
+        .onChange(of: menu.batchPick, initial: true) { _, kind in
+            guard let kind else { return }
+            menu.batchPick = nil
+            menu.mode = .create
+            menu.modeChosen = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { askPromoting(.upload(kind.batchMode)) { onBatchPlan(kind.batchMode) } }
+        }
+        .overlay {
+            GeometryReader { geo in
+                NewVideoSheet(isOpen: $batchMenu, safeBottom: geo.safeAreaInsets.bottom, batch: true) { menu.batchPick = $0 }.ignoresSafeArea()
+            }
+        }
         .sheet(isPresented: $menu.showMenu) {
             CreateWithMenu(selected: modeChosen ? menu.mode : nil) { mode in
+                if mode == .weekPlan {
+                    menu.showMenu = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { batchMenu = true }
+                    return
+                }
                 withAnimation(.easeOut(duration: 0.25)) { menu.mode = mode; menu.modeChosen = true }
                 menu.showMenu = false
                 // Green screen v3 (PO 8 Dec): the card opens its camera straight away.
@@ -1212,10 +1232,8 @@ struct HomeV2View: View {
         case .salesMix:
             startButton("Start Sales Mix", id: "homeStartSalesMix") { askPromoting(.salesMix, onMix) }
         case .weekPlan:
-            // Figma "Batch and Plan v1" (3169:71 / 3169:149, 3 Dec): Single video | Multiple, one button, the 3 steps.
-            BatchPlanActions { kind in
-                askPromoting(.upload(kind)) { onBatchPlan(kind) }
-            }
+            // PO 23 Dec: its menu is the New video one (One clip | Many clips), over Tools; no Single / Multiple home.
+            startButton("Batch and Plan", id: "homeBatchPlan") { batchMenu = true }
         case .shopBoard:
             startButton("Make a board", id: "homeMakeBoard", action: onShopBoard)
         case .voiceover:

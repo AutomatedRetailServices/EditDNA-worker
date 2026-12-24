@@ -4,9 +4,11 @@ import SwiftUI
 /// Each card opens exactly what it opened before (the Create menu modes, Edits, My kit); the ⚙ opens Profile.
 struct AllToolsView: View {
     let selectTab: (MainTab) -> Void
+    var batchMenuAtStart = false
     @ObservedObject private var menu = CreateMenuState.shared
     @State private var showKit = false
     @State private var voiceOverSoon = false
+    @State private var batchMenu = false
 
     enum Tool: String, CaseIterable, Identifiable {
         case cleanCut, edits, broll, batchPlan, split, greenScreen, salesMix, shopBoard, myKit, voiceover
@@ -115,6 +117,16 @@ struct AllToolsView: View {
                 if !searching { CSTabBar(current: .tools, select: selectTab) }
             }
         }
+        .overlay {
+            GeometryReader { geo in
+                NewVideoSheet(isOpen: $batchMenu, safeBottom: geo.safeAreaInsets.bottom, batch: true) { kind in
+                    menu.batchPick = kind
+                    selectTab(.create)
+                }
+                .ignoresSafeArea()
+            }
+        }
+        .onAppear { if batchMenuAtStart { batchMenu = true } }
         .fullScreenCover(isPresented: $showKit) { MyKitPage(back: { showKit = false }) }
         .alert(L10n.tr("Voiceover"), isPresented: $voiceOverSoon) {
             Button(L10n.tr("OK"), role: .cancel) {}
@@ -129,6 +141,7 @@ struct AllToolsView: View {
         case .edits: selectTab(.edits)
         case .myKit: showKit = true
         case .voiceover: voiceOverSoon = true
+        case .batchPlan: searching = false; batchMenu = true
         default:
             guard let mode = tool.mode else { return }
             menu.mode = mode

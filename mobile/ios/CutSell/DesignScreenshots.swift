@@ -271,6 +271,13 @@ struct DesignScreenshotRoot: View {
             YouView(selectTab: { _ in })
         case "home_v2":
             HomeV2View(onUpload: { _ in }, onRecord: {}, onOpenProject: { _ in }, selectTab: { _ in })
+        case "tools":
+            AllToolsView(selectTab: { _ in })
+        case "tools_batch":
+            AllToolsView(selectTab: { _ in }, batchMenuAtStart: true)
+        case "selly_editor_gallery":
+            GalleryPickerView(onCancel: {}, onCreate: { _, _, _, _ in }, preview: GalleryPreview(durations: Self.durations, mode: .single, selected: []),
+                              pickTitle: { _ in "Selly Editor" }, onQuick: { _, _ in .opened })
         case "home_v3_sheet":
             HomeV2View(onUpload: { _ in }, onRecord: {}, onOpenProject: { _ in }, selectTab: { _ in }, newVideoOpen: true)
         case "batch_plan", "batch_plan_single":

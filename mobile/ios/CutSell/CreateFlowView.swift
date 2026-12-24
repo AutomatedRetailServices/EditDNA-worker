@@ -80,7 +80,7 @@ struct CreateFlowView: View {
                 askPromoting: ask,
                 onShopBoard: { showingShopBoard = true },
                 onGreenScreen: { upload in greenScreenCamera = GreenScreenLaunch(upload: upload) },
-                onBatchPlan: { kind in newVideo = nil; editMyself = false; galleryMode = kind; galleryPlanAfter = true; showingGallery = true },
+                onBatchPlan: { kind in newVideo = nil; editMyself = false; galleryPhotos = false; galleryMode = kind; galleryPlanAfter = true; showingGallery = true },
                 onNewVideo: openNewVideo,
                 onEditMyself: { newVideo = nil; editMyself = true; galleryMode = .single; galleryPlanAfter = false; showingGallery = true }
             )
@@ -222,39 +222,7 @@ struct CreateFlowView: View {
             quickProject = nil
             if let next = jobAfterGallery { jobAfterGallery = nil; launch(next) }
         }) { route in
-            if let quickProject {
-                NavigationStack { DraftEditorView(project: quickProject) }
-                    .environmentObject(appState)
-                    .transition(.opacity)
-            } else {
-            GalleryPickerView(
-                onCancel: { showingGallery = false },
-                onCreate: { mode, assets, style, broll in
-                    var next = CreateJob(mode: mode, source: .library(assets), style: style, brollAssetIDs: broll)
-                    next.planAfter = route.planAfter
-                    if route.editMyself { next.straightToEdit = true; next.promoting = nil; next.greenScreen = nil }
-                    jobAfterGallery = next
-                    showingGallery = false
-                },
-                initialMode: route.mode,
-                pickTitle: route.editMyself ? { _ in "Selly Editor" } : nil,
-                pickLimit: route.editMyself ? 1 : 10,
-                // Batch and Plan: only the kind she chose (Single = one video; Multiple = 2 to 10, PO 3 Dec).
-                allowedModes: [route.mode],
-                minPick: route.planAfter && route.mode == .bulk ? 2 : 1,
-                // Flow v6: one gallery for one clip, several or B-roll; one tap = one clip, more = joined.
-                onCreateVideo: route.isFlow ? { pick in
-                    var next = CreateJob(mode: pick.assets.count > 1 ? .combine : .single, source: .library(pick.assets),
-                                         style: pick.style, brollAssetIDs: pick.brollIDs)
-                    next.brollKeepOrder = pick.keepOrder
-                    next.brollSoundIDs = pick.soundIDs
-                    jobAfterGallery = next
-                    showingGallery = false
-                } : nil,
-                withPhotos: route.photos && route.isFlow,
-                onQuick: route.editMyself ? openInEditor : nil
-            )
-            }
+            galleryCover(route)
         }
         .fullScreenCover(item: $job, onDismiss: {
             if reopenGalleryAfterJob {
@@ -347,6 +315,50 @@ struct CreateFlowView: View {
         let open: () -> Void = { if kind == .manyClips { showingGallery = true } else { showingCamera = true } }
         ask(kind == .manyClips ? .upload(.combine) : .record, then: open)
         promotingSkip = open
+    }
+
+    @ViewBuilder private func galleryCover(_ route: GalleryRoute) -> some View {
+        if let quickProject {
+            NavigationStack { DraftEditorView(project: quickProject) }
+                .environmentObject(appState)
+                .transition(.opacity)
+        } else if route.editMyself {
+            GalleryPickerView(
+                onCancel: { showingGallery = false }, onCreate: { _, _, _, _ in },
+                pickTitle: { _ in "Selly Editor" }, pickLimit: 1, allowedModes: [.single],
+                onQuick: { asset, say in await openInEditor(asset, say: say) }
+            )
+        } else if route.isFlow {
+            // Flow v6: one gallery for one clip, several or B-roll; one tap = one clip, more = joined.
+            GalleryPickerView(
+                onCancel: { showingGallery = false }, onCreate: { _, _, _, _ in },
+                initialMode: route.mode, allowedModes: [route.mode],
+                onCreateVideo: { pick in createVideo(pick) },
+                withPhotos: route.photos
+            )
+        } else {
+            // Batch and Plan (One clip = one video; Many clips = 2 to 10, each one its own video) and Plan's Bulk.
+            GalleryPickerView(
+                onCancel: { showingGallery = false },
+                onCreate: { mode, assets, style, broll in
+                    var next = CreateJob(mode: mode, source: .library(assets), style: style, brollAssetIDs: broll)
+                    next.planAfter = route.planAfter
+                    jobAfterGallery = next
+                    showingGallery = false
+                },
+                initialMode: route.mode, allowedModes: [route.mode],
+                minPick: route.planAfter && route.mode == .bulk ? 2 : 1
+            )
+        }
+    }
+
+    private func createVideo(_ pick: GalleryPick) {
+        var next = CreateJob(mode: pick.assets.count > 1 ? .combine : .single, source: .library(pick.assets),
+                             style: pick.style, brollAssetIDs: pick.brollIDs)
+        next.brollKeepOrder = pick.keepOrder
+        next.brollSoundIDs = pick.soundIDs
+        jobAfterGallery = next
+        showingGallery = false
     }
 
     /// Selly Editor: one tap on a video opens it in the editor; it uploads behind (LocalFirst).
