@@ -817,6 +817,8 @@ final class CreateMenuState: ObservableObject {
     @Published var openGreenScreen = false
     /// Batch and Plan: Single video or Multiple, picked in its menu (over Tools, PO 23 Dec).
     @Published var batchPick: NewVideoKind?
+    /// 24 Dec (PO): touching Plan in the bar opens the same Batch and Plan menu as Tools, over her week.
+    @Published var openPlanMenu = false
 
     /// 3 Dec (PO): the Home tab -- back to the start screen (Selly's show, no mode).
     func goHome() {
