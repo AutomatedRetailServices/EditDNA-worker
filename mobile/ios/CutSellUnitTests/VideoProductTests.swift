@@ -41,4 +41,17 @@ final class VideoProductTests: XCTestCase {
         XCTAssertEqual(queue.products[id]?.product, "Sparkling Energy")
         XCTAssertNil(queue.products[UUID()])
     }
+
+    @MainActor
+    func testDeletingAVideoWithoutVoiceLeavesItsBatchRight() {
+        let queue = ProcessingQueue.shared
+        let ids = queue.add([("a.mov", 5), ("b.mov", 5)], group: "test-delete")
+        queue.update(ids[0], projectID: "test-a", state: .failed(ProcessingQueue.noSpeech))
+        queue.deleted(projectID: "test-a")
+        XCTAssertFalse(queue.items.contains { $0.id == ids[0] })
+        XCTAssertEqual(queue.bulk(of: ids[1])?.group.total, 1)
+        queue.update(ids[1], projectID: "test-b")
+        queue.deleted(projectID: "test-b")
+        XCTAssertFalse(queue.bulkGroups.contains { $0.id == "test-delete" })
+    }
 }

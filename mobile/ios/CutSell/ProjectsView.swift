@@ -33,6 +33,8 @@ struct ProjectsView: View {
     @State private var pendingCuts: [PendingCutRecord] = []
     @State private var resumeCut: PendingCutRecord?
     @State private var projectPendingDelete: Project?
+    /// A video without a voice, deleted from its Processing row.
+    @State private var videoPendingDelete: Project?
     @State private var errorMessage: String?
     @State private var selectedTab: EditsTab = .ready
     @ObservedObject private var router = AppRouter.shared
@@ -140,11 +142,11 @@ struct ProjectsView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         header
-                        WIScreenTitle(title: "Edits",
-                                      subtitle: selectedTab == .processing ? (markingProduct ? "Pick the ones with the same product." : "Cuts being edited now. You can leave the app.")
+                        Text(L10n.tr(selectedTab == .processing ? (markingProduct ? "Pick the ones with the same product." : "Cuts being edited now. You can leave the app.")
                                         : selectedTab == .products ? "Your cuts, organized by brand and product."
-                                        : "Your saved cuts, ready to review or share.")
-                            .padding(.top, 2)
+                                        : "Your saved cuts, ready to review or share."))
+                            .font(CS.inter(15, .medium)).foregroundStyle(CS.wiSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
 
                         if showingSearch {
                             HStack(spacing: 8) {
@@ -475,6 +477,16 @@ struct ProjectsView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("editsProcessingList")
+        .confirmationDialog(L10n.tr("Delete this video?"),
+                            isPresented: Binding(get: { videoPendingDelete != nil }, set: { if !$0 { videoPendingDelete = nil } }),
+                            titleVisibility: .visible) {
+            Button(L10n.tr("Delete video"), role: .destructive) {
+                guard let project = videoPendingDelete else { return }
+                videoPendingDelete = nil
+                Task { await deleteProject(project) }
+            }
+            Button(L10n.tr("Cancel"), role: .cancel) { videoPendingDelete = nil }
+        } message: { Text(L10n.tr("It is removed from CutSell. Nothing is deleted from your Photos.")) }
     }
 
     private func markRow(_ order: Int, _ row: ProcessingQueue.Row, name: String, product: VideoProduct) -> some View {
@@ -504,6 +516,10 @@ struct ProjectsView: View {
                 assigning = request([row], suggestion: CatalogSuggestion(brand: brand, product: name, category: nil, confidence: nil))
             } else { assigning = request([row]) }
         }
+        let remove: (() -> Void)? = row.projectID.map { id in
+            { videoPendingDelete = appState.projects.first { $0.projectID == id }
+                ?? Project(projectID: id, userID: appState.session?.userID ?? "", title: name, state: "failed") }
+        }
         let accept: () -> Void = { if case .suggested(let brand, let name) = product { confirm(row, brand: brand, product: name) } }
         let retry: () -> Void = {
             if let item = row.itemID, queue.canRetry(item) {
@@ -520,11 +536,11 @@ struct ProjectsView: View {
         if let id = row.projectID, let project = appState.projects.first(where: { $0.projectID == id }),
            pendingCuts.first(where: { $0.projectID == id }) == nil {
             NavigationLink(value: project) {
-                QueueRowView(order: order, row: row, onRetry: retry, name: name, product: product, onProduct: choose, onConfirmProduct: accept)
+                QueueRowView(order: order, row: row, onRetry: retry, name: name, product: product, onProduct: choose, onConfirmProduct: accept, onDelete: remove)
             }
                 .buttonStyle(.plain)
         } else {
-            QueueRowView(order: order, row: row, onRetry: retry, name: name, product: product, onProduct: choose, onConfirmProduct: accept)
+            QueueRowView(order: order, row: row, onRetry: retry, name: name, product: product, onProduct: choose, onConfirmProduct: accept, onDelete: remove)
         }
     }
 
@@ -634,9 +650,10 @@ struct ProjectsView: View {
         .accessibilityIdentifier("editsAddToPlan")
     }
 
-    /// Figma 1169:2 / 1169:6: logo, then search and ••• (40 pt, #F3F5F9).
+    /// 24 Dec (PO): no CutSell logo here; the title with search and ••• (40 pt) on its line.
     private var header: some View {
-        WIHeader {
+        HStack(alignment: .center, spacing: 10) {
+            WIScreenTitle(title: "Edits")
             Button {
                 showingSearch.toggle()
                 if !showingSearch { searchText = "" }
@@ -649,6 +666,7 @@ struct ProjectsView: View {
             } label: { WIHeaderIcon(image: "WIMore") }
             .accessibilityLabel(L10n.tr("More"))
         }
+        .padding(.top, 12)
     }
 
     private func resumeRow(_ pending: PendingCutRecord) -> some View {
@@ -733,6 +751,7 @@ struct ProjectsView: View {
     private func deleteProject(_ project: Project) async {
         do {
             try await appState.deleteProject(project)
+            queue.deleted(projectID: project.projectID)
         } catch {
             errorMessage = error.localizedDescription
         }

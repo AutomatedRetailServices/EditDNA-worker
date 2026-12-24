@@ -70,7 +70,7 @@ final class ProcessingQueue: ObservableObject {
     /// A Bulk send followed in Plan · In progress: how many videos it had (the ones still here are not ready).
     struct BulkGroup: Identifiable, Equatable {
         let id: String
-        let total: Int
+        var total: Int
         let startedAt: Date
     }
     @Published private(set) var bulkGroups: [BulkGroup] = []
@@ -152,6 +152,16 @@ final class ProcessingQueue: ObservableObject {
     func remove(_ id: UUID) {
         items.removeAll { $0.id == id }
         retries[id] = nil
+    }
+
+    /// She deleted this video: its row goes and its Batch counts one less.
+    func deleted(projectID: String) {
+        guard let item = items.first(where: { $0.projectID == projectID }) else { return }
+        remove(item.id)
+        products[item.id] = nil
+        guard let group = item.group, let index = bulkGroups.firstIndex(where: { $0.id == group }) else { return }
+        bulkGroups[index].total -= 1
+        if !items.contains(where: { $0.group == group }) { bulkGroups.remove(at: index) }
     }
 
     /// The server finished this cut: it leaves Processing and the notice shows.
@@ -271,6 +281,8 @@ struct QueueRowView: View {
     var product: VideoProduct? = nil
     var onProduct: () -> Void = {}
     var onConfirmProduct: () -> Void = {}
+    /// A video without a voice can be deleted from its row (PO 24 Dec); nil = no button.
+    var onDelete: (() -> Void)? = nil
 
     private var brandPrefix: String {
         if case .chosen(let brand, _)? = product, !brand.isEmpty { return brand + " · " }
@@ -302,6 +314,7 @@ struct QueueRowView: View {
                     .foregroundStyle(CS.wiInk)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .padding(.trailing, isNoSpeech && onDelete != nil ? 56 : 0)
                 if isNoSpeech {
                     // The whole sentence, on two lines when needed (never cut with "…"), and "Save as B-roll" under it.
                     Text(L10n.tr(ProcessingQueue.noVoiceRow))
@@ -359,6 +372,16 @@ struct QueueRowView: View {
         .padding(.trailing, 13)
         .padding(.vertical, isNoSpeech || product != nil ? 12 : 0)
         .frame(minHeight: 84)
+        .overlay(alignment: .topTrailing) {
+            if isNoSpeech, let onDelete {
+                Button(action: onDelete) {
+                    Text(L10n.tr("Delete")).font(CS.inter(12, .bold)).foregroundStyle(CS.wiError)
+                        .padding(.horizontal, 14).frame(height: 40).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("queueRowDelete")
+            }
+        }
         .wiCard(fill: alert ? CS.wiErrorBg : CS.wiCard, border: alert ? Color(fixed: 0xF6C9CB) : CS.wiBorder, shadow: false)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("queueRow")

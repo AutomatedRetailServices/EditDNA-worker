@@ -24,6 +24,8 @@ struct CutProgressView: View {
     @State private var openEditor = false
     /// Ready: the editor is being prepared; it opens once.
     @State private var opening = false
+    @State private var confirmingDelete = false
+    @State private var deleteFailed = false
 
     private var cut: CutTracker.Cut? { projectID.flatMap { tracker.cut($0) } }
 
@@ -39,6 +41,7 @@ struct CutProgressView: View {
                 failed: failed,
                 noSpeech: ProcessingContent.isNoSpeech(cut?.error),
                 brollProject: projectID,
+                onDelete: projectID == nil ? nil : { confirmingDelete = true },
                 queued: !uploading && cut?.isFailed != true && cut?.jobState == "queued",
                 uploading: uploading,
                 stalled: uploading ? submitter?.stalled : nil,
@@ -59,12 +62,28 @@ struct CutProgressView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .confirmationDialog(L10n.tr("Delete this video?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button(L10n.tr("Delete video"), role: .destructive) { Task { await deleteVideo() } }
+            Button(L10n.tr("Cancel"), role: .cancel) {}
+        } message: { Text(L10n.tr("It is removed from CutSell. Nothing is deleted from your Photos.")) }
+        .alert(L10n.tr("Couldn’t delete this video. Please try again."), isPresented: $deleteFailed) { Button(L10n.tr("OK"), role: .cancel) {} }
         // The editor opens by itself once the cut is ready; coming back from it closes this screen too.
         .onChange(of: isReady, initial: true) { _, ready in if ready { openWhenReady() } }
         .onChange(of: openEditor) { _, open in if !open { onClose() } }
         .onAppear { tracker.visibleProjectID = projectID }
         .onChange(of: projectID) { _, id in tracker.visibleProjectID = id }
         .onDisappear { if tracker.visibleProjectID == projectID { tracker.visibleProjectID = nil } }
+    }
+
+    private func deleteVideo() async {
+        guard let projectID else { return }
+        let project = appState.projects.first { $0.projectID == projectID }
+            ?? Project(projectID: projectID, userID: appState.session?.userID ?? "", title: cut?.title ?? "", state: "failed")
+        do {
+            try await appState.deleteProject(project)
+            ProcessingQueue.shared.deleted(projectID: projectID)
+            onClose()
+        } catch { deleteFailed = true }
     }
 
     private var failed: Bool { !uploading && cut?.isFailed == true }
@@ -149,6 +168,8 @@ struct ProcessingContent: View {
     var noSpeech = false
     /// The project whose video can be kept as B-roll when nobody talks in it.
     var brollProject: String? = nil
+    /// Nobody talks in it: Retry would fail again, so the video can be deleted instead (PO 24 Dec).
+    var onDelete: (() -> Void)? = nil
     /// The server has the cut but has not started it yet (Figma 1233:3155 "Processing/Queued").
     var queued = false
     /// While the video uploads from this iPhone CutSell must stay open, so there is no way out.
@@ -251,6 +272,20 @@ struct ProcessingContent: View {
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .softPuff(.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityIdentifier("originalSafe")
+            if noSpeech, let onDelete {
+                Button(action: onDelete) {
+                    Text(L10n.tr("Delete video")).font(CS.inter(16, .bold)).foregroundStyle(Self.errorRed)
+                        .frame(maxWidth: .infinity).frame(height: 52)
+                        .softPuff(.white, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("deleteNoVoice")
+            } else { retryButton }
+        }
+        .padding(.bottom, 8)
+    }
+
+    @ViewBuilder private var retryButton: some View {
             Button {
                 guard !retrying else { return }
                 retrying = true
@@ -276,8 +311,6 @@ struct ProcessingContent: View {
             Text(L10n.tr("Try again—the engine will resume from this stage."))
                 .font(CS.inter(12, .medium))
                 .foregroundStyle(CS.wiSecondary)
-        }
-        .padding(.bottom, 8)
     }
 }
 

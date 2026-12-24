@@ -54,7 +54,7 @@ struct DesignScreenshotRoot: View {
         queue.update(ids[0], projectID: projects.first?.projectID, state: .ready)
         queue.update(ids[1], projectID: projects.last?.projectID, state: .ready)
         queue.update(ids[2], state: .processing(40))
-        queue.update(ids[3], state: .failed(ProcessingQueue.noSpeech))
+        queue.update(ids[3], projectID: "sample-no-voice", state: .failed(ProcessingQueue.noSpeech))
     }
 
     private static let durations: [Double] = [5, 12, 10, 8, 15, 7, 14, 11, 9, 20, 6, 13]
@@ -207,7 +207,7 @@ struct DesignScreenshotRoot: View {
                           primaryTitle: "Try again", primaryAction: {}, secondaryTitle: "Cancel", secondaryAction: {})
         case "err_no_voice":
             ProcessingContent(stage: .init(step: 6, title: "Structuring your cut", percent: 68), fileName: "Cut 14 Oct", thumbnail: nil,
-                              failed: true, noSpeech: true, brollProject: "demo", onClose: {}, onOpenEdits: {})
+                              failed: true, noSpeech: true, brollProject: "demo", onDelete: {}, onClose: {}, onOpenEdits: {})
                 .background(CS.wiPage.ignoresSafeArea())
         case "perm_photos":
             PermissionScreen(kind: .photos, deniedBefore: true, onClose: {}) {}
