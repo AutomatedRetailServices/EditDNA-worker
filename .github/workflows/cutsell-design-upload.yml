@@ -1,10 +1,8 @@
 name: CutSell design assets upload
 
-# Copies the approved design assets (Selly videos, menu cards, logo, launch screen parts) from the
-# private AWS S3 folder cutsell/design-assets/2026-12-02/ to the Cloudflare R2 bucket cutsell-videos at
-# assets/design/v1/. Runs inside Modal with the existing secret `cutsell-worker` (FALLBACK_* = AWS S3,
-# AWS_* + AWS_ENDPOINT_URL_S3 = R2). No value is printed, the media never enters this repository,
-# and nothing is deleted. Runs only when pushed to probe/design-upload (after the PO's approval).
+# Selly's opening for Home (peeks from both sides twice, then walks in with the cart; PO 22 Dec) made again from the
+# mascot clip that is already on R2, inside Modal, and stored next to it under a new name. No value is printed, no
+# media enters this repository, nothing is deleted or replaced. Runs only when pushed to probe/design-upload.
 on:
   push:
     branches: [probe/design-upload]
@@ -13,57 +11,44 @@ permissions:
 jobs:
   upload:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
-      - name: Copy S3 -> R2 inside Modal
+      - name: Make the clip inside Modal
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
         run: |
           pip install -q modal
-          cat > cutsell_design_copy.py <<'PY'
+          cat > cutsell_hide_clip.py <<'PY'
           import modal
-          app = modal.App("cutsell-design-upload")
-          image = modal.Image.debian_slim().pip_install("boto3")
-          @app.function(image=image, secrets=[modal.Secret.from_name("cutsell-worker")], timeout=600)
-          def copy():
-              import os, boto3
+          app = modal.App("cutsell-hide-clip")
+          image = modal.Image.debian_slim().apt_install("ffmpeg").pip_install("boto3", "numpy", "opencv-python-headless")
+          EXT = '[[126,412,false],[126,412,false],[126,412,false],[126,412,false],[126,408,false],[126,402,false],[120,390,false],[111,382,false],[99,368,false],[85,354,false],[77,348,false],[61,336,false],[53,329,false],[36,314,false],[19,298,false],[0,280,false],[0,262,false],[0,252,false],[9,232,false],[0,212,false],[21,204,false],[0,186,false],[0,176,false],[0,154,false],[0,132,false],[0,121,false],[0,98,false],[0,86,false],[0,60,false],[0,37,false],[0,14,false],null,null,null,null,null,null,null,[447,539,true],[403,539,true],[403,539,true],[403,539,true],[403,539,true],[403,539,true],[403,539,true],[403,539,true],[403,539,true],[403,539,true],[403,539,true],[403,539,true],[403,539,true],[403,539,true],[403,539,true],[399,539,true],[397,539,true],[397,539,true],[397,539,true],[397,539,true],[397,539,true],[397,539,true],[397,539,true],[397,539,true],[397,539,true],[397,539,true],[397,539,true],[397,539,true],[397,539,true],[397,539,true],[397,539,true],[403,539,true],[417,539,true],null,null,null,[0,42,true],[0,132,true],[0,166,true],[0,166,true],[0,166,true],[0,166,true],[0,166,true],[0,166,true],[0,166,true],[0,166,true],[0,166,true],[0,166,true],[0,166,true],[0,166,true],[0,166,true],[0,166,true],[0,168,true],[0,168,true],[0,168,true],[0,168,true],[0,168,true],[0,168,true],[0,168,true],[0,168,true],[0,168,true],[0,168,true],[0,168,true],[0,168,true],[0,168,true],[0,168,true],[0,166,true],[0,136,true],[0,24,true],null,null,null,null,null,null,null,null,null,null,null,null,null,null,[0,12,false],[0,18,false],[0,34,false],[0,48,false],[0,54,false],[0,70,false],[0,79,false],[0,98,false],[0,116,false],[0,124,false],[0,142,false],[0,150,false],[0,166,false],[0,184,false],[13,198,false],[32,216,false],[0,226,false],[8,246,false],[0,264,false],[0,271,false],[0,288,false],[3,298,false],[21,314,false],[39,328,false],[47,335,false],[64,350,false],[70,356,false],[80,370,false],[83,382,false],[84,392,false],[85,402,false],[87,406,false],[101,410,false],[123,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false],[125,412,false]]'
+          MAKE = "import subprocess,numpy as np,cv2,json\nS='mascot_v1_03_enter.mp4';W,H=1080,2340;Y0,Y1=460,1580\nraw=subprocess.run(['ffmpeg','-v','error','-i',S,'-f','rawvideo','-pix_fmt','rgb24','-'],capture_output=True).stdout\nF=np.frombuffer(raw,np.uint8).reshape(-1,H,W,3);n=len(F);print(n)\nbg=np.median(np.concatenate([F[::6,:,4:24],F[::6,:,-24:-4]],2).reshape(len(F[::6]),H,-1,3),axis=(0,2)).astype(np.float32)\ndef ss(x,a,b):\n    t=np.clip((x-a)/(b-a),0,1);return t*t*(3-2*t)\nB=np.repeat(bg[Y0:Y1,None],W,1);Bs=B-B.mean(2,keepdims=True);K=np.ones((3,3),np.uint8)\ndef key(i):\n    f=F[i,Y0:Y1].astype(np.float32);sat=np.abs((f-f.mean(2,keepdims=True))-Bs).max(2)\n    a=(ss(sat*1.6,30,78)*255).astype(np.uint8);a=cv2.medianBlur(a,7);a=cv2.erode(a,K,iterations=2);return f,cv2.GaussianBlur(a,(0,0),1.5).astype(np.float32)/255\n# shadow alone: a frame with nobody on it\nE=json.load(open('ext.json'))\ne=int(round(113/15*24));r=np.clip(F[e-6:e+6,Y0:Y1].astype(np.float32).mean(0)/np.maximum(B,1),0,1);r[:760]=1\ndef shad(dx,op):\n    s=cv2.warpAffine(r,np.float32([[1,0,dx],[0,1,0]]),(W,Y1-Y0),borderMode=cv2.BORDER_CONSTANT,borderValue=(1,1,1));return 1-(1-s)*op\n# offset per 24 fps frame from the head's right edge\next=np.array([(q[1]-412)*2. if q and not q[2] else -900. for q in E]);t15=np.arange(len(ext))\noff=np.interp(np.arange(n)*15/24,t15,np.convolve(np.pad(ext,3,'edge'),np.ones(7)/7,'valid'))\nseq=list(range(59,172))*2+list(range(191,n))\nrest=next(i for i in range(191,n) if off[i]>-2);print('rest',rest,len(seq)/24)\np=subprocess.Popen(f'ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s {W}x{H} -r 24 -i - -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p -movflags +faststart mascot_v2_01_hide.mp4'.split(),stdin=subprocess.PIPE)\nplate=np.repeat(bg[:,None],W,1).round().astype(np.uint8);memo={}\nfor k,i in enumerate(seq):\n    if i not in memo:\n        out=plate.copy();peek=i<185\n        f,a=key(i)\n        if peek:\n            d=64;m=a[880:925].max(0)>.3;x=np.nonzero(m)[0];v=np.zeros(W,np.float32)\n            if len(x): (v.__setitem__(slice(x.min(),W),1) if x.min()>W/2 else v.__setitem__(slice(0,x.max()+1),1))\n            v=cv2.GaussianBlur(np.pad(v,9,'edge')[None],(0,0),1.5)[0][9:-9];a[925:]=v;f[925:]=cv2.GaussianBlur(f[905:925].mean(0)[None],(0,0),4)[0]         # the body goes on down, behind the white panel\n            a=np.vstack([np.zeros((d,W),np.float32),a[:-d]]);f=np.vstack([B[:d],f[:-d]]);sh=1.\n            Bb=np.vstack([B[:d],B[:-d]])\n        else: sh=shad(off[i],min(1,max(0,(off[i]+660)/300)));Bb=B\n        A=a[...,None];fg=np.where(A>.02,(f-Bb*(1-A))/np.maximum(A,.02),0).clip(0,255)\n        edge=A<.995;cap=np.maximum(fg[...,0],fg[...,1])+6;g=fg.copy();g[...,2]=np.minimum(g[...,2],cap);fg=np.where(edge,g,fg)\n        c=fg*A+B*sh*(1-A)\n        w=0. if peek else float(np.clip((i-rest)/10,0,1))\n        c=c*(1-w)+F[i,Y0:Y1]*w;out[Y0:Y1]=c.clip(0,255).round()\n        if w==1: out=F[i]\n        memo[i]=out\n    p.stdin.write(memo[i].tobytes())\np.stdin.close();p.wait()\n"
+          @app.function(image=image, secrets=[modal.Secret.from_name("cutsell-worker")], timeout=1200, memory=10240, cpu=4)
+          def make():
+              import os, boto3, subprocess, tempfile, hashlib
               from urllib.parse import urlparse
-              src = boto3.client("s3", aws_access_key_id=os.environ["FALLBACK_AWS_ACCESS_KEY_ID"],
-                                 aws_secret_access_key=os.environ["FALLBACK_AWS_SECRET_ACCESS_KEY"],
-                                 region_name="us-east-1", endpoint_url="https://s3.us-east-1.amazonaws.com")
               ep = os.environ["AWS_ENDPOINT_URL_S3"].strip()
               assert (urlparse(ep).hostname or "").endswith("r2.cloudflarestorage.com"), "not R2"
-              dst = boto3.client("s3", aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"].strip(),
-                                 aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"].strip(),
-                                 region_name="auto", endpoint_url=ep)
-              sb = "script2clipshop-video-automatedretailservices"; pre = "cutsell/design-assets/2026-12-02/"
-              out = []
-              # 20 Dec: + mascot_v1_06b_selfie (selfie without the camera flash, mascot_v1_06b.tar). 19 Dec: + mascot_v1_01..10 (the new mascot, PO 19 Dec, packed in mascot_v1.tar). 17 Dec: + home3_3_dot4k (4K Dot, clean edges); + home3_1_tag, home3_2_shopping, home3_3_dot (the PO Home set v3). 16 Dec: + home_show_1..4 (the PO finished Home videos). 15 Dec: + the cart Selly (selly_cart{2,3,4}_alpha2.mp4, selly_cart_cut2.png). 7 Dec: Selly cut-outs come packed in one .tar: each file goes next to the others in S3 and to R2.
-              import io, tarfile
-              for o in src.list_objects_v2(Bucket=sb, Prefix=pre).get("Contents", []):
-                  if not o["Key"].endswith(".tar"): continue
-                  with tarfile.open(fileobj=io.BytesIO(src.get_object(Bucket=sb, Key=o["Key"])["Body"].read())) as tar:
-                      for m in tar.getmembers():
-                          name = m.name.split("/")[-1]
-                          if not m.isfile() or not name.endswith((".mp4", ".png")) or "/" in name or ".." in name: continue
-                          data = tar.extractfile(m).read()
-                          ct = "video/mp4" if name.endswith(".mp4") else "image/png"
-                          src.put_object(Bucket=sb, Key=pre + name, Body=data, ContentType=ct)
-              for o in src.list_objects_v2(Bucket=sb, Prefix=pre).get("Contents", []):
-                  name = o["Key"][len(pre):]
-                  if not name.endswith((".mp4", ".png")): continue
-                  body = src.get_object(Bucket=sb, Key=o["Key"])["Body"].read()
-                  ct = "video/mp4" if name.endswith(".mp4") else "image/png"
-                  dst.put_object(Bucket="cutsell-videos", Key="assets/design/v1/" + name, Body=body, ContentType=ct)
-                  h = dst.head_object(Bucket="cutsell-videos", Key="assets/design/v1/" + name)
-                  out.append((name, len(body), h["ContentLength"]))
-              return out
+              r2 = boto3.client("s3", aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"].strip(),
+                                aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"].strip(), region_name="auto", endpoint_url=ep)
+              b, pre, name = "cutsell-videos", "assets/design/v1/", "mascot_v2_01_hide.mp4"
+              d = tempfile.mkdtemp(); os.chdir(d)
+              r2.download_file(b, pre + "mascot_v1_03_enter.mp4", "mascot_v1_03_enter.mp4")
+              sha = hashlib.sha256(open("mascot_v1_03_enter.mp4", "rb").read()).hexdigest()[:16]
+              open("ext.json", "w").write(EXT); open("make.py", "w").write(MAKE)
+              log = subprocess.run(["python3", "make.py"], capture_output=True, text=True); assert log.returncode == 0, log.stderr[-600:]
+              size = os.path.getsize(name)
+              info = subprocess.run(["ffprobe", "-v", "error", "-count_packets", "-show_entries", "stream=width,height,nb_read_packets", "-of", "csv=p=0", name], capture_output=True, text=True).stdout.strip()
+              assert info == "1080,2340,324", info
+              try: r2.head_object(Bucket=b, Key=pre + name); there = True
+              except Exception: there = False
+              if not there: r2.put_object(Bucket=b, Key=pre + name, Body=open(name, "rb").read(), ContentType="video/mp4")
+              h = r2.head_object(Bucket=b, Key=pre + name)
+              return sha, size, info, there, h["ContentLength"]
           @app.local_entrypoint()
           def main():
-              rows = copy.remote()
-              for n, a, b in rows:
-                  print(f"::notice title=copied::{n} {a} -> {b} bytes {'OK' if a == b else 'MISMATCH'}")
-              assert len(rows) >= 63 and all(a == b for _, a, b in rows), "not all copied"
+              print("::notice title=hide clip::source %s made %s bytes (%s) already-there=%s on R2 %s bytes" % make.remote())
           PY
-          modal run cutsell_design_copy.py
+          modal run cutsell_hide_clip.py
