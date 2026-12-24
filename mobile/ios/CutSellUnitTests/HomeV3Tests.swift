@@ -50,7 +50,7 @@ final class HomeV3Tests: XCTestCase {
         // Batch and Plan (PO 23 Dec): the same style and icons, with its own Single video / Multiple.
         XCTAssertEqual(NewVideoKind.batch.map(\.batchTitle), ["Single video", "Multiple"])
         XCTAssertEqual(NewVideoKind.batch.map(\.batchMode), [.single, .bulk])
-        for kind in NewVideoKind.batch { XCTAssertNotNil(L10nES.table[kind.batchPhrase]); XCTAssertNotNil(L10nES.table[kind.batchTitle]) }
+        for kind in NewVideoKind.batch { XCTAssertNotNil(L10nES.table[kind.batchPhrase]); XCTAssertNotNil(L10nES.table[kind.batchTitle]); XCTAssertNotNil(L10nES.table[kind.batchButton]) }
         for kind in NewVideoKind.allCases {
             let image = NewVideoIcon.image(kind.animation)
             XCTAssertEqual(image?.cgImage?.width, 304 * NewVideoIcon.columns, kind.animation)

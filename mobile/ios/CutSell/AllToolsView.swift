@@ -4,7 +4,7 @@ import SwiftUI
 /// Each card opens exactly what it opened before (the Create menu modes, Edits, My kit); the ⚙ opens Profile.
 struct AllToolsView: View {
     let selectTab: (MainTab) -> Void
-    var batchMenuAtStart = false
+    var batchMenuAtStart: NewVideoKind?
     @ObservedObject private var menu = CreateMenuState.shared
     @State private var showKit = false
     @State private var voiceOverSoon = false
@@ -119,7 +119,7 @@ struct AllToolsView: View {
         }
         .overlay {
             GeometryReader { geo in
-                NewVideoSheet(isOpen: $batchMenu, safeBottom: geo.safeAreaInsets.bottom, batch: true) { kind in
+                NewVideoSheet(isOpen: $batchMenu, safeBottom: geo.safeAreaInsets.bottom, batch: true, batchKind: batchMenuAtStart ?? .manyClips) { kind in
                     menu.batchPick = kind
                     selectTab(.create)
                 }
@@ -127,7 +127,7 @@ struct AllToolsView: View {
                 .ignoresSafeArea()
             }
         }
-        .onAppear { if batchMenuAtStart { batchMenu = true } }
+        .onAppear { if batchMenuAtStart != nil { batchMenu = true } }
         .fullScreenCover(isPresented: $showKit) { MyKitPage(back: { showKit = false }) }
         .alert(L10n.tr("Voiceover"), isPresented: $voiceOverSoon) {
             Button(L10n.tr("OK"), role: .cancel) {}
