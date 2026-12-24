@@ -338,7 +338,7 @@ struct CreateFlowView: View {
                 withPhotos: route.photos
             )
         } else {
-            // Batch and Plan: always several videos (2 to 10), each one its own; also Plan's Bulk.
+            // Batch and Plan: Single video, or Multiple (2 to 10, each one its own). No B-roll there.
             GalleryPickerView(
                 onCancel: { showingGallery = false },
                 onCreate: { mode, assets, style, broll in
@@ -348,7 +348,8 @@ struct CreateFlowView: View {
                     showingGallery = false
                 },
                 initialMode: route.mode, allowedModes: [route.mode],
-                minPick: route.planAfter && route.mode == .bulk ? 2 : 1
+                minPick: route.planAfter && route.mode == .bulk ? 2 : 1,
+                allowsBroll: !route.planAfter
             )
         }
     }

@@ -277,7 +277,7 @@ struct DesignScreenshotRoot: View {
             AllToolsView(selectTab: { _ in }, batchMenuAtStart: screen == "tools_batch" ? .manyClips : .oneClip)
         case "batch_gallery":
             GalleryPickerView(onCancel: {}, onCreate: { _, _, _, _ in },
-                              preview: GalleryPreview(durations: Self.durations, mode: .bulk, selected: [0, 2, 4, 7]), allowedModes: [.bulk], minPick: 2)
+                              preview: GalleryPreview(durations: Self.durations, mode: .bulk, selected: [0, 2, 4, 7]), allowedModes: [.bulk], minPick: 2, allowsBroll: false)
         case "selly_editor_gallery":
             GalleryPickerView(onCancel: {}, onCreate: { _, _, _, _ in }, preview: GalleryPreview(durations: Self.durations, mode: .single, selected: []),
                               pickTitle: { _ in "Selly Editor" }, onQuick: { _, _ in .opened })

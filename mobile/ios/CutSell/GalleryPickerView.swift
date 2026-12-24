@@ -337,6 +337,8 @@ struct GalleryPickerView: View {
     var onCreateVideo: ((GalleryPick) -> Void)? = nil
     /// Photos too (New video · B-roll).
     var withPhotos = false
+    /// Batch and Plan has no B-roll (PO 23 Dec).
+    var allowsBroll = true
     /// Selly Editor: one tap on a video opens it, no button.
     var onQuick: ((PHAsset, @escaping @MainActor (String) -> Void) async -> GalleryQuickResult)? = nil
 
@@ -649,7 +651,7 @@ struct GalleryPickerView: View {
     /// "B-roll" toggle on a selected clip's tile (product, hands, place): that clip is not cut for silence.
     @ViewBuilder
     private func brollChip(_ id: String) -> some View {
-        if pickTitle == nil, selection.contains(id) {
+        if pickTitle == nil, allowsBroll, selection.contains(id) {
             let on = brollIDs.contains(id), photo = isPhoto(id)
             Button {
                 guard !photo else { return }             // a photo has no voice: always B-roll
