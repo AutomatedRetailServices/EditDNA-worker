@@ -617,10 +617,12 @@ struct GalleryPickerView: View {
                 SegmentedPill(options: allowedModes, selection: $mode) { $0.title }
                     .padding(.top, 14)
                     .accessibilityIdentifier("createModePicker")
-                Text(L10n.tr(mode.helper))
+            }
+            if pickTitle == nil, allowedModes.count > 1 || mode == .bulk {
+                Text(L10n.tr(mode.helper))          // Batch: "Each video becomes a separate edit."
                     .font(CS.inter(13))
                     .foregroundStyle(CS.textSecondary)
-                    .padding(.top, 14)
+                    .padding(.top, allowedModes.count > 1 ? 14 : 4)
             }
             PrimaryButton(title: pickTitle?(selection.count) ?? mode.ctaTitle(max(selection.count, mode == .single ? 1 : selection.count)),
                           isEnabled: selection.count >= max(1, minPick)) {

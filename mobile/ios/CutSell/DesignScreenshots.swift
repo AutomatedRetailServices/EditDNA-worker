@@ -273,8 +273,9 @@ struct DesignScreenshotRoot: View {
             HomeV2View(onUpload: { _ in }, onRecord: {}, onOpenProject: { _ in }, selectTab: { _ in })
         case "tools":
             AllToolsView(selectTab: { _ in })
-        case "tools_batch":
-            AllToolsView(selectTab: { _ in }, batchMenuAtStart: true)
+        case "batch_gallery":
+            GalleryPickerView(onCancel: {}, onCreate: { _, _, _, _ in },
+                              preview: GalleryPreview(durations: Self.durations, mode: .bulk, selected: [0, 2, 4, 7]), allowedModes: [.bulk], minPick: 2)
         case "selly_editor_gallery":
             GalleryPickerView(onCancel: {}, onCreate: { _, _, _, _ in }, preview: GalleryPreview(durations: Self.durations, mode: .single, selected: []),
                               pickTitle: { _ in "Selly Editor" }, onQuick: { _, _ in .opened })

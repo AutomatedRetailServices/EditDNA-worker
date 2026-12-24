@@ -37,10 +37,6 @@ enum NewVideoKind: String, CaseIterable, Identifiable {
         case .broll: return [Color(fixed: 0xFFF1F6), Color(fixed: 0xFFDCE8)]
         }
     }
-    /// The Batch and Plan menu: no B-roll.
-    static let batch: [NewVideoKind] = [.oneClip, .manyClips]
-    var batchPhrase: String { self == .manyClips ? "Each one comes out on its own" : phrase }
-    var batchMode: CreateMode { self == .manyClips ? .bulk : .single }
     /// Always one finished video (PO 22 Dec: no Single / Bulk / Combine): Many clips joins them.
     var galleryMode: CreateMode { self == .manyClips ? .combine : .single }
 }
@@ -281,8 +277,6 @@ struct HomeV3Card: View {
 struct NewVideoSheet: View {
     @Binding var isOpen: Bool
     let safeBottom: CGFloat
-    /// Batch and Plan (PO 23 Dec): the same menu without B-roll; there Many clips = volume, each one its own video.
-    var batch = false
     let onPick: (NewVideoKind) -> Void
     @State private var drag: CGFloat = 0
 
@@ -300,7 +294,7 @@ struct NewVideoSheet: View {
                     Text(L10n.tr("New video")).font(CS.jakarta(24, .heavy)).tracking(-0.4).foregroundStyle(Color(fixed: 0x0B1020))
                         .padding(.horizontal, 6).padding(.bottom, 14)
                     HStack(alignment: .top, spacing: 10) {
-                        ForEach(batch ? NewVideoKind.batch : NewVideoKind.allCases) { kind in card(kind) }
+                        ForEach(NewVideoKind.allCases) { kind in card(kind) }
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
@@ -338,7 +332,7 @@ struct NewVideoSheet: View {
                     .padding(.bottom, 8)
                 Text(L10n.tr(kind.title)).font(CS.jakarta(15.5, .heavy)).foregroundStyle(Color(fixed: 0x0B1020))
                     .lineLimit(1).minimumScaleFactor(0.7)
-                Text(L10n.tr(batch ? kind.batchPhrase : kind.phrase)).font(CS.jakarta(12, .medium)).foregroundStyle(Color(fixed: 0x5B6478))
+                Text(L10n.tr(kind.phrase)).font(CS.jakarta(12, .medium)).foregroundStyle(Color(fixed: 0x5B6478))
                     .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
                 Spacer(minLength: 0)
             }
@@ -350,7 +344,7 @@ struct NewVideoSheet: View {
         }
         .buttonStyle(BubblePress())
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("\(batch ? "batch" : "newVideo")_\(kind.rawValue)")
+        .accessibilityIdentifier("newVideo_\(kind.rawValue)")
     }
 }
 

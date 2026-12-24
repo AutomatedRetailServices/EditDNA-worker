@@ -337,7 +337,7 @@ struct CreateFlowView: View {
                 withPhotos: route.photos
             )
         } else {
-            // Batch and Plan (One clip = one video; Many clips = 2 to 10, each one its own video) and Plan's Bulk.
+            // Batch and Plan: always several videos (2 to 10), each one its own; also Plan's Bulk.
             GalleryPickerView(
                 onCancel: { showingGallery = false },
                 onCreate: { mode, assets, style, broll in

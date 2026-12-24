@@ -2141,6 +2141,5 @@ enum L10nES {
         "Saving your video · {} %": "Guardando tu video · {} %",
         "Your video wasn’t saved. Tap to try again.": "Tu video no se guardó. Toca para intentar otra vez.",
         "No connection. Keep CutSell open; we keep trying.": "Sin conexión. Deja CutSell abierto; seguimos intentando.",
-        "Each one comes out on its own": "Cada uno sale aparte",
     ]
 }
