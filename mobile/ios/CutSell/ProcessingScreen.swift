@@ -38,6 +38,7 @@ struct CutProgressView: View {
                 thumbnail: uploading ? thumbnail : (cut?.thumbnail ?? thumbnail),
                 failed: failed,
                 noSpeech: ProcessingContent.isNoSpeech(cut?.error),
+                brollProject: projectID,
                 queued: !uploading && cut?.isFailed != true && cut?.jobState == "queued",
                 uploading: uploading,
                 stalled: uploading ? submitter?.stalled : nil,
@@ -146,6 +147,8 @@ struct ProcessingContent: View {
     var failed = false
     /// 30 Oct (production): the server heard no voice in the video ("no speech found"): say so plainly.
     var noSpeech = false
+    /// The project whose video can be kept as B-roll when nobody talks in it.
+    var brollProject: String? = nil
     /// The server has the cut but has not started it yet (Figma 1233:3155 "Processing/Queued").
     var queued = false
     /// While the video uploads from this iPhone CutSell must stay open, so there is no way out.
@@ -215,6 +218,7 @@ struct ProcessingContent: View {
                         .font(CS.inter(13, .medium)).foregroundStyle(CS.wiSecondary)
                         .multilineTextAlignment(.center).padding(.horizontal, 24)
                         .accessibilityIdentifier("noSpeechNote")
+                    if let brollProject { BrollSaveButton(projectID: brollProject).padding(.top, 10) }
                 } else {
                     Text(L10n.tr("Processing stopped")).font(CS.inter(15, .semibold)).foregroundStyle(Self.errorRed)
                     Text(L10n.tr("Error")).font(CS.inter(22, .heavy)).foregroundStyle(Self.errorRed)

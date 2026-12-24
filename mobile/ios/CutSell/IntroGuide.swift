@@ -45,7 +45,7 @@ struct IntroView: View {
     private static let bodies = [
         "CutSell removes silences, mistakes and repeats for you.",
         "Add captions, zoom, sounds and your voice. Everything is editable.",
-        "Use Bulk or Sales Mix to turn a few clips into dozens of videos.",
+        "Use Batch and Plan to clean cut up to 10 videos at once.",
         "Pick your times. We remind you and have each video ready to post.",
     ]
 
@@ -342,7 +342,8 @@ struct Guide: Identifiable, Hashable {
     let destination: AppRouter.Destination
 
     /// The 9 guides, in the Figma order. Steps follow how the app works today.
-    static let all: [Guide] = [
+    static let all: [Guide] = every.filter { $0.id != "mix" || SalesMixFeature.visible }
+    private static let every: [Guide] = [
         Guide(id: "upload", glyph: "⇪", gradientIcon: false, title: "Upload: Single, Bulk, Combine", name: "Upload",
               subtitle: "From your gallery to a ready cut.", steps: [
                 GuideStep(title: "Pick a mode",
@@ -389,7 +390,7 @@ struct Guide: Identifiable, Hashable {
         Guide(id: "teleprompter", glyph: "≡", gradientIcon: false, title: "Teleprompter", name: "Teleprompter",
               subtitle: "Read your script while you record.", steps: [
                 GuideStep(title: "Write or paste",
-                          body: "In Record with CutSell, tap Script. Paste or write it; it’s saved for that product. ✦ Split for Sales Mix sends each part to its Sales Mix section."),
+                          body: "In Record with CutSell, tap Script. Paste or write it; it’s saved for that product."),
                 GuideStep(title: "Set speed and size", body: "Choose the scroll speed and text size, and keep Start after 3·2·1 on."),
                 GuideStep(title: "Record with script",
                           body: "The text scrolls near the lens and pauses when you pause. Tap it to move, resize or edit it."),

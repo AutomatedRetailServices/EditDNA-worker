@@ -220,6 +220,9 @@ final class CutSubmitter: ObservableObject {
                 createdProjectID = project.projectID
                 PromotingChoice.place(projectID: project.projectID, pick: promoting, session: session)
                 GreenScreenChoice.place(projectID: project.projectID, pick: greenScreen)
+                OriginalLinks.noteProject(project.projectID, photosID: uploadVideos.first.flatMap {
+                    $0.cloudAssetID ?? OriginalLinks.photosID(forFile: $0.url)
+                })
                 ActiveUploads.shared.insert(project.projectID)
                 currentProjectID = project.projectID
                 projectID = project.projectID

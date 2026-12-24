@@ -82,7 +82,9 @@ struct HomeHubView: View {
                         bubble(icon: "WICombine", title: CreateMode.combine.title, id: "hubMode_combine") {
                             askPromoting(.upload(.combine)) { onUpload(.combine) }
                         }
-                        bubble(icon: "WISalesMix", title: "Sales Mix", id: "hubMix") { askPromoting(.salesMix, onMix) }
+                        if SalesMixFeature.visible {
+                            bubble(icon: "WISalesMix", title: "Sales Mix", id: "hubMix") { askPromoting(.salesMix, onMix) }
+                        }
                         bubble(icon: "WIMic", title: "Faceless", id: "hubFaceless") {
                             // The Faceless flow is not built yet: the existing "Coming soon" notice.
                             askPromoting(.faceless) { voiceOverSoon = true }

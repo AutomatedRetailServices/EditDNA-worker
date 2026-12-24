@@ -24,6 +24,11 @@ final class GreenScreenV3Tests: XCTestCase {
         XCTAssertEqual(value?["color"]?.stringValue, "00B140")
     }
 
+    func testSavedBrollComesFirst() {
+        XCTAssertEqual(BrollSaved.first(["a", "b", "c", "d"], saved: ["d", "b", "gone"]) { $0 }, ["d", "b", "a", "c"])
+        XCTAssertEqual(BrollSaved.first(["a", "b"], saved: []) { $0 }, ["a", "b"])
+    }
+
     func testAScreenWithoutSafeAreaIsPushedBelowTheClock() {
         XCTAssertEqual(WIBelowStatusBar.push(minY: 0, bar: 59), 59)
         XCTAssertEqual(WIBelowStatusBar.push(minY: 59, bar: 59), 0)

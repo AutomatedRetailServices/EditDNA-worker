@@ -1,5 +1,9 @@
 import SwiftUI
 
+/// 24 Dec (PO): Sales Mix is off everywhere in the app. Its screens and its engine stay, so turning this on brings it
+/// back as it was; the ones she already made keep showing in her videos.
+enum SalesMixFeature { static let visible = false }
+
 /// All tools (PO 13 Dec 2026, Figma Nav v2 3256:316): every function in cards, two per row, like ChatGPT's grid.
 /// Each card opens exactly what it opened before (the Create menu modes, Edits, My kit); the ⚙ opens Profile.
 struct AllToolsView: View {
@@ -12,6 +16,8 @@ struct AllToolsView: View {
 
     enum Tool: String, CaseIterable, Identifiable {
         case cleanCut, edits, broll, batchPlan, split, greenScreen, salesMix, shopBoard, myKit, voiceover
+        static let allCases: [Tool] = [.cleanCut, .edits, .broll, .batchPlan, .split, .greenScreen, .salesMix, .shopBoard, .myKit, .voiceover]
+            .filter { $0 != .salesMix || SalesMixFeature.visible }
         var id: String { rawValue }
 
         var mode: CreateWithMode? {

@@ -776,7 +776,8 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
         case .voiceover: return "Tool_voiceover"
         }
     }
-    static let menuGrid: [CreateWithMode] = [.broll, .weekPlan, .greenScreen, .salesMix, .shopBoard, .clon, .voiceover]   // 7 Dec: .clon = Split screen
+    static let menuGrid: [CreateWithMode] = ([.broll, .weekPlan, .greenScreen, .salesMix, .shopBoard, .clon, .voiceover] as [CreateWithMode])   // 7 Dec: .clon = Split screen
+        .filter { $0 != .salesMix || SalesMixFeature.visible }
 
     /// Card color while the image is not on this iPhone yet.
     var cardTint: Color {

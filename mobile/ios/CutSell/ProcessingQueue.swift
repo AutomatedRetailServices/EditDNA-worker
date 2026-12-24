@@ -211,10 +211,10 @@ final class ProcessingQueue: ObservableObject {
         return rows
     }
 
-    /// 22 Oct: a video where nobody can be heard says so (and can go to Mix) instead of "needs another try".
+    /// 22 Oct: a video where nobody can be heard says so (and can be kept as B-roll) instead of "needs another try".
     static let noSpeech = "We couldn't hear anyone talking in this video"
     /// Edits › Processing row of a video without a voice (PO 24 Oct: not an error, neutral card).
-    static let noVoiceRow = "No voice found — use it as a product clip"
+    static let noVoiceRow = "No voice found. Save it as B-roll"
     static func failure(_ cut: CutTracker.Cut) -> String {
         cut.error == "no_speech" ? noSpeech : "The cut needs another try"
     }
@@ -274,7 +274,7 @@ struct QueueRowView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 if isNoSpeech {
-                    // The whole sentence, on two lines when needed (never cut with "…"), and the Sales Mix button under it.
+                    // The whole sentence, on two lines when needed (never cut with "…"), and "Save as B-roll" under it.
                     Text(L10n.tr(ProcessingQueue.noVoiceRow))
                         .font(CS.inter(12, .medium))
                         .foregroundStyle(CS.wiSecondary)
@@ -282,10 +282,7 @@ struct QueueRowView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 4)
                         .accessibilityIdentifier("queueRowNoSpeech")
-                    Button { AppRouter.shared.pending = .mix } label: { outlined("Add to Sales Mix", color: CS.accent, icon: nil) }
-                        .buttonStyle(.plain)
-                        .padding(.top, 8)
-                        .accessibilityIdentifier("queueRowUseInMix")
+                    if let id = row.projectID { BrollSaveButton(projectID: id).padding(.top, 8) }
                 } else {
                 HStack(spacing: 0) {
                     let time = row.slow ? "" : Self.clock(row.duration)
@@ -359,7 +356,7 @@ struct QueueRowView: View {
     @ViewBuilder private var trailing: some View {
         switch row.state {
         case .failed where isNoSpeech:
-            // Nobody talks in it: Retry would fail again; "Add to Sales Mix" sits under its sentence.
+            // Nobody talks in it: Retry would fail again; "Save as B-roll" sits under its sentence.
             EmptyView()
         case .failed:
             Button(action: onRetry) { outlined("Retry", color: CS.wiError, icon: "WIRetry") }

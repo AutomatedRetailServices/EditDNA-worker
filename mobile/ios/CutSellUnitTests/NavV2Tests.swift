@@ -30,7 +30,7 @@ final class NavV2Tests: XCTestCase {
 
     func testAllToolsKeepsEveryFunction() {
         let modes = Set(AllToolsView.Tool.allCases.compactMap(\.mode))
-        XCTAssertEqual(modes, Set(CreateWithMode.allCases))           // every Create mode is in All tools
+        XCTAssertEqual(modes, Set(CreateWithMode.allCases).subtracting([.salesMix]))   // Sales Mix is off (PO 24 Dec)
         XCTAssertEqual(AllToolsView.Tool.cleanCut.tag, "START HERE")
         XCTAssertEqual(AllToolsView.Tool.voiceover.tag, "SOON")
         XCTAssertTrue(AllToolsView.Tool.allCases.contains(.edits))

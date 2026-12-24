@@ -190,7 +190,7 @@ struct DesignScreenshotRoot: View {
                           primaryTitle: "Try again", primaryAction: {}, secondaryTitle: "Cancel", secondaryAction: {})
         case "err_no_voice":
             ProcessingContent(stage: .init(step: 6, title: "Structuring your cut", percent: 68), fileName: "Cut 14 Oct", thumbnail: nil,
-                              failed: true, noSpeech: true, onClose: {}, onOpenEdits: {})
+                              failed: true, noSpeech: true, brollProject: "demo", onClose: {}, onOpenEdits: {})
                 .background(CS.wiPage.ignoresSafeArea())
         case "perm_photos":
             PermissionScreen(kind: .photos, deniedBefore: true, onClose: {}) {}

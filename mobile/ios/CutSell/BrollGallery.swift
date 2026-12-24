@@ -65,7 +65,7 @@ final class BrollMediaLibrary: ObservableObject {
         both.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         both.predicate = NSPredicate(format: "mediaType == %d OR mediaType == %d",
                                      PHAssetMediaType.video.rawValue, PHAssetMediaType.image.rawValue)
-        media = Self.list(PHAsset.fetchAssets(with: both))
+        media = BrollSaved.first(Self.list(PHAsset.fetchAssets(with: both)), saved: BrollSaved.ids) { $0.localIdentifier }
     }
 
     private static func list(_ result: PHFetchResult<PHAsset>) -> [PHAsset] {

@@ -9,6 +9,7 @@ import Photos
 enum OriginalLinks {
     private static let filesKey = "cutsell.originals.files.v1"
     private static let urisKey = "cutsell.originals.uris.v1"
+    private static let projectsKey = "cutsell.originals.projects.v1"
     private static let lock = NSLock()
 
     private static func load(_ key: String) -> [String: String] {
@@ -52,6 +53,21 @@ enum OriginalLinks {
     static func photosID(forURI uri: String) -> String? {
         lock.lock(); defer { lock.unlock() }
         return load(urisKey)[uri]
+    }
+
+    /// The (first) Photos video a project was made from.
+    static func noteProject(_ projectID: String, photosID: String?) {
+        guard let photosID, !photosID.isEmpty else { return }
+        lock.lock(); defer { lock.unlock() }
+        var map = load(projectsKey)
+        map[projectID] = photosID
+        save(map, projectsKey)
+    }
+
+    /// Projects made before `noteProject` are found by their upload's address, which carries the project id.
+    static func photosID(forProject projectID: String) -> String? {
+        lock.lock(); defer { lock.unlock() }
+        return load(projectsKey)[projectID] ?? load(urisKey).first { $0.key.contains(projectID) }?.value
     }
 
     /// The Photos video still in the library (nil when it was deleted or never came from Photos).

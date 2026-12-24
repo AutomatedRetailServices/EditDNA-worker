@@ -1139,7 +1139,7 @@ struct PlanWeekView: View {
                                     .font(CS.inter(12)).foregroundStyle(PlanStyle.muted).lineLimit(2)
                             }
                             Spacer()
-                            Button(L10n.tr("New Sales Mix ›"), action: onNewMix).font(CS.inter(13, .semibold)).foregroundStyle(CS.accent)
+                            Button(L10n.tr(SalesMixFeature.visible ? "New Sales Mix ›" : "Batch and Plan ›"), action: onNewMix).font(CS.inter(13, .semibold)).foregroundStyle(CS.accent)
                                 .accessibilityIdentifier("weekNewMix")
                         }
                         .padding(.horizontal, 13).padding(.vertical, 10)

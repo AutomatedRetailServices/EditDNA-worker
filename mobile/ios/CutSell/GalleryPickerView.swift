@@ -75,7 +75,7 @@ final class GalleryLibrary: NSObject, ObservableObject, PHPhotoLibraryChangeObse
         var list: [PHAsset] = []
         list.reserveCapacity(result.count)
         result.enumerateObjects { asset, _, _ in list.append(asset) }
-        assets = list
+        assets = withPhotos ? BrollSaved.first(list, saved: BrollSaved.ids) { $0.localIdentifier } : list
     }
 
     nonisolated func photoLibraryDidChange(_ changeInstance: PHChange) {

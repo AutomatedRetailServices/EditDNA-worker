@@ -516,6 +516,7 @@ struct TeleprompterSheet: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("prompterPaste")
+                    if SalesMixFeature.visible {
                     Button { Task { await split() } } label: {
                         Group {
                             if splitting { ProgressView().tint(.white) }
@@ -528,6 +529,7 @@ struct TeleprompterSheet: View {
                     .buttonStyle(.plain)
                     .disabled(splitting || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .accessibilityIdentifier("prompterSplit")
+                    }
                 }
                 .padding(.top, 12)
                 if let notice {
