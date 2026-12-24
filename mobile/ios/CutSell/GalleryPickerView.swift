@@ -314,6 +314,9 @@ struct GalleryPick {
     var style: StyleChoice
 }
 
+/// What happened after one tap opened a video (Selly Editor).
+enum GalleryQuickResult { case opened, problem(CreateProblem), message(String) }
+
 struct GalleryPickerView: View {
     let onCancel: () -> Void
     /// Called after "Choose your style": the mode, the videos in selection order, the style and the ids of the
@@ -334,6 +337,8 @@ struct GalleryPickerView: View {
     var onCreateVideo: ((GalleryPick) -> Void)? = nil
     /// Photos too (New video · B-roll).
     var withPhotos = false
+    /// Selly Editor: one tap on a video opens it, no button.
+    var onQuick: ((PHAsset, @escaping @MainActor (String) -> Void) async -> GalleryQuickResult)? = nil
 
     @StateObject private var library = GalleryLibrary()
     @State private var mode: CreateMode = .single
@@ -341,6 +346,8 @@ struct GalleryPickerView: View {
     /// Selected videos marked B-roll (one toggle per clip, on its tile). Not offered in Mix (pickTitle).
     @State private var brollIDs: Set<String> = []
     @State private var showingStyle = false
+    @State private var quickText: String?
+    @State private var quickMessage: String?
     /// Flow v6: "Your video" over the gallery (which keeps what was picked, for "+ Add" / "Change").
     @State private var showingVideo = false
     @State private var soundIDs: Set<String> = []
@@ -494,7 +501,38 @@ struct GalleryPickerView: View {
                 }
             }
 
-            if isFlow { flowPanel } else { bottomPanel }
+            if onQuick != nil { quickPanel } else if isFlow { flowPanel } else { bottomPanel }
+        }
+    }
+
+    private var quickPanel: some View {
+        HStack(spacing: 10) {
+            if quickText != nil { ProgressView().tint(Color(fixed: 0x1B46FA)) }
+            Text(L10n.tr(quickText ?? "Tap a video to open it in Selly Editor")).font(CS.jakarta(15.5, .bold))
+                .foregroundStyle(Color(fixed: 0x0B1020)).monospacedDigit()
+        }
+        .frame(maxWidth: .infinity).frame(height: 64)
+        .background {
+            Rectangle().fill(.white).shadow(color: Color(fixed: 0x0B1020, opacity: 0.08), radius: 11, y: -8).ignoresSafeArea(edges: .bottom)
+        }
+        .accessibilityIdentifier("galleryQuick")
+        .alert(L10n.tr("CutSell"), isPresented: Binding(get: { quickMessage != nil }, set: { if !$0 { quickMessage = nil } })) {
+            Button(L10n.tr("OK"), role: .cancel) {}
+        } message: { Text(L10n.tr(quickMessage ?? "")) }
+    }
+
+    private func openQuick(_ asset: PHAsset, _ open: @escaping (PHAsset, @escaping @MainActor (String) -> Void) async -> GalleryQuickResult) {
+        guard quickText == nil else { return }
+        selection = [asset.localIdentifier]
+        quickText = "Opening the editor…"
+        Task { @MainActor in
+            let result = await open(asset, { quickText = $0 })
+            quickText = nil
+            switch result {
+            case .opened: break
+            case .problem(let value): problem = value; selection = []
+            case .message(let text): quickMessage = text; selection = []
+            }
         }
     }
 
@@ -643,6 +681,7 @@ struct GalleryPickerView: View {
     }
 
     private func toggle(_ asset: PHAsset) {
+        if let onQuick { openQuick(asset, onQuick); return }
         let id = asset.localIdentifier
         if let index = selection.firstIndex(of: id) {
             selection.remove(at: index)

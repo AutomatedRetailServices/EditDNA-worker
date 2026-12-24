@@ -692,7 +692,9 @@ struct ProjectDetailView: View {
 
     var body: some View {
         Group {
-            if project.state == Project.uploadNotFinishedState {
+            if LocalFirst.shared.isOpen(project.projectID) {
+                DraftEditorView(project: project)      // Selly Editor: its video is still going up
+            } else if project.state == Project.uploadNotFinishedState {
                 // No video reached the server yet, so there is no cut and no draft to edit.
                 UploadNotFinishedView(project: project)
             } else if Project.processingStates.contains(project.state) || project.state == "failed" {

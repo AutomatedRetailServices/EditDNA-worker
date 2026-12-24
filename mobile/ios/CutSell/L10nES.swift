@@ -2110,7 +2110,6 @@ enum L10nES {
         "What are you selling today?": "¿Qué vendes hoy?",
         "New video": "Nuevo video",
         "Record or upload": "Graba o sube",
-        "Edit it myself": "Lo edito yo",
         "Ask Selly": "Pídele a Selly",
         "Any change you want": "El cambio que quieras",
         "One clip": "Un clip",
@@ -2137,5 +2136,10 @@ enum L10nES {
         "Removing mistakes and silences": "Quitando errores y silencios",
         "Opening the editor…": "Abriendo el editor…",
         "You can leave. We will tell you when it is ready.": "Puedes salir. Te avisamos cuando esté listo.",
+        "Tap a video to open it in Selly Editor": "Toca un video para abrirlo en Selly Editor",
+        "Downloading from iCloud · {} %": "Bajando de iCloud · {} %",
+        "Saving your video · {} %": "Guardando tu video · {} %",
+        "Your video wasn’t saved. Tap to try again.": "Tu video no se guardó. Toca para intentar otra vez.",
+        "No connection. Keep CutSell open; we keep trying.": "Sin conexión. Deja CutSell abierto; seguimos intentando.",
     ]
 }

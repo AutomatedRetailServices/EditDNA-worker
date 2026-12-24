@@ -66,6 +66,8 @@ struct DraftEditorView: View {
         // was cut off (Render log: 499 on /draft and /timeline-assets) -- the editor never loaded.
         .task(id: project.projectID) {
             guard holder.model == nil, let session = appState.session else { return }
+            // Back in while its video is still going up: the same editor, with every edit.
+            if let open = LocalFirst.shared.model(project.projectID) { holder.model = open; return }
             let model = DraftEditorViewModel(project: project, session: session)
             holder.model = model
             await model.load()
@@ -73,6 +75,7 @@ struct DraftEditorView: View {
             await SourceRestore.shared.restoreIfNeeded(model: model)
         }
         .overlay { RestoreBanner(projectID: project.projectID) }
+        .overlay(alignment: .top) { LocalFirstBanner(projectID: project.projectID).padding(.top, 26) }
         // The editor has its own header (back · name · 1080p HD · Export): never the system bar
         // on top of it (build 14 showed a second, large "‹ Cut 14 Oct" bar).
         .toolbar(.hidden, for: .navigationBar)

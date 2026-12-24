@@ -574,6 +574,44 @@ final class DraftEditorViewModel: ObservableObject {
     private var pendingActions = 0
     /// Drafts the server confirmed before each edit (newest last), so Undo can show at once.
     private var confirmedHistory: [JSONValue] = []
+    /// Selly Editor (LocalFirst): the video is still going up, so the edits stay on this iPhone for now.
+    private(set) var localStage = false
+    private var localRedo: [JSONValue] = []
+    /// The drafts from before the server had the project, so Undo still goes back through them.
+    private var localHistory: [JSONValue] = []
+
+    /// The server has the project: her edits go on top of its draft (after the ones still on their way).
+    /// false = no connection; nothing is lost, it is called again.
+    func goLive(base: JSONValue) async -> Bool {
+        let result = ResultBox()
+        await perform(predict: nil) { [weak self] in result.value = await self?.goLiveNow(base: base) ?? true }.value
+        return result.value
+    }
+
+    private func goLiveNow(base: JSONValue) async -> Bool {
+        guard localStage, let mine = snapshot?.draft else { return true }
+        guard let fresh: DraftSnapshot = try? await api.request(
+            "/v1/projects/\(project.projectID)/draft",
+            query: [URLQueryItem(name: "user_id", value: session.userID)]) else { return false }
+        let merged = LocalDraft.merge(local: mine, base: base, server: fresh.draft)
+        if merged == fresh.draft {
+            snapshot = fresh
+        } else {
+            switch await put(merged, over: fresh) {
+            case .saved: break
+            case .conflict: return false
+            case .failed(let error):
+                if Retry.retriable(error) { return false }
+                snapshot = fresh
+                errorMessage = Self.friendly(error)
+            }
+        }
+        localHistory = confirmedHistory.map { LocalDraft.merge(local: $0, base: base, server: fresh.draft) }
+        confirmedHistory = []
+        localRedo = []
+        localStage = false
+        return true
+    }
 
     /// Shows `predict`'s result at once, then runs `work` after every earlier edit finished (each
     /// server call builds on the latest revision, so edits never race).
@@ -829,6 +867,14 @@ final class DraftEditorViewModel: ObservableObject {
 
     func load() async {
         let openStarted = Date()
+        // Selly Editor: opened with the video of this iPhone, before the server has it.
+        if let local = LocalFirst.shared.snapshot(project.projectID) {
+            LocalFirst.shared.attach(self)
+            if snapshot == nil { localStage = true; snapshot = local }
+            await measureSourceDurations()
+            Task { await SfxLibrary.shared.ensure() }
+            return
+        }
         defer {
             // Build 23: how long the editor took to show the cut (Diagnostics).
             CutSellDiagnostics.log("editor_opened", ["seconds": String(format: "%.1f", Date().timeIntervalSince(openStarted)),
@@ -1732,12 +1778,17 @@ final class DraftEditorViewModel: ObservableObject {
         redoSteps.append(.draft)
         let result = ResultBox()
         var predict: ((inout [String: JSONValue]) -> Void)?
-        if let restored = confirmedHistory.last?.objectValue { predict = { $0 = restored } }
+        if let restored = (confirmedHistory.last ?? localHistory.last)?.objectValue { predict = { $0 = restored } }
         await perform(predict: predict) { [weak self] in result.value = await self?.undoNow() ?? false }.value
         return result.value
     }
 
     private func undoNow() async -> Bool {
+        if !localStage, confirmedHistory.isEmpty, let earlier = localHistory.last, let now = snapshot {
+            guard case .saved = await put(earlier, over: now) else { return false }
+            localHistory.removeLast()
+            return true
+        }
         let done = await history("undo")
         if done, !confirmedHistory.isEmpty { confirmedHistory.removeLast() }
         return done
@@ -1797,6 +1848,10 @@ final class DraftEditorViewModel: ObservableObject {
         }
         // Build 23 (audio first): the export needs the full video; it may still be uploading in the
         // background. Wait for it (the editor already plays the iPhone's own copy).
+        while localStage {
+            exportPreparing = LocalFirst.shared.statuses[project.projectID].map(LocalFirstBanner.text) ?? "Uploading your video…"
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
         var loggedVideoWait = false
         while BackgroundVideoUploads.shared.isUploading(project.projectID) {
             if !loggedVideoWait { CutSellDiagnostics.log("export_waiting", ["for": "original_video_upload"]); loggedVideoWait = true }
@@ -1963,13 +2018,23 @@ final class DraftEditorViewModel: ObservableObject {
                 return true
             }
             #endif
+            if localStage {
+                snapshot = DraftSnapshot(projectID: base.projectID, userID: base.userID, revision: base.revision,
+                                         draft: edited, sources: base.sources)
+                confirmedHistory.append(base.draft)
+                if confirmedHistory.count > 20 { confirmedHistory.removeFirst() }
+                undoSteps.append(.draft)
+                redoSteps.removeAll()
+                localRedo = []
+                return true
+            }
             isSaving = true
             let outcome = await put(edited, over: base)
             isSaving = false
             switch outcome {
             case .saved:
                 confirmedHistory.append(base.draft)
-                if confirmedHistory.count > 20 { confirmedHistory.removeFirst() }
+                if confirmedHistory.count > 20 { confirmedHistory.removeFirst(); localHistory = [] }
                 undoSteps.append(.draft)
                 redoSteps.removeAll()
                 return true
@@ -2009,6 +2074,12 @@ final class DraftEditorViewModel: ObservableObject {
 
     /// Undo / redo on the server, with the same quiet reload-and-retry after a 409.
     private func history(_ action: String) async -> Bool {
+        if localStage {
+            guard let base = snapshot, let target = action == "undo" ? confirmedHistory.last : localRedo.popLast() else { return false }
+            if action == "undo" { localRedo.append(base.draft) } else { confirmedHistory.append(base.draft) }
+            snapshot = DraftSnapshot(projectID: base.projectID, userID: base.userID, revision: base.revision, draft: target, sources: base.sources)
+            return true
+        }
         for attempt in 0..<2 {
             guard let base = snapshot else { return false }
             do {

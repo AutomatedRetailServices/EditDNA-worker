@@ -28,6 +28,8 @@ struct CreateFlowView: View {
     @State private var newVideo: NewVideoKind?
     /// Home v3 · "Edit it myself": the gallery picks one video that goes to the editor as it is (free).
     @State private var editMyself = false
+    /// Selly Editor: the video tapped in the gallery, already open in the editor (over the same screen).
+    @State private var quickProject: Project?
     /// Upload on the camera with "+ B-roll" on: the gallery offers photos too.
     @State private var galleryPhotos = false
     @State private var promotingSkip: (() -> Void)?
@@ -217,8 +219,14 @@ struct CreateFlowView: View {
             get: { showingGallery ? GalleryRoute(mode: galleryMode, planAfter: galleryPlanAfter, kind: newVideo, editMyself: editMyself, photos: galleryPhotos) : nil },
             set: { if $0 == nil { showingGallery = false } }
         ), onDismiss: {
+            quickProject = nil
             if let next = jobAfterGallery { jobAfterGallery = nil; launch(next) }
         }) { route in
+            if let quickProject {
+                NavigationStack { DraftEditorView(project: quickProject) }
+                    .environmentObject(appState)
+                    .transition(.opacity)
+            } else {
             GalleryPickerView(
                 onCancel: { showingGallery = false },
                 onCreate: { mode, assets, style, broll in
@@ -229,7 +237,7 @@ struct CreateFlowView: View {
                     showingGallery = false
                 },
                 initialMode: route.mode,
-                pickTitle: route.editMyself ? { _ in L10n.tr("Edit it myself") } : nil,
+                pickTitle: route.editMyself ? { _ in "Selly Editor" } : nil,
                 pickLimit: route.editMyself ? 1 : 10,
                 // Batch and Plan: only the kind she chose (Single = one video; Multiple = 2 to 10, PO 3 Dec).
                 allowedModes: [route.mode],
@@ -243,8 +251,10 @@ struct CreateFlowView: View {
                     jobAfterGallery = next
                     showingGallery = false
                 } : nil,
-                withPhotos: route.photos && route.isFlow
+                withPhotos: route.photos && route.isFlow,
+                onQuick: route.editMyself ? openInEditor : nil
             )
+            }
         }
         .fullScreenCover(item: $job, onDismiss: {
             if reopenGalleryAfterJob {
@@ -337,6 +347,23 @@ struct CreateFlowView: View {
         let open: () -> Void = { if kind == .manyClips { showingGallery = true } else { showingCamera = true } }
         ask(kind == .manyClips ? .upload(.combine) : .record, then: open)
         promotingSkip = open
+    }
+
+    /// Selly Editor: one tap on a video opens it in the editor; it uploads behind (LocalFirst).
+    private func openInEditor(_ asset: PHAsset, say: @escaping @MainActor (String) -> Void) async -> GalleryQuickResult {
+        do {
+            let project = try await LocalFirst.shared.open(asset, appState: appState, say: say)
+            if showingGallery { withAnimation(.easeOut(duration: 0.2)) { quickProject = project } }
+            return .opened
+        } catch GalleryExport.Failure.unsupported {
+            return .problem(.unsupportedMedia)
+        } catch is GalleryExport.Failure {
+            return .problem(.couldNotAdd)
+        } catch is AIConsentError {
+            return .opened
+        } catch {
+            return .message(DraftEditorViewModel.friendly(error))
+        }
     }
 
     private func retake(_ video: LocalVideo) {

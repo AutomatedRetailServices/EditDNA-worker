@@ -208,7 +208,7 @@ struct HomeV3View: View {
             .padding(.top, layout.compact ? 16 : 22)
 
             HStack(spacing: 12) {
-                card("Edit it myself", "Free", image: "HomeV3_edit", pro: false, id: "homeEditMyself", layout, action: onEditMyself)
+                card("Selly Editor", "Free", image: "HomeV3_edit", pro: false, id: "homeEditMyself", layout, action: onEditMyself)
                     .rotating(floating ? 3 : -3)
                 card("Ask Selly", "Any change you want", image: "HomeV3_selly", pro: true, id: "homeAskSelly", layout, action: onAskSelly)
                     .rotating(0)
@@ -227,7 +227,7 @@ struct HomeV3View: View {
     }
 }
 
-/// "Edit it myself" / "Ask Selly": white card, 3D icon, name, one line.
+/// "Selly Editor" (PO 23 Dec, was "Edit it myself") / "Ask Selly": white card, 3D icon, name, one line.
 struct HomeV3Card: View {
     let title: String, phrase: String, image: String
     let pro: Bool
