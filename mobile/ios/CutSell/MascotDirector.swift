@@ -23,6 +23,9 @@ enum MascotClip: String, CaseIterable {
     case selfie = "mascot_v1_06b_selfie.mp4"           // selfie with a product: a tap
     case ready = "mascot_v1_10_ready.mp4"             // looks at the phone, happy: "your video is ready"
 
+    /// PO 24 Dec: lying down, editing on her phone -- the loop of "Selly is cutting your video" (made from nightB).
+    case editing = "mascot_v3_01_editing.mp4"
+
     static var files: [String] { allCases.map(\.rawValue) }
 }
 
@@ -137,12 +140,14 @@ struct MascotStage: UIViewRepresentable {
     /// false = only the loop (the cutting screen); `celebrates` plays the happy clip once, at 100 %.
     var rotates = true
     var celebrates = false
+    /// The clip that repeats underneath (the standing one until this one has been downloaded).
+    var loop = MascotClip.idle
 
     func makeUIView(context: Context) -> StageView {
         let v = StageView()
         v.home = answersTaps
         v.rotates = rotates
-        v.start(assets: assets, opening: opening)
+        v.start(assets: assets, opening: opening, loop: loop)
         if answersTaps { MascotController.shared.stage = v }
         return v
     }
@@ -200,9 +205,9 @@ struct MascotStage: UIViewRepresentable {
             CATransaction.commit()
         }
 
-        func start(assets: [MascotClip: URL], opening: MascotClip) {
+        func start(assets: [MascotClip: URL], opening: MascotClip, loop wanted: MascotClip = .idle) {
             self.assets = assets
-            guard let loop = assets[.idle] else { return }
+            guard let loop = assets[wanted] ?? assets[.idle] else { return }
             let item = AVPlayerItem(asset: AVURLAsset(url: loop))
             looper = AVPlayerLooper(player: basePlayer, templateItem: item)
             observer = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] note in
@@ -309,7 +314,7 @@ extension MascotClip {
     @MainActor static func urls(_ assets: DesignAssetStore) -> [MascotClip: URL]? {
         var out: [MascotClip: URL] = [:]
         for clip in allCases {
-            if let u = assets.url(clip.rawValue) { out[clip] = u } else if clip != .hide { return nil }
+            if let u = assets.url(clip.rawValue) { out[clip] = u } else if clip != .hide && clip != .editing { return nil }
         }
         return out
     }

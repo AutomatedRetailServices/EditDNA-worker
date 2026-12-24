@@ -451,7 +451,7 @@ struct SellyCuttingView: View {
                 LinearGradient(stops: HomeV3View.sky, startPoint: .top, endPoint: .bottom)
                     .frame(width: clip.width, height: clip.height).offset(y: clip.minY)
                 if let mascot = MascotClip.urls(assets) {
-                    MascotStage(assets: mascot, opening: .idle, answersTaps: false, rotates: false, celebrates: !uploading && percent >= 100)
+                    MascotStage(assets: mascot, opening: .idle, answersTaps: false, rotates: false, celebrates: !uploading && percent >= 100, loop: .editing)
                         .frame(width: clip.width, height: clip.height).offset(y: clip.minY)
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }

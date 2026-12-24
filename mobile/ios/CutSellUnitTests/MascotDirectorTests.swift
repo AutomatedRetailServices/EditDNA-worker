@@ -11,8 +11,8 @@ final class MascotDirectorTests: XCTestCase {
     }()
 
     func testClipsAllDifferentFiles() {
-        XCTAssertEqual(MascotClip.allCases.count, 11)
-        XCTAssertEqual(Set(MascotClip.files).count, 11)
+        XCTAssertEqual(MascotClip.allCases.count, 12)
+        XCTAssertEqual(Set(MascotClip.files).count, 12)
         XCTAssertTrue(MascotClip.files.allSatisfy { $0.hasPrefix("mascot_v") && $0.hasSuffix(".mp4") })
     }
 
@@ -75,7 +75,7 @@ final class MascotDirectorTests: XCTestCase {
             if let last = seen.last { XCTAssertNotEqual(last, next.clip) }
             seen.append(next.clip)
         }
-        XCTAssertEqual(Set(seen), Set(MascotClip.allCases).subtracting([.idle, .enter]), "every move plays (the loop is in between)")
+        XCTAssertEqual(Set(seen), Set(MascotClip.allCases).subtracting([.idle, .enter, .editing]), "every move plays (the loop is in between)")
         XCTAssertTrue(MascotDirector.idleNudge <= 2, "only a short breath between moves")
         XCTAssertEqual(MascotDirector.fadesIn, [.enter, .hide, .nightA, .nightB])
     }
