@@ -203,7 +203,7 @@ final class NavV8Tests: XCTestCase {
     /// Create with: the same plain cards, Clean Cut first, an icon for every mode (no robot pictures).
     func testCreateWithOrderAndIcons() {
         XCTAssertEqual(CreateWithMenu.order.first, .create)
-        XCTAssertEqual(Set(CreateWithMenu.order), Set(CreateWithMode.allCases))
+        XCTAssertEqual(Set(CreateWithMenu.order), Set(CreateWithMode.allCases).subtracting([.salesMix]))   // off, PO 24 Dec
         for mode in CreateWithMode.allCases { XCTAssertNotNil(UIImage(named: mode.toolIcon), mode.toolIcon) }
     }
 }
