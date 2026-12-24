@@ -25,7 +25,7 @@ final class NavV2Tests: XCTestCase {
         XCTAssertEqual(lit(.edits), [.edits])
         XCTAssertEqual(lit(.plan), [.plan])
         for tab in [MainTab.shopBoard, .you, .tools] { XCTAssertEqual(lit(tab), [.tools], "\(tab)") }
-        XCTAssertEqual(MainTab.barTabs.map(CSTabBar.title), ["Home", "Videos", "Plan", "Tools"])
+        XCTAssertEqual(MainTab.barTabs.map(CSTabBar.title), ["Home", "Edits", "Plan", "Tools"])
     }
 
     func testAllToolsKeepsEveryFunction() {

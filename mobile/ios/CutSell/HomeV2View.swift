@@ -795,12 +795,6 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
     }
 }
 
-/// The step after the Green screen background screen (the camera or the gallery).
-struct GreenScreenStep: Identifiable {
-    let id = UUID()
-    let run: () -> Void
-}
-
 /// Shared between the tab bar and the home: tapping Create again opens the menu.
 @MainActor
 final class CreateMenuState: ObservableObject {
@@ -818,6 +812,10 @@ final class CreateMenuState: ObservableObject {
     @Published var openGreenScreen = false
     /// Batch and Plan: Single video or Multiple, picked in its menu (over Tools, PO 23 Dec).
     @Published var batchPick: NewVideoKind?
+    /// 24 Dec (PO): a tool opens straight away from Tools (no second home in between); leaving it goes back to Tools.
+    @Published var toolPick: ToolLaunch?
+    var cameFromTools = false
+    enum ToolLaunch: Equatable { case newVideo(NewVideoKind), greenScreen, split }
     /// 24 Dec (PO): touching Plan in the bar opens the same Batch and Plan menu as Tools, over her week.
     @Published var openPlanMenu = false
 
@@ -848,6 +846,7 @@ struct HomeV2View: View {
     /// Home v3 (PO 22 Dec): the "New video" sheet's three cards, and "Edit it myself" (free, nothing cut).
     var onNewVideo: (NewVideoKind) -> Void = { _ in }
     var onEditMyself: () -> Void = {}
+    var onSplit: () -> Void = {}
     /// Design screenshots: the sheet already open.
     var newVideoOpen = false
 
@@ -857,8 +856,6 @@ struct HomeV2View: View {
     @EnvironmentObject private var appState: AppState
     @State private var batchMenu = false
     @State private var voiceOverSoon = false
-    /// Auto-anuncio (Figma 3202:217): the shot list before recording (can be turned off).
-    @State private var shotListNext: GreenScreenStep?
     private var modeChosen: Bool { menu.modeChosen }
     /// 2 Dec (PO): while no mode is picked, Home plays a little show (see `runIdleShow`).
     @State private var idle: IdleStep = .sellyIntro
@@ -953,6 +950,19 @@ struct HomeV2View: View {
             menu.openGreenScreen = false
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { onGreenScreen(false) }
         }
+        .onChange(of: menu.toolPick, initial: true) { _, pick in
+            guard let pick else { return }
+            menu.toolPick = nil
+            menu.modeChosen = false
+            menu.cameFromTools = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                switch pick {
+                case .newVideo(let kind): menu.mode = kind == .broll ? .broll : .create; onNewVideo(kind)
+                case .greenScreen: menu.mode = .greenScreen; onGreenScreen(false)
+                case .split: menu.mode = .clon; onSplit()
+                }
+            }
+        }
         .onChange(of: menu.batchPick, initial: true) { _, kind in
             guard let kind else { return }
             menu.batchPick = nil
@@ -985,17 +995,6 @@ struct HomeV2View: View {
             }
             .presentationDetents([.large])              // 7 Dec (PO): back to the cards
             .presentationDragIndicator(.visible)
-        }
-        .sheet(item: $shotListNext) { step in
-            ShotListSheet(onRecord: {
-                shotListNext = nil
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { step.run() }
-            }, onNeverAgain: {
-                ShotList.hidden = true
-                shotListNext = nil
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { step.run() }
-            })
-            .presentationDetents([.height(693)]).presentationCornerRadius(28)
         }
         .alert(L10n.tr("Voiceover"), isPresented: $voiceOverSoon) {
             Button(L10n.tr("OK"), role: .cancel) {}
@@ -1253,14 +1252,9 @@ struct HomeV2View: View {
             // 7 Dec (PO): Split screen (was Clon) is made only with the CutSell camera, so no Upload.
             cameraButtons(record: { askPromoting(.record) { CreateMenuState.shared.cloneNext = true; onRecord() } }, upload: nil)
         default:
-            cameraButtons(record: { askPromoting(.record) { withShotList(onRecord) } },
+            cameraButtons(record: { askPromoting(.record, onRecord) },
                           upload: { askPromoting(.upload(.single)) { onUpload(.single) } })
         }
-    }
-
-    /// The shot list first (unless she turned it off), then the camera.
-    private func withShotList(_ record: @escaping () -> Void) {
-        if ShotList.hidden { record() } else { shotListNext = GreenScreenStep(run: record) }
     }
 
     /// 16 Dec (PO, Figma 3272:2 / 3272:144): like ChatGPT, one + at the bottom left; it opens a small menu with

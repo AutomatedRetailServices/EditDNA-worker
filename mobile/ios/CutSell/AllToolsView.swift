@@ -13,6 +13,7 @@ struct AllToolsView: View {
     @State private var showKit = false
     @State private var voiceOverSoon = false
     @State private var batchMenu = false
+    @State private var newVideoMenu = false
 
     enum Tool: String, CaseIterable, Identifiable {
         case cleanCut, edits, broll, batchPlan, split, greenScreen, salesMix, shopBoard, myKit, voiceover
@@ -131,6 +132,9 @@ struct AllToolsView: View {
                 }
                 .frame(width: geo.size.width, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
                 .ignoresSafeArea()
+                NewVideoSheet(isOpen: $newVideoMenu, safeBottom: geo.safeAreaInsets.bottom) { launch(.newVideo($0)) }
+                    .frame(width: geo.size.width, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
+                    .ignoresSafeArea()
             }
         }
         .onAppear { if batchMenuAtStart != nil { batchMenu = true } }
@@ -149,13 +153,24 @@ struct AllToolsView: View {
         case .myKit: showKit = true
         case .voiceover: voiceOverSoon = true
         case .batchPlan: searching = false; batchMenu = true
+        case .cleanCut: searching = false; newVideoMenu = true        // the same "New video" sheet as Home
+        case .broll: launch(.newVideo(.broll))                        // the product, then the camera
+        case .greenScreen: launch(.greenScreen)
+        case .split: launch(.split)
+        case .shopBoard: searching = false; selectTab(.shopBoard)
         default:
             guard let mode = tool.mode else { return }
             menu.mode = mode
             menu.modeChosen = true
-            if mode == .greenScreen { menu.openGreenScreen = true }   // the card opens its camera, as in Create with
             selectTab(.create)
         }
+    }
+
+    /// Straight into the tool (PO 24 Dec): Home's flow runs it, without showing a second home first.
+    private func launch(_ pick: CreateMenuState.ToolLaunch) {
+        searching = false
+        menu.toolPick = pick
+        selectTab(.create)
     }
 }
 

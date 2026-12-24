@@ -42,6 +42,9 @@ enum MainTab: String, CaseIterable, Hashable {
     }
 }
 
+/// Selly AI PRO (the chat): nobody has access yet (PO 24 Dec). Turning this on opens it again.
+enum SellyPro { static let open = false }
+
 struct MainTabView: View {
     @State private var tab: MainTab
     @EnvironmentObject private var appState: AppState
@@ -53,6 +56,7 @@ struct MainTabView: View {
     @ObservedObject private var router = AppRouter.shared
     /// A ready cut opened from the "Your cut is ready" banner.
     @State private var openReady: ReadyRoute?
+    @State private var sellyLocked = false
 
     struct ReadyRoute: Identifiable { let id: String }
 
@@ -201,9 +205,15 @@ struct MainTabView: View {
         // A "Time to post" reminder was tapped: Plan opens that day.
         .onChange(of: planWeek.requestedDay) { _, day in if day != nil { tab = .plan } }
         .appColorScheme()
+        .alert(L10n.tr("Selly AI PRO is not available yet"), isPresented: $sellyLocked) {
+            Button(L10n.tr("OK"), role: .cancel) {}
+        } message: { Text(L10n.tr("We will tell you when it opens.")) }
     }
 
     private func select(_ next: MainTab) {
+        if next != .create { CreateMenuState.shared.cameFromTools = false }
+        // 24 Dec (PO): Selly AI PRO is locked for everybody for now.
+        if next == .match, !SellyPro.open { sellyLocked = true; return }
         // Home = the Create tab's start screen: Selly, no mode picked.
         if next == .home { CreateMenuState.shared.goHome(); tab = .create; return }
         tab = next
@@ -266,7 +276,7 @@ struct CSTabBar: View {
     }
     static func title(_ item: MainTab) -> String {
         switch item {
-        case .edits: return "Videos"
+        case .edits: return "Edits"       // PO 24 Dec (was "Videos")
         case .tools: return "Tools"
         default: return item.title
         }

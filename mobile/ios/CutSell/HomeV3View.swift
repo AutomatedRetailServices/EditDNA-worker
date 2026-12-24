@@ -216,7 +216,7 @@ struct HomeV3View: View {
             HStack(spacing: 12) {
                 card("Selly Editor", "Free", image: "HomeV3_edit", pro: false, id: "homeEditMyself", layout, action: onEditMyself)
                     .rotating(floating ? 3 : -3)
-                card("Ask Selly", "Any change you want", image: "HomeV3_selly", pro: true, id: "homeAskSelly", layout, action: onAskSelly)
+                card("Ask Selly", SellyPro.open ? "Any change you want" : "Coming soon", image: "HomeV3_selly", pro: true, id: "homeAskSelly", layout, action: onAskSelly)
                     .rotating(0)
             }
             .padding(.top, layout.compact ? 12 : 14)
@@ -265,7 +265,11 @@ struct HomeV3Card: View {
             .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color(fixed: 0xEDF1F8), lineWidth: 1))
             .overlay(alignment: .topTrailing) {
                 if pro {
-                    Text(verbatim: "PRO").font(CS.jakarta(11, .bold)).foregroundStyle(.white)
+                    HStack(spacing: 4) {
+                        if !SellyPro.open { Image(systemName: "lock.fill").font(.system(size: 9, weight: .bold)) }
+                        Text(verbatim: "PRO").font(CS.jakarta(11, .bold))
+                    }
+                    .foregroundStyle(.white)
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(Color(fixed: 0x0B1020), in: Capsule()).padding(12)
                 }

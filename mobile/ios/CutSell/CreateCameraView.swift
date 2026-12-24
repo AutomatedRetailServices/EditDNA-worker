@@ -63,6 +63,8 @@ struct CreateCameraView: View {
     @State private var countingDown = false
     @State private var railTop: CGFloat = 0
     @State private var showingClone = false
+    /// Opened from Tools › Split screen: ✕ there leaves the camera too (never a second camera behind).
+    @State private var openedForSplit = false
     @State private var cloneVideo: LocalVideo?
     /// "Recording stopped — no voice for 1 min" / "We didn't hear any voice": shown before the video goes on.
     @State private var notice: String?
@@ -131,15 +133,16 @@ struct CreateCameraView: View {
             // Home in Split screen mode (was Clon, 7 Dec) → Record: straight into Split screen.
             if allowsClone, CreateMenuState.shared.cloneNext {
                 CreateMenuState.shared.cloneNext = false
+                openedForSplit = true
                 if !previewMode { camera.stopSession() }
                 showingClone = true
             }
             if prompter.openSheetNext { prompter.openSheetNext = false; editingScript = true }
         }
         .fullScreenCover(isPresented: $showingClone, onDismiss: {
-            if !previewMode { camera.startSession() }
+            if !previewMode, !(openedForSplit && cloneVideo == nil) { camera.startSession() }
             // The Clon video goes on exactly like a recording made here (product, upload, engine).
-            if let video = cloneVideo { cloneVideo = nil; onRecorded(video) }
+            if let video = cloneVideo { cloneVideo = nil; onRecorded(video) } else if openedForSplit { onBack() }
         }) {
             // 7 Dec (PO: "eliminemos clon... ponemos Split/Duet screen"): Split screen instead of Clon.
             SplitFlowView(onClose: { showingClone = false }, onUse: { video in

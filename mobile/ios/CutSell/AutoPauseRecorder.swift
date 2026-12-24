@@ -60,7 +60,7 @@ final class AutoPauseRecorder: NSObject, @unchecked Sendable {
     /// Orientation / mirroring of what is written, like Record.
     func prepareConnections(mirrored: Bool) {
         if let c = videoOutput.connection(with: .video) {
-            if c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }
+            CameraUpright.apply(to: c)
             if c.isVideoStabilizationSupported { c.preferredVideoStabilizationMode = .auto }
             if c.isVideoMirroringSupported {
                 c.automaticallyAdjustsVideoMirroring = false

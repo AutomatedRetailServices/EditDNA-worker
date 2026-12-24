@@ -75,7 +75,7 @@ final class SplitCamera: NSObject, ObservableObject, AVCaptureFileOutputRecordin
                session.canAddInput(input) { session.addInput(input) }
             if session.outputs.isEmpty, session.canAddOutput(output) { session.addOutput(output) }
             if let connection = output.connection(with: .video) {
-                if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
+                CameraUpright.apply(to: connection)
                 if connection.isVideoMirroringSupported { connection.isVideoMirrored = front }
             }
             session.commitConfiguration()

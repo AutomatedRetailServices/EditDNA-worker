@@ -54,4 +54,11 @@ final class VideoProductTests: XCTestCase {
         queue.deleted(projectID: "test-b")
         XCTAssertFalse(queue.bulkGroups.contains { $0.id == "test-delete" })
     }
+
+    /// PO 24 Dec (iPhone 17): its front camera is mounted upright (0°), the others need a quarter turn.
+    func testCameraTurn() {
+        XCTAssertEqual(CameraUpright.angle(uprightSensor: true), 0)
+        XCTAssertEqual(CameraUpright.angle(uprightSensor: false), 90)
+        XCTAssertFalse(CameraUpright.isMountedUpright(nil))
+    }
 }

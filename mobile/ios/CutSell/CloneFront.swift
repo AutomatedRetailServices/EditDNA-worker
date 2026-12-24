@@ -90,7 +90,7 @@ final class CloneFrontCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDele
         // Upright portrait, NOT mirrored: the saved takes show the real you (text reads the right way);
         // only the preview on screen is mirrored, like every selfie camera.
         if let connection = videoOut.connection(with: .video) {
-            if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
+            CameraUpright.apply(to: connection)
             if connection.isVideoMirroringSupported {
                 connection.automaticallyAdjustsVideoMirroring = false
                 connection.isVideoMirrored = false

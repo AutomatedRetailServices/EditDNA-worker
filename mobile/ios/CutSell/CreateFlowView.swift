@@ -82,6 +82,7 @@ struct CreateFlowView: View {
                 onGreenScreen: { upload in greenScreenCamera = GreenScreenLaunch(upload: upload) },
                 onBatchPlan: { kind in newVideo = nil; editMyself = false; galleryPhotos = false; galleryMode = kind; galleryPlanAfter = true; showingGallery = true },
                 onNewVideo: openNewVideo,
+                onSplit: { ask(.record) { CreateMenuState.shared.cloneNext = true; newVideo = nil; editMyself = false; galleryMode = .single; galleryPlanAfter = false; showingCamera = true } },
                 onEditMyself: { newVideo = nil; editMyself = true; galleryMode = .single; galleryPlanAfter = false; showingGallery = true }
             )
             .onChange(of: router.pending) { _, destination in openFromGuide(destination) }
@@ -116,7 +117,7 @@ struct CreateFlowView: View {
                         promoting = nil
                         promotingThen = nil
                         promotingSkip = nil
-                        skip?()
+                        if let skip { skip() } else { leaveTool() }
                     })
                     .transition(.opacity)
                     .zIndex(5)
@@ -138,7 +139,7 @@ struct CreateFlowView: View {
             showingGallery = true
         }
         .fullScreenCover(item: $greenScreenCamera, onDismiss: {
-            if let next = jobAfterGreenScreen { jobAfterGreenScreen = nil; launch(next) }
+            if let next = jobAfterGreenScreen { jobAfterGreenScreen = nil; launch(next) } else { leaveTool() }
         }) { opened in
             GreenScreenCameraView(onClose: { greenScreenCamera = nil }, onDone: { video, pick in
                 // The whole video, no automatic cut and no captions (free): the clone path with one layer.
@@ -175,7 +176,7 @@ struct CreateFlowView: View {
             switch afterCamera {
             case .gallery: showingGallery = true
             case .job(let next): launch(next)
-            case nil: break
+            case nil: leaveTool()
             }
             afterCamera = nil
             recorded = nil
@@ -220,7 +221,7 @@ struct CreateFlowView: View {
             set: { if $0 == nil { showingGallery = false } }
         ), onDismiss: {
             quickProject = nil
-            if let next = jobAfterGallery { jobAfterGallery = nil; launch(next) }
+            if let next = jobAfterGallery { jobAfterGallery = nil; launch(next) } else { leaveTool() }
         }) { route in
             galleryCover(route)
         }
@@ -402,7 +403,15 @@ struct CreateFlowView: View {
         }
     }
 
+    /// ✕ in a tool opened from Tools: back to Tools (once).
+    private func leaveTool() {
+        guard CreateMenuState.shared.cameFromTools else { return }
+        CreateMenuState.shared.cameFromTools = false
+        selectTab(.tools)
+    }
+
     private func launch(_ newJob: CreateJob) {
+        CreateMenuState.shared.cameFromTools = false
         // Build 24: a job chosen while another one is still uploading waits its turn ("Queued").
         if submitter.isSubmitting || job != nil {
             Task { @MainActor in

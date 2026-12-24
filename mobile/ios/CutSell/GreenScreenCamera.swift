@@ -37,6 +37,9 @@ final class GreenScreenCamera: NSObject, ObservableObject {
     nonisolated(unsafe) private var sessionStarted = false
     nonisolated(unsafe) private var recordURL: URL?
     nonisolated(unsafe) private var busy = false
+    /// The turn that makes this camera's picture portrait (0 on the iPhone 17's front camera, 90 on the rest).
+    nonisolated(unsafe) private var portraitAngle: CGFloat = 90
+    nonisolated(unsafe) private var sideways = 0
     /// PO 21 Dec ("graba lento, atrabajada, sale de lado"): the live picture is drawn on its own queue, so the camera
     /// queue only records (no dropped frames in the video); one reused Vision request keeps the outline steady.
     nonisolated private let drawQueue = DispatchQueue(label: "ai.cutsell.greenscreen.draw", qos: .userInteractive)
@@ -66,6 +69,8 @@ final class GreenScreenCamera: NSObject, ObservableObject {
                 }
                 session.addInput(input)
                 videoInput = input
+                portraitAngle = CameraUpright.angle(uprightSensor: CameraUpright.isMountedUpright(device))
+                sideways = 0
                 if !session.inputs.contains(where: { ($0 as? AVCaptureDeviceInput)?.device.hasMediaType(.audio) == true }),
                    let mic = AVCaptureDevice.default(for: .audio), let micInput = try? AVCaptureDeviceInput(device: mic),
                    session.canAddInput(micInput) {
@@ -82,7 +87,7 @@ final class GreenScreenCamera: NSObject, ObservableObject {
                     session.addOutput(audioOutput)
                 }
                 if let connection = videoOutput.connection(with: .video) {
-                    if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }   // portrait
+                    if connection.isVideoRotationAngleSupported(portraitAngle) { connection.videoRotationAngle = portraitAngle }
                     if connection.isVideoMirroringSupported {
                         connection.automaticallyAdjustsVideoMirroring = false
                         connection.isVideoMirrored = false
@@ -180,7 +185,15 @@ extension GreenScreenCamera: AVCaptureVideoDataOutputSampleBufferDelegate, AVCap
         }
         guard let buffer = CMSampleBufferGetImageBuffer(sample) else { return }
         // Always upright (portrait): the rotation can be lost when the camera is switched or the session restarts.
-        if connection.videoRotationAngle != 90, connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
+        if connection.videoRotationAngle != portraitAngle, connection.isVideoRotationAngleSupported(portraitAngle) {
+            connection.videoRotationAngle = portraitAngle
+        }
+        // A camera that keeps arriving sideways with the turn applied is mounted the other way: use the other turn.
+        if CVPixelBufferGetWidth(buffer) > CVPixelBufferGetHeight(buffer) {
+            sideways += 1
+            if sideways == 6, !sessionStarted { portraitAngle = portraitAngle == 90 ? 0 : 90 }
+            if sideways <= 12, !sessionStarted { return }        // not shown and not recorded until it is upright
+        }
         if writer != nil {
             if !sessionStarted { startWriter(with: buffer, at: time) }
             if sessionStarted, let input = writerVideo, input.isReadyForMoreMediaData { input.append(sample) }
