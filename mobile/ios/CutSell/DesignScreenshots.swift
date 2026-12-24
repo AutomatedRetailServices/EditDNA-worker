@@ -44,6 +44,19 @@ struct DesignScreenshotRoot: View {
     @StateObject private var appState = AppState()
     @StateObject private var notificationCenter = NotificationCenterModel()
 
+    /// A Batch of four: one with its product, one Selly doubts about, one waiting to upload, one without a voice.
+    private static func sampleBatch() {
+        let queue = ProcessingQueue.shared
+        guard queue.items.isEmpty else { return }
+        let ids = queue.add([("1DF48956-76BB-4ABB-9511.mov", 16), ("v14044g50000dcfa49fog65lkt2.mp4", 21),
+                             ("v14044g50000dc8a64vog.mp4", 36), ("IMG_2201.MOV", 24)], group: "design")
+        let projects = sampleProjects
+        queue.update(ids[0], projectID: projects.first?.projectID, state: .ready)
+        queue.update(ids[1], projectID: projects.last?.projectID, state: .ready)
+        queue.update(ids[2], state: .processing(40))
+        queue.update(ids[3], state: .failed(ProcessingQueue.noSpeech))
+    }
+
     private static let durations: [Double] = [5, 12, 10, 8, 15, 7, 14, 11, 9, 20, 6, 13]
 
     var body: some View {
@@ -55,7 +68,7 @@ struct DesignScreenshotRoot: View {
             .appColorScheme()
             .onAppear {
                 appState.isBootstrapping = false
-                if ["edits", "hub", "edits_products", "plan", "you", "edits_ready", "edits_scrolled", "assign", "promoting_sheet", "promoting_bulk", "you_stats",
+                if ["edits", "hub", "edits_products", "plan", "you", "edits_ready", "edits_scrolled", "batch_products", "batch_products_mark", "assign", "promoting_sheet", "promoting_bulk", "you_stats",
                     "product_detail"].contains(screen) { appState.projects = Self.sampleProjects }
             }
     }
@@ -110,6 +123,8 @@ struct DesignScreenshotRoot: View {
                 BulkStartedSheet(count: 4, onGoToEdits: {}, onStay: {})
             }
             .ignoresSafeArea(edges: .bottom)
+        case "batch_products", "batch_products_mark":
+            ProjectsView(initialTab: .processing, previewMarking: screen == "batch_products_mark").onAppear { Self.sampleBatch() }
         case "edits_scrolled":
             ProjectsView(initialTab: .ready).defaultScrollAnchor(.bottom)
         case "edits_ready":

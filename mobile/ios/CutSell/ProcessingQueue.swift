@@ -37,6 +37,20 @@ final class ProcessingQueue: ObservableObject {
     }
 
     @Published private(set) var items: [Item] = []
+    /// Products chosen for videos that have no project yet (a Batch uploads one by one): placed when they get it.
+    @Published private(set) var products: [UUID: PromotingChoice.Pick] = [:]
+
+    func setProduct(_ pick: PromotingChoice.Pick, for ids: [UUID]) {
+        for id in ids {
+            products[id] = pick
+            if let project = items.first(where: { $0.id == id })?.projectID { placeProduct(id, project) }   // it got its project meanwhile
+        }
+    }
+
+    private func placeProduct(_ id: UUID, _ projectID: String) {
+        guard let pick = products[id] else { return }
+        Task { PromotingChoice.place(projectID: projectID, pick: pick, session: await APIClient.shared.session) }
+    }
     /// "<name> is ready · View" (bottom notice, Figma 1134:3027).
     @Published var readyToast: (projectID: String, name: String)?
     /// 23 Oct: "Your 10 videos are ready ✨" / "9 ready, 1 needs attention" -- one notice for a whole Bulk.
@@ -107,6 +121,7 @@ final class ProcessingQueue: ObservableObject {
                 GroupNotify.replacePlaceholder(group, itemID: item.id)
                 GroupNotify.link(group, projectID: projectID)
             }
+            if item.projectID != projectID { ProductNaming.watch([projectID]); placeProduct(id, projectID) }
             item.projectID = projectID
         }
         if let state { item.state = state }
@@ -250,6 +265,20 @@ struct QueueRowView: View {
     let order: Int
     let row: ProcessingQueue.Row
     var onRetry: () -> Void = {}
+    /// The name shown (a product, "Video 2"); nil = the row's own.
+    var name: String? = nil
+    /// The video's product and what its button does; nil = no product button.
+    var product: VideoProduct? = nil
+    var onProduct: () -> Void = {}
+    var onConfirmProduct: () -> Void = {}
+
+    private var brandPrefix: String {
+        if case .chosen(let brand, _)? = product, !brand.isEmpty { return brand + " · " }
+        return ""
+    }
+    @ViewBuilder private var productTag: some View {
+        if let product { VideoProductTag(state: product, onChoose: onProduct, onConfirm: onConfirmProduct) }
+    }
 
     private var failed: Bool { if case .failed = row.state { return true }; return false }
     /// Really failed (it has Retry): only these rows are red. A video without a voice is not an error (PO 24 Oct).
@@ -268,7 +297,7 @@ struct QueueRowView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .padding(.leading, 10)
             VStack(alignment: .leading, spacing: 0) {
-                Text(row.name)
+                Text(name ?? row.name)
                     .font(CS.inter(14, .bold))
                     .foregroundStyle(CS.wiInk)
                     .lineLimit(1)
@@ -282,7 +311,11 @@ struct QueueRowView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 4)
                         .accessibilityIdentifier("queueRowNoSpeech")
-                    if let id = row.projectID { BrollSaveButton(projectID: id).padding(.top, 8) }
+                    HStack(alignment: .top, spacing: 6) {
+                        productTag
+                        if let id = row.projectID { BrollSaveButton(projectID: id) }
+                    }
+                    .padding(.top, 8)
                 } else {
                 HStack(spacing: 0) {
                     let time = row.slow ? "" : Self.clock(row.duration)
@@ -292,7 +325,7 @@ struct QueueRowView: View {
                             .font(CS.inter(12, .medium))
                             .accessibilityIdentifier("queueRowSlow")
                     } else {
-                        Text(verbatim: time)
+                        Text(verbatim: brandPrefix + time)
                             .font(CS.inter(12, .medium))
                             .foregroundStyle(CS.wiSecondary)
                             .accessibilityIdentifier("queueRowDuration")
@@ -304,6 +337,7 @@ struct QueueRowView: View {
                 }
                 .lineLimit(1).minimumScaleFactor(0.75)
                 .padding(.top, 4)
+                if !alert { productTag.padding(.top, 8) }
                 }
                 if let fraction = progress {
                     GeometryReader { proxy in
@@ -323,7 +357,7 @@ struct QueueRowView: View {
         }
         .padding(.leading, 13)
         .padding(.trailing, 13)
-        .padding(.vertical, isNoSpeech ? 12 : 0)
+        .padding(.vertical, isNoSpeech || product != nil ? 12 : 0)
         .frame(minHeight: 84)
         .wiCard(fill: alert ? CS.wiErrorBg : CS.wiCard, border: alert ? Color(fixed: 0xF6C9CB) : CS.wiBorder, shadow: false)
         .accessibilityElement(children: .contain)
@@ -455,16 +489,26 @@ private struct SpinningIcon: View {
 struct BulkGroupHeader: View {
     let total: Int
     let ready: Int
+    /// "Add products" / "Cancel" (24 Dec); nil = every video has its product.
+    var button: String? = nil
+    var action: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(L10n.tr("Bulk · \(total) videos"))
-                    .font(CS.cardTitle).foregroundStyle(CS.wiInk)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L10n.tr("Batch · \(total) videos"))
+                        .font(CS.cardTitle).foregroundStyle(CS.wiInk)
+                    Text(L10n.tr("\(ready) of \(total) ready"))
+                        .font(CS.inter(12, .medium)).foregroundStyle(CS.wiSecondary)
+                        .accessibilityIdentifier("bulkGroupReady")
+                }
                 Spacer()
-                Text(L10n.tr("\(ready) of \(total) ready"))
-                    .font(CS.inter(12, .semibold)).foregroundStyle(CS.accent)
-                    .accessibilityIdentifier("bulkGroupReady")
+                if let button {
+                    Button(action: action) { Text(L10n.tr(button)).font(CS.inter(14, .bold)).foregroundStyle(CS.accent).frame(minHeight: 36) }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("bulkAddProducts")
+                }
             }
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {

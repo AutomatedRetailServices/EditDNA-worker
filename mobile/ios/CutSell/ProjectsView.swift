@@ -25,6 +25,8 @@ struct ProjectsView: View {
     var selectTab: (MainTab) -> Void = { _ in }
     /// Opens on this filter (design screenshots).
     var initialTab: EditsTab? = nil
+    /// Design screenshots only: opens marking the videos that share a product.
+    var previewMarking = false
 
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var notificationCenter: NotificationCenterModel
@@ -41,6 +43,9 @@ struct ProjectsView: View {
     @ObservedObject private var catalog = CatalogStore.shared
     @ObservedObject private var mixCenter = MixCenter.shared
     @State private var assigning: AssignRequest?
+    /// Processing: marking the videos that share a product (row ids).
+    @State private var markingProduct = false
+    @State private var marked: Set<String> = []
     /// PO 25 Oct: pick several videos by hand (in order) and send them to Plan.
     @State private var selecting = false
     @State private var picked: [String] = []
@@ -136,7 +141,7 @@ struct ProjectsView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         header
                         WIScreenTitle(title: "Edits",
-                                      subtitle: selectedTab == .processing ? "Cuts being edited now. You can leave the app."
+                                      subtitle: selectedTab == .processing ? (markingProduct ? "Pick the ones with the same product." : "Cuts being edited now. You can leave the app.")
                                         : selectedTab == .products ? "Your cuts, organized by brand and product."
                                         : "Your saved cuts, ready to review or share.")
                             .padding(.top, 2)
@@ -234,7 +239,7 @@ struct ProjectsView: View {
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
                     if selecting && !picked.isEmpty { addToPlanBar }
-                    CSTabBar(current: .edits, select: selectTab)
+                    if markingProduct && selectedTab == .processing { chooseProductBar } else { CSTabBar(current: .edits, select: selectTab) }
                 }
             }
             .sheet(item: Binding(get: { schedulingOne.map { PlanPickID(id: $0) } }, set: { schedulingOne = $0?.id })) { item in
@@ -247,7 +252,7 @@ struct ProjectsView: View {
                 .presentationDetents([.large])
                 .presentationBackground(CS.wiPage)
             }
-            .onChange(of: selectedTab) { _, _ in selecting = false; picked = [] }
+            .onChange(of: selectedTab) { _, _ in selecting = false; picked = []; markingProduct = false; marked = [] }
             .navigationDestination(for: Project.self) { project in
                 ProjectDetailView(project: project)
             }
@@ -274,13 +279,20 @@ struct ProjectsView: View {
                 selectedTab = .processing
                 if let product = mix.productID, !mix.isActive { mixRoute = ProductRoute(productID: product, mixID: mix.mixID) }
             }
-            .sheet(item: $assigning, onDismiss: { Task { await refreshCatalog() } }) { request in
+            .sheet(item: $assigning, onDismiss: { markingProduct = false; marked = []; Task { await refreshCatalog() } }) { request in
                 AssignProductSheet(request: request)
                     .environmentObject(appState)
                     .presentationDetents([.height(560), .large])
                     .presentationBackground(CS.wiPage)
             }
             .task(id: selectedTab) { if selectedTab == .products { await refreshCatalog() } }
+            // Selly names the product right after each cut: ask again when one is ready, and once more a little later.
+            .task(id: finishedCount) {
+                guard finishedCount > 0 else { return }
+                await refreshCatalog()
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
+                if !Task.isCancelled { await refreshCatalog() }
+            }
             .sheet(item: $resumeCut) { pending in
                 NewCutView(pending: pending)
                     .environmentObject(appState)
@@ -298,6 +310,12 @@ struct ProjectsView: View {
             .onReceive(tracker.$cuts.dropFirst()) { _ in Task { await refreshPendingCuts() } }
             // "Go to Edits" (Bulk sheet / Processing screen) opens on Processing.
             .onAppear { if let initialTab { selectedTab = initialTab }; takeRequestedFilter() }
+            .task {
+                guard previewMarking else { return }
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                markingProduct = true
+                marked = Set(focusedRows.filter { product(of: $0) == .none }.map(\.id))
+            }
             .onChange(of: queue.requestedEditsFilter) { _, _ in takeRequestedFilter() }
             // The last cut finished: Processing disappears, Ready shows it.
             .onChange(of: processingRows.isEmpty && mixCenter.active.isEmpty) { _, empty in
@@ -330,6 +348,49 @@ struct ProjectsView: View {
 
     private func refreshCatalog() async {
         await catalog.refresh(session: appState.session, projects: appState.projects)
+        await ProductNaming.sync(appState: appState)
+    }
+
+    // MARK: The product of each video (24 Dec)
+
+    private var finishedCount: Int { queue.items.filter { $0.state == .ready }.count + appState.projects.filter { $0.state == "draft_ready" }.count }
+
+    private func product(of row: ProcessingQueue.Row) -> VideoProduct {
+        VideoProduct.of(projectID: row.projectID, pick: row.itemID.flatMap { queue.products[$0] }, overview: catalog.overview)
+    }
+
+    /// A video already known by the server is placed now; one still waiting to upload keeps the choice.
+    private func request(_ rows: [ProcessingQueue.Row], suggestion: CatalogSuggestion? = nil) -> AssignRequest {
+        // A choice made before the upload also stays with its item, so the new one replaces it there too.
+        AssignRequest(projectIDs: rows.compactMap { row in row.itemID.flatMap { queue.products[$0] } == nil ? row.projectID : nil },
+                      suggestion: suggestion,
+                      itemIDs: rows.compactMap { row in row.projectID == nil || row.itemID.flatMap { queue.products[$0] } != nil ? row.itemID : nil },
+                      saves: true)
+    }
+
+    private func confirm(_ row: ProcessingQueue.Row, brand: String, product: String) {
+        guard let id = row.projectID else { return }
+        Task {
+            do {
+                try await catalog.assign([id], brand: brand, product: product, session: appState.session, projects: appState.projects)
+                ProductNaming.watch([id])
+                await ProductNaming.sync(appState: appState)
+            } catch { errorMessage = "Couldn’t save the product. Please try again." }
+        }
+    }
+
+    private var chooseProductBar: some View {
+        Button {
+            assigning = request(focusedRows.filter { marked.contains($0.id) })
+        } label: {
+            Text(L10n.tr("Choose product · \(marked.count) video\(marked.count == 1 ? "" : "s")"))
+                .font(CS.inter(16, .semibold)).foregroundStyle(Color(fixed: 0xFFFFFF))
+                .frame(maxWidth: .infinity).frame(height: 54).softPuff(.blue, in: Capsule())
+        }
+        .buttonStyle(BubblePress())
+        .disabled(marked.isEmpty).opacity(marked.isEmpty ? 0.5 : 1)
+        .padding(.horizontal, 20).padding(.bottom, 8)
+        .accessibilityIdentifier("chooseProduct")
     }
 
     private func takeRequestedFilter() {
@@ -355,12 +416,18 @@ struct ProjectsView: View {
 
     /// Figma 1134:2825-2884: "In order", the rows, and the note.
     private var processingList: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let rows = focusedRows
+        let products = rows.map(product(of:))
+        let names = ProductNaming.rowNames(zip(rows, products).map { row, product in
+            if case .chosen(_, let name) = product { return (row.name, name) }
+            return (row.name, nil)
+        })
+        return VStack(alignment: .leading, spacing: 0) {
             WISectionTitle(title: "In order", note: onlyGroups ? nil : "Each one moves to Ready when it’s done")
                 .padding(.top, 20)
             if let focus = queue.focus {
                 HStack {
-                    Text(L10n.tr(mixCenter.mixes.contains { $0.mixID == focus } ? "Showing this Sales Mix" : "Showing this Bulk"))
+                    Text(L10n.tr(mixCenter.mixes.contains { $0.mixID == focus } ? "Showing this Sales Mix" : "Showing this Batch"))
                         .font(CS.inter(12, .semibold)).foregroundStyle(CS.wiSecondary)
                     Spacer()
                     Button(L10n.tr("Show all")) { queue.focus = nil }
@@ -382,12 +449,21 @@ struct ProjectsView: View {
                         if let product = mix.productID { mixRoute = ProductRoute(productID: product, mixID: mix.mixID) }
                     }
                 }
-                ForEach(Array(focusedRows.enumerated()), id: \.element.id) { index, row in
-                    if let group = row.group, index == 0 || focusedRows[index - 1].group != group,
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    if let group = row.group, index == 0 || rows[index - 1].group != group,
                        let bulk = queue.bulk(of: row.itemID) {
-                        BulkGroupHeader(total: bulk.group.total, ready: bulk.ready)
+                        let missing = zip(rows, products).contains { $0.group == group && !$1.isChosen }
+                        BulkGroupHeader(total: bulk.group.total, ready: bulk.ready,
+                                        button: markingProduct ? "Cancel" : missing ? "Add products" : nil) {
+                            markingProduct.toggle()
+                            marked = []
+                        }
                     }
-                    processingRow(index + 1, row)
+                    if markingProduct {
+                        markRow(index + 1, row, name: names[index], product: products[index])
+                    } else {
+                        processingRow(index + 1, row, name: names[index], product: products[index])
+                    }
                 }
             }
             .padding(.top, 12)
@@ -401,8 +477,34 @@ struct ProjectsView: View {
         .accessibilityIdentifier("editsProcessingList")
     }
 
+    private func markRow(_ order: Int, _ row: ProcessingQueue.Row, name: String, product: VideoProduct) -> some View {
+        let on = marked.contains(row.id)
+        return Button {
+            if on { marked.remove(row.id) } else { marked.insert(row.id) }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 24, weight: on ? .semibold : .regular))
+                    .foregroundStyle(on ? CS.accent : Color(fixed: 0xC9CFDA))
+                QueueRowView(order: order, row: row, name: name, product: product)
+                    .allowsHitTesting(false)
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(CS.accent, lineWidth: on ? 2 : 0))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("markProductRow")
+    }
+
     @ViewBuilder
-    private func processingRow(_ order: Int, _ row: ProcessingQueue.Row) -> some View {
+    private func processingRow(_ order: Int, _ row: ProcessingQueue.Row, name: String, product: VideoProduct) -> some View {
+        let choose: () -> Void = {
+            if case .suggested(let brand, let name) = product {
+                assigning = request([row], suggestion: CatalogSuggestion(brand: brand, product: name, category: nil, confidence: nil))
+            } else { assigning = request([row]) }
+        }
+        let accept: () -> Void = { if case .suggested(let brand, let name) = product { confirm(row, brand: brand, product: name) } }
         let retry: () -> Void = {
             if let item = row.itemID, queue.canRetry(item) {
                 queue.retry(item)                                   // the upload stopped: sent again from this iPhone
@@ -417,10 +519,12 @@ struct ProjectsView: View {
         }
         if let id = row.projectID, let project = appState.projects.first(where: { $0.projectID == id }),
            pendingCuts.first(where: { $0.projectID == id }) == nil {
-            NavigationLink(value: project) { QueueRowView(order: order, row: row, onRetry: retry) }
+            NavigationLink(value: project) {
+                QueueRowView(order: order, row: row, onRetry: retry, name: name, product: product, onProduct: choose, onConfirmProduct: accept)
+            }
                 .buttonStyle(.plain)
         } else {
-            QueueRowView(order: order, row: row, onRetry: retry)
+            QueueRowView(order: order, row: row, onRetry: retry, name: name, product: product, onProduct: choose, onConfirmProduct: accept)
         }
     }
 
@@ -499,6 +603,22 @@ struct ProjectsView: View {
 
     /// "Add to Plan · N": Plan my week with them chosen, in her order (where the network, days and times are set).
     private var addToPlanBar: some View {
+        HStack(spacing: 10) {
+            // 24 Dec: the same product for several ready videos.
+            Button { assigning = AssignRequest(projectIDs: picked, suggestion: nil, saves: true) } label: {
+                Text(L10n.tr("+ Product")).font(CS.inter(15, .semibold)).foregroundStyle(CS.accent)
+                    .padding(.horizontal, 18).frame(height: 50)
+                    .background(Color(fixed: 0xFFFFFF), in: Capsule())
+                    .overlay(Capsule().stroke(CS.accent, lineWidth: 1.5))
+            }
+            .buttonStyle(BubblePress())
+            .accessibilityIdentifier("editsPickedProduct")
+            planButton
+        }
+        .padding(.horizontal, 20)
+    }
+
+    private var planButton: some View {
         Button {
             // PO 26 Oct: one door for every video (1 or many, Single, Bulk or Mix): Plan my week, already chosen.
             PlanWeekStore.shared.preselect = picked
@@ -511,7 +631,6 @@ struct ProjectsView: View {
                 .frame(maxWidth: .infinity).frame(height: 50).softPuff(.blue, in: Capsule())
         }
         .buttonStyle(BubblePress())
-        .padding(.horizontal, 20)
         .accessibilityIdentifier("editsAddToPlan")
     }
 

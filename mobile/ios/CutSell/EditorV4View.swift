@@ -757,6 +757,9 @@ struct EditorV4View: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("editorTitle")
+                if !model.localStage {
+                    EditorProductChip(projectID: project.projectID) { displayTitle = $0 }
+                }
             }
             Spacer(minLength: 0)
             VStack(alignment: .center, spacing: 7) {

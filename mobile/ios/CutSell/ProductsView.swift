@@ -716,6 +716,10 @@ struct AssignRequest: Identifiable {
     let id = UUID()
     let projectIDs: [String]
     let suggestion: CatalogSuggestion?
+    /// Videos of a Batch that have not started to upload: the product waits for them.
+    var itemIDs: [UUID] = []
+    /// From a video's own product button (24 Dec): the button says Save, and the video takes the product's name.
+    var saves = false
 }
 
 struct AssignProductSheet: View {
@@ -730,7 +734,7 @@ struct AssignProductSheet: View {
     @State private var working = false
     @State private var errorMessage: String?
 
-    private var count: Int { request.projectIDs.count }
+    private var count: Int { request.projectIDs.count + request.itemIDs.count }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -796,7 +800,7 @@ struct AssignProductSheet: View {
             Button { Task { await move(productID: chosen) } } label: {
                 Group {
                     if working { ProgressView().tint(.white) } else {
-                        Text(L10n.tr("Move \(count) video\(count == 1 ? "" : "s")")).font(CS.inter(16, .bold)).foregroundStyle(.white)
+                        Text(L10n.tr(request.saves ? "Save" : "Move \(count) video\(count == 1 ? "" : "s")")).font(CS.inter(16, .bold)).foregroundStyle(.white)
                     }
                 }
                 .frame(maxWidth: .infinity).frame(height: 52)
@@ -814,7 +818,7 @@ struct AssignProductSheet: View {
         .alert(L10n.tr("New brand or product"), isPresented: $addingNew) {
             TextField(L10n.tr("Brand (e.g. CeraVe)"), text: $newBrand).accessibilityIdentifier("assignNewBrand")
             TextField(L10n.tr("Product (e.g. Hydrating Cleanser)"), text: $newProduct).accessibilityIdentifier("assignNewProduct")
-            Button(L10n.tr("Move here")) { Task { await move(brand: newBrand, product: newProduct) } }
+            Button(L10n.tr(request.saves ? "Save" : "Move here")) { Task { await move(brand: newBrand, product: newProduct) } }
             Button(L10n.tr("Cancel"), role: .cancel) {}
         }
         .alert(L10n.tr("CutSell"), isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
@@ -828,9 +832,17 @@ struct AssignProductSheet: View {
         working = true
         defer { working = false }
         do {
-            try await store.assign(request.projectIDs, productID: productID, brand: brand,
-                                   product: (product ?? "").isEmpty ? brand : product,
-                                   session: appState.session, projects: appState.projects)
+            var brandName = brand ?? "", productName = (product ?? "").isEmpty ? brandName : (product ?? "")
+            if let productID, let known = store.allProducts.first(where: { $0.product.productID == productID }) {
+                brandName = known.brand.name; productName = known.product.name
+            }
+            if !request.projectIDs.isEmpty {
+                try await store.assign(request.projectIDs, productID: productID, brand: productID == nil ? brandName : nil,
+                                       product: productID == nil ? productName : nil,
+                                       session: appState.session, projects: appState.projects)
+                if request.saves { ProductNaming.watch(request.projectIDs) }
+            }
+            ProcessingQueue.shared.setProduct(.init(productID: productID, brand: brandName, product: productName), for: request.itemIDs)
             dismiss()
         } catch {
             errorMessage = "Couldn’t move the videos. Please try again."
