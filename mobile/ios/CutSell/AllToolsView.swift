@@ -4,6 +4,11 @@ import SwiftUI
 /// back as it was; the ones she already made keep showing in her videos.
 enum SalesMixFeature { static let visible = false }
 
+/// 24 Dec (PO: "vamos a sacarlo de todas las pantallas hasta nuevo aviso"): Split screen is off everywhere (Tools, the
+/// Create menu, the camera). Its screens stay, so turning this on brings it back. Cutting a clip ("Split" in the
+/// editor) is another thing and stays.
+enum SplitScreenFeature { static let visible = false }
+
 /// All tools (PO 13 Dec 2026, Figma Nav v2 3256:316): every function in cards, two per row, like ChatGPT's grid.
 /// Each card opens exactly what it opened before (the Create menu modes, Edits, My kit); the ⚙ opens Profile.
 struct AllToolsView: View {
@@ -18,7 +23,7 @@ struct AllToolsView: View {
     enum Tool: String, CaseIterable, Identifiable {
         case cleanCut, edits, broll, batchPlan, split, greenScreen, salesMix, shopBoard, myKit, voiceover
         static let allCases: [Tool] = [.cleanCut, .edits, .broll, .batchPlan, .split, .greenScreen, .salesMix, .shopBoard, .myKit, .voiceover]
-            .filter { $0 != .salesMix || SalesMixFeature.visible }
+            .filter { ($0 != .salesMix || SalesMixFeature.visible) && ($0 != .split || SplitScreenFeature.visible) }
         var id: String { rawValue }
 
         var mode: CreateWithMode? {

@@ -30,7 +30,7 @@ final class NavV2Tests: XCTestCase {
 
     func testAllToolsKeepsEveryFunction() {
         let modes = Set(AllToolsView.Tool.allCases.compactMap(\.mode))
-        XCTAssertEqual(modes, Set(CreateWithMode.allCases).subtracting([.salesMix]))   // Sales Mix is off (PO 24 Dec)
+        XCTAssertEqual(modes, Set(CreateWithMode.allCases).subtracting([.salesMix, .clon]))   // Sales Mix is off (PO 24 Dec)
         XCTAssertEqual(AllToolsView.Tool.cleanCut.tag, "START HERE")
         XCTAssertEqual(AllToolsView.Tool.voiceover.tag, "SOON")
         XCTAssertTrue(AllToolsView.Tool.allCases.contains(.edits))
@@ -203,7 +203,7 @@ final class NavV8Tests: XCTestCase {
     /// Create with: the same plain cards, Clean Cut first, an icon for every mode (no robot pictures).
     func testCreateWithOrderAndIcons() {
         XCTAssertEqual(CreateWithMenu.order.first, .create)
-        XCTAssertEqual(Set(CreateWithMenu.order), Set(CreateWithMode.allCases).subtracting([.salesMix]))   // off, PO 24 Dec
+        XCTAssertEqual(Set(CreateWithMenu.order), Set(CreateWithMode.allCases).subtracting([.salesMix, .clon]))   // off, PO 24 Dec
         for mode in CreateWithMode.allCases { XCTAssertNotNil(UIImage(named: mode.toolIcon), mode.toolIcon) }
     }
 }

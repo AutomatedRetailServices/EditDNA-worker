@@ -777,7 +777,7 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
         }
     }
     static let menuGrid: [CreateWithMode] = ([.broll, .weekPlan, .greenScreen, .salesMix, .shopBoard, .clon, .voiceover] as [CreateWithMode])   // 7 Dec: .clon = Split screen
-        .filter { $0 != .salesMix || SalesMixFeature.visible }
+        .filter { ($0 != .salesMix || SalesMixFeature.visible) && ($0 != .clon || SplitScreenFeature.visible) }
 
     /// Card color while the image is not on this iPhone yet.
     var cardTint: Color {
@@ -1223,7 +1223,7 @@ struct HomeV2View: View {
                 idle = .sellyLoop
                 guard await wait(7) else { return }
             }
-            for mode in CreateWithMode.allCases {
+            for mode in [CreateWithMode.create] + CreateWithMode.menuGrid {   // never a tool that is off
                 guard let seconds = await length(mode.videoFile) else { continue }
                 idle = .mode(mode)
                 guard await wait(seconds) else { return }

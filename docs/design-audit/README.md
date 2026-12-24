@@ -19,3 +19,5 @@ audios (el repo es público).
 
 Regla: si un build cambia pantallas, se crea `build-NN/` (o se actualiza la última) con las pantallas cambiadas y se
 anota en [docs/BITACORA.md](../BITACORA.md), en el mismo commit del build.
+
+- 24 dic: Split screen fuera de Tools, Create with y la cámara hasta nuevo aviso de la PO (`SplitScreenFeature`). El código y las pantallas se guardan.

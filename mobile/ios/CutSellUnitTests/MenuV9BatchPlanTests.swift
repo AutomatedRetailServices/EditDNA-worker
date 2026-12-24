@@ -11,8 +11,8 @@ final class MenuV9BatchPlanTests: XCTestCase {
         XCTAssertEqual(CreateWithMode.clon.title, "Split screen")
         // Alphabetical, Voiceover (not ready) last; Clean Cut is the big card on top, not in the grid.
         XCTAssertEqual(CreateWithMode.menuGrid.map(\.title),
-                       ["B-roll", "Batch and Plan", "Green screen", "Shop board", "Split screen", "Voiceover"])
-        XCTAssertEqual(Set(CreateWithMode.menuGrid + [.create, .salesMix]), Set(CreateWithMode.allCases), "every mode but Sales Mix (off, PO 24 Dec)")
+                       ["B-roll", "Batch and Plan", "Green screen", "Shop board", "Voiceover"])
+        XCTAssertEqual(Set(CreateWithMode.menuGrid + [.create, .salesMix, .clon]), Set(CreateWithMode.allCases), "every mode but Sales Mix and Split screen (off, PO 24 Dec)")
         let tags = Dictionary(uniqueKeysWithValues: CreateWithMode.allCases.compactMap { m in m.tag.map { (m, $0) } })
         XCTAssertEqual(tags, [.salesMix: "NEW", .greenScreen: "NEW", .clon: "NEW", .voiceover: "SOON"])
         XCTAssertEqual(CreateWithMode.weekPlan.homePhrase, "Clean cut many videos at once, then plan your week")

@@ -131,7 +131,7 @@ struct CreateCameraView: View {
             prompter.context = scriptContext ?? TeleprompterContext()
             if startsWithBroll { brollAfter = true }
             // Home in Split screen mode (was Clon, 7 Dec) → Record: straight into Split screen.
-            if allowsClone, CreateMenuState.shared.cloneNext {
+            if allowsClone, SplitScreenFeature.visible, CreateMenuState.shared.cloneNext {
                 CreateMenuState.shared.cloneNext = false
                 openedForSplit = true
                 if !previewMode { camera.stopSession() }
@@ -443,7 +443,7 @@ struct CreateCameraView: View {
             }
             .disabled(camera.brollOn || camera.isRecording)
             .opacity(camera.brollOn ? 0.45 : 1)
-            if allowsClone {
+            if allowsClone, SplitScreenFeature.visible {
                 Button {
                     if torchOn { camera.setTorch(false); torchOn = false }
                     if !previewMode { camera.stopSession() }
