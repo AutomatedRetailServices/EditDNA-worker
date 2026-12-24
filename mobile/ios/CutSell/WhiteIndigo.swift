@@ -31,33 +31,10 @@ extension View {
         }
     }
 
-    /// 24 Dec (PO photo): the Edits logo sat on the clock. The scroll starts under the status bar even when the
-    /// screen was handed no safe area, and what scrolls up is cut there instead of riding over the time.
-    func wiBelowStatusBar() -> some View { modifier(WIBelowStatusBar()) }
-}
-
-struct WIBelowStatusBar: ViewModifier {
-    @State private var missing: CGFloat = 0
-
-    /// How much to push down so that a view starting at `minY` clears a status bar of `bar` points.
-    static func push(minY: CGFloat, bar: CGFloat) -> CGFloat { max(0, bar - max(0, minY)) }
-
-    @MainActor private static var bar: CGFloat {
-        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.top ?? 0
-    }
-
-    func body(content: Content) -> some View {
-        content
-            .padding(.top, max(1, missing))   // 1 pt: a scroll that does not touch the edge stays below the bar
-            .background {
-                GeometryReader { geo in
-                    let top = geo.frame(in: .global).minY
-                    Color.clear
-                        .onAppear { missing = Self.push(minY: top, bar: Self.bar) }
-                        .onChange(of: top) { _, now in missing = Self.push(minY: now, bar: Self.bar) }
-                }
-            }
-    }
+    /// 24 Dec (PO photo): scrolling Edits carried its logo over the clock. A scroll view that does not touch the safe
+    /// area (1 pt away) is cut there instead of going on under the status bar. No measuring: a version that measured
+    /// and moved the scroll froze Plan when its menu opened with it.
+    func wiBelowStatusBar() -> some View { padding(.top, 1) }
 }
 
 /// Header of the main screens: the horizontal logo (172 pt with its glow) left, round buttons right.

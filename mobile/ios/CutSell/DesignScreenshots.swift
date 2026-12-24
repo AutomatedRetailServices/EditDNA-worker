@@ -55,7 +55,7 @@ struct DesignScreenshotRoot: View {
             .appColorScheme()
             .onAppear {
                 appState.isBootstrapping = false
-                if ["edits", "hub", "edits_products", "plan", "you", "edits_ready", "assign", "promoting_sheet", "promoting_bulk", "you_stats",
+                if ["edits", "hub", "edits_products", "plan", "you", "edits_ready", "edits_scrolled", "assign", "promoting_sheet", "promoting_bulk", "you_stats",
                     "product_detail"].contains(screen) { appState.projects = Self.sampleProjects }
             }
     }
@@ -110,6 +110,8 @@ struct DesignScreenshotRoot: View {
                 BulkStartedSheet(count: 4, onGoToEdits: {}, onStay: {})
             }
             .ignoresSafeArea(edges: .bottom)
+        case "edits_scrolled":
+            ProjectsView(initialTab: .ready).defaultScrollAnchor(.bottom)
         case "edits_ready":
             ProjectsView(initialTab: .ready)
         case "product_detail":

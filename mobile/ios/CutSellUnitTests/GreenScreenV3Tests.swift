@@ -29,12 +29,6 @@ final class GreenScreenV3Tests: XCTestCase {
         XCTAssertEqual(BrollSaved.first(["a", "b"], saved: []) { $0 }, ["a", "b"])
     }
 
-    func testAScreenWithoutSafeAreaIsPushedBelowTheClock() {
-        XCTAssertEqual(WIBelowStatusBar.push(minY: 0, bar: 59), 59)
-        XCTAssertEqual(WIBelowStatusBar.push(minY: 59, bar: 59), 0)
-        XCTAssertEqual(WIBelowStatusBar.push(minY: 80, bar: 59), 0)
-    }
-
     func testMovingHerOnlyMovesHerCentre() {
         let box = CGRect(x: 0, y: 0, width: 100, height: 200)
         let right = PersonPlacement(x: 0.25, y: 0, scale: 1, rotation: 0).transform(in: box)
