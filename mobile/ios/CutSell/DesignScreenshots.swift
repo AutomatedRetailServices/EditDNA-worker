@@ -316,6 +316,8 @@ struct DesignScreenshotRoot: View {
                 .onAppear { MixCenter.shared.previewSeed(ready: screen == "mix_results" ? 8 : 3) }
         case "splash":
             SplashCartView()
+        case "plan_menu":
+            PlanView(selectTab: { _ in }).onAppear { CreateMenuState.shared.openPlanMenu = true }
         case "plan":
             PlanView(selectTab: { _ in })
         case "shop_boards":

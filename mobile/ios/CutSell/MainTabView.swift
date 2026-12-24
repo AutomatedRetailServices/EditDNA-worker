@@ -279,6 +279,7 @@ struct CSTabBar: View {
                 let isActive = Self.lit(item, current: current, modeChosen: menu.modeChosen)
                 Button {
                     if item == .home { CreateMenuState.shared.goHome() }
+                    if item == .plan { CreateMenuState.shared.openPlanMenu = true }
                     select(item)
                 } label: {
                     VStack(spacing: 3) {
@@ -417,6 +418,7 @@ struct CSTabBarV1: View {
                     // 2 Dec (PO): Create again while on Create opens the "Create with" menu.
                     if item == .create && current == .create { CreateMenuState.shared.showMenu = true }
                     if item == .home { CreateMenuState.shared.goHome() }
+                    if item == .plan { CreateMenuState.shared.openPlanMenu = true }
                     select(item)
                 } label: {
                     // Icons on one line for every tab (Figma 3012:31: top-aligned, 5 pt down), so the two-line

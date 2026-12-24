@@ -21,6 +21,9 @@ struct PlanView: View {
     nonisolated(unsafe) static var previewToday: Date?
     #endif
     @ObservedObject private var router = AppRouter.shared
+    @ObservedObject private var menu = CreateMenuState.shared
+    /// The Batch and Plan menu, opened by the bar's Plan button (never by a notice or a reminder that lands here).
+    @State private var batchMenu = false
     @Environment(\.colorScheme) private var scheme
 
     enum PlanRoute: Hashable { case goal, week, day(String) }
@@ -54,6 +57,21 @@ struct PlanView: View {
                 }
         }
         .tint(CS.accent)
+        .overlay {
+            GeometryReader { geo in
+                NewVideoSheet(isOpen: $batchMenu, safeBottom: geo.safeAreaInsets.bottom, batch: true) { kind in
+                    menu.batchPick = kind
+                    selectTab(.create)
+                }
+                .frame(width: geo.size.width, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
+                .ignoresSafeArea()
+            }
+        }
+        .onChange(of: menu.openPlanMenu, initial: true) { _, open in
+            guard open else { return }
+            menu.openPlanMenu = false
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { batchMenu = true }
+        }
         .task { await week.refresh(session: appState.session) }
         // A guide's "Try Plan my week now".
         .onAppear { openFromGuide() }
@@ -95,6 +113,7 @@ struct PlanView: View {
                 await week.refresh(session: appState.session)
                 await mixes.refresh(session: appState.session)
             }
+            .wiBelowStatusBar()
         }
         .toolbar(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .bottom) { CSTabBar(current: .plan, select: selectTab) }
