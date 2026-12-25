@@ -378,7 +378,7 @@ private struct ShopBoardTilePicture: View {
     }
 }
 
-/// The Shop board tab (Figma 3e): logo, "Shop boards" + "Your boards, saved as you make them.", then the grid.
+/// The Shop board tab (Figma 3e): the title "Shop boards" alone, then the grid.
 /// "+ New Shop board" and a saved board open the full-screen Shop board.
 struct ShopBoardsTabView: View {
     /// Like every tab, it draws the bottom bar itself (build 86 forgot it: no way back to Create/Home).
@@ -392,15 +392,16 @@ struct ShopBoardsTabView: View {
             ScreenBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    WIHeader { EmptyView() }
-                    WIScreenTitle(title: "Shop boards", subtitle: "Your boards, saved as you make them.")
-                        .padding(.top, 2)
+                    // 25 Dec (PO: "quitar el logo y solo dejar el texto"): only the title.
+                    WIScreenTitle(title: "Shop boards")
+                        .padding(.top, 14)
                     ShopBoardsGrid(onNew: { open = ShopBoardOpen(model: nil) },
                                    onOpen: { id in if let model = store.open(id) { open = ShopBoardOpen(model: model) } })
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 20)
             }
+            .wiBelowStatusBar()
         }
         .safeAreaInset(edge: .bottom) { CSTabBar(current: .shopBoard, select: selectTab) }
         .fullScreenCover(item: $open) { open in
@@ -428,7 +429,7 @@ struct ShopBoardsHubView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ShopBackButton(action: onClose)
                         .padding(.top, 8)
-                    WIScreenTitle(title: "Shop boards", subtitle: "Your boards, saved as you make them.")
+                    WIScreenTitle(title: "Shop boards")
                         .padding(.top, 14)
                     ShopBoardsGrid(onNew: { open = ShopBoardOpen(model: nil) },
                                    onOpen: { id in if let model = store.open(id) { open = ShopBoardOpen(model: model) } })
