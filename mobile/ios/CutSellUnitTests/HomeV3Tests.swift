@@ -18,27 +18,35 @@ final class HomeV3Tests: XCTestCase {
             XCTAssertGreaterThanOrEqual(l.clip.maxX, w - 0.01, "\(w)x\(h): no gap on the right")
             XCTAssertLessThanOrEqual(l.clip.minY, 0, "\(w)x\(h): the clip starts above the screen")
             XCTAssertEqual(l.clip.minY + HomeV3Layout.clipFloor * s, l.panelTop, accuracy: 0.01)
-            XCTAssertGreaterThan(l.clip.minY + HomeV3Layout.clipHead * s, top + 55, "\(w)x\(h): the head is under the greeting")
+            XCTAssertGreaterThan(l.clip.minY + HomeV3Layout.clipHead * s, top + HomeV3Layout.headerHeight - 4, "\(w)x\(h): the head is under the greeting")
             XCTAssertLessThan(l.panelTop + l.bigHeight + l.cardHeight, h - bottom - HomeV3Layout.barHeight)
             XCTAssertTrue(CGRect(x: 0, y: 0, width: w, height: l.panelTop + 1).contains(l.tapArea), "\(w)x\(h)")
         }
     }
 
-    /// The approved picture: 390 x 844, panel at 418, clips 416 wide.
+    /// The approved picture (25 Dec): 402 x 874, panel at 542.
     func testDesignSize() {
-        let l = HomeV3Layout(size: CGSize(width: 390, height: 844), safeTop: 47, safeBottom: 34)
-        XCTAssertEqual(l.panelTop, 420, accuracy: 3)
-        XCTAssertEqual(l.clip.width, 416, accuracy: 0.5)
+        let l = HomeV3Layout(size: CGSize(width: 402, height: 874), safeTop: 62, safeBottom: 34)
+        XCTAssertEqual(l.panelTop, 542, accuracy: 1)
+        XCTAssertEqual(l.clip.width, 402 * 416 / 390, accuracy: 0.5)
         XCTAssertFalse(l.compact)
     }
 
     func testGreetingByTheClock() {
         var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "America/New_York")!
         func at(_ h: Int) -> Date { c.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: h))! }
-        XCTAssertEqual(HomeV3Greeting.line(name: "Swanny", now: at(9), calendar: c), "Good morning, Swanny")
-        XCTAssertEqual(HomeV3Greeting.line(name: "Swanny", now: at(14), calendar: c), "Good afternoon, Swanny")
-        XCTAssertEqual(HomeV3Greeting.line(name: "", now: at(22), calendar: c), "Good evening")
-        XCTAssertEqual(HomeV3Greeting.line(name: "Swanny", now: at(9), calendar: c, translate: { L10nES.table[$0] ?? $0 }), "Buenos días, Swanny")
+        for (hour, text) in [(5, "Early bird, Swanny 🐦"), (11, "Early bird, Swanny 🐦"), (12, "Afternoon, Swanny ☀️"), (17, "Afternoon, Swanny ☀️"),
+                             (18, "Evening, Swanny 🌙"), (21, "Evening, Swanny 🌙"), (22, "Up late, Swanny 🦉"), (4, "Up late, Swanny 🦉")] {
+            XCTAssertEqual(HomeV3Greeting.line(name: "Swanny", now: at(hour), calendar: c), text)
+        }
+        XCTAssertEqual(HomeV3Greeting.line(name: "", now: at(23), calendar: c), "Up late 🦉")
+        XCTAssertEqual(HomeV3Greeting.line(name: "Swanny", now: at(9), calendar: c, translate: { L10nES.table[$0] ?? $0 }), "Madrugadora, Swanny 🐦")
+        for key in HomeV3Greeting.named + HomeV3Greeting.plain { XCTAssertNotNil(L10nES.table[key], key) }
+        // The line under it: the date's (holidays), and the late-night one.
+        XCTAssertTrue(["Let's make your sale videos", "Ready for your holiday posts?"].contains(HomeV3Greeting.question(now: at(14), calendar: c)))
+        XCTAssertEqual(HomeV3Greeting.question(now: at(23), calendar: c), "Quick edit before bed?")
+        XCTAssertEqual(HomeV3Greeting.question(now: at(12), calendar: c), HomeV3Greeting.question(now: at(17), calendar: c))
+        XCTAssertNotNil(L10nES.table[HomeV3Greeting.question(now: at(23), calendar: c)])
     }
 
     /// Always one finished video; the three pictures are in the app and hold the 40 frames.

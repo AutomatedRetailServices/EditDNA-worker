@@ -48,13 +48,17 @@ enum NewVideoKind: String, CaseIterable, Identifiable {
 }
 
 /// Where everything goes on Home v3, worked out from the screen. Pure numbers, so the tests can walk every iPhone.
-/// Design: 390 × 844, white panel from y = 418; the mascot clips (1080 × 2340) drawn 416 pt wide.
+/// 25 Dec (PO, approved picture 402 × 874): small buttons, white panel from y = 542, so the mascot has air under the
+/// logo and the greeting; the mascot clips (1080 × 2340) drawn as wide as before.
 struct HomeV3Layout: Equatable {
     static let barHeight: CGFloat = 66, barGap: CGFloat = 2
     /// The point of the clip that sits on the panel's top edge (a little under the floor shadow).
     static let clipFloor: CGFloat = 1447
     /// The top of the mascot's head in the clips.
     static let clipHead: CGFloat = 722
+
+    /// From the safe area to the end of the greeting's second line (logo row, greeting, line).
+    static let headerHeight: CGFloat = 114
 
     let size: CGSize
     let compact: Bool
@@ -63,16 +67,18 @@ struct HomeV3Layout: Equatable {
     /// The clips' frame on the screen.
     let clip: CGRect
 
+    static func panelPad(_ compact: Bool) -> CGFloat { compact ? 14 : 18 }
+
     init(size: CGSize, safeTop: CGFloat, safeBottom: CGFloat) {
         self.size = size
         compact = size.height < 740
-        bigHeight = compact ? 88 : 112
-        cardHeight = compact ? 124 : 160
-        let content = (compact ? 16 : 22) + bigHeight + (compact ? 12 : 14) + cardHeight + (compact ? 12 : 14)
+        bigHeight = compact ? 72 : 80
+        cardHeight = compact ? 100 : 110
+        let content = Self.panelPad(compact) + bigHeight + 10 + cardHeight + (compact ? 10 : 12)
         panelTop = size.height - safeBottom - Self.barGap - Self.barHeight - content
         // As wide as in the design; smaller only if the head would touch the greeting; never narrower than the screen.
         let wide = size.width * (416 / 390) / 1080
-        let room = (panelTop - (safeTop + 66)) / (Self.clipFloor - Self.clipHead)
+        let room = (panelTop - (safeTop + Self.headerHeight)) / (Self.clipFloor - Self.clipHead)
         let scale = max(size.width / 1080, min(wide, room))
         let w = 1080 * scale
         clip = CGRect(x: (size.width - w) * (25 / 26), y: panelTop - Self.clipFloor * scale, width: w, height: 2340 * scale)
@@ -85,16 +91,34 @@ struct HomeV3Layout: Equatable {
     }
 }
 
-/// "Good morning, Swanny" by the phone's clock.
+/// 25 Dec (PO: "Good afternoon" too long, and not changing with the clock; "up late, Swanny"): the short greetings of the
+/// earlier Home, by the phone's clock, and under them the approved questions (SellyGreeting) for the hour, day and date.
 enum HomeV3Greeting {
-    static func line(name: String, now: Date = Date(), calendar: Calendar = .current, translate: (String) -> String = { $0 }) -> String {
-        let word: String
-        switch calendar.component(.hour, from: now) {
-        case 5..<12: word = "Good morning"
-        case 12..<18: word = "Good afternoon"
-        default: word = "Good evening"
+    /// 5–12, 12–18, 18–22, 22–5.
+    private static func part(_ date: Date, _ calendar: Calendar) -> Int {
+        switch calendar.component(.hour, from: date) {
+        case 5..<12: return 0
+        case 12..<18: return 1
+        case 18..<22: return 2
+        default: return 3
         }
-        return name.isEmpty ? translate(word) : translate(word) + ", " + name
+    }
+
+    static let named = ["Early bird, {name} 🐦", "Afternoon, {name} ☀️", "Evening, {name} 🌙", "Up late, {name} 🦉"]
+    static let plain = ["Early bird 🐦", "Afternoon ☀️", "Evening 🌙", "Up late 🦉"]
+
+    static func line(name: String, now: Date = Date(), calendar: Calendar = .current, translate: (String) -> String = { $0 }) -> String {
+        let i = part(now, calendar)
+        return name.isEmpty ? translate(plain[i]) : translate(named[i]).replacingOccurrences(of: "{name}", with: name)
+    }
+
+    /// Steady within the same part of the day; another one at the next part or the next day.
+    static func question(now: Date = Date(), calendar: Calendar = .current, translate: (String) -> String = { $0 }) -> String {
+        let i = part(now, calendar)
+        if i == 3 { return translate("Quick edit before bed?") }
+        let options = SellyGreeting.secondOptions(now, calendar: calendar)
+        let day = calendar.ordinality(of: .day, in: .era, for: now) ?? 0
+        return translate(options[(day * 3 + i) % options.count])
     }
 }
 
@@ -141,7 +165,9 @@ struct HomeV3View: View {
                     .offset(x: layout.tapArea.minX, y: layout.tapArea.minY)
                     .onTapGesture { MascotController.shared.tap() }
                     .accessibilityIdentifier("homeMascot")
-                header.padding(.top, safe.top + 14).frame(width: size.width)
+                // Every minute: the greeting follows the clock with the app open.
+                TimelineView(.everyMinute) { clock in header(clock.date) }
+                    .padding(.top, safe.top + 9).frame(width: size.width)
                 panel(layout, safeBottom: safe.bottom)
                     .frame(width: size.width, height: size.height - layout.panelTop, alignment: .top)
                     .background(UnevenRoundedRectangle(topLeadingRadius: 38, topTrailingRadius: 38, style: .continuous).fill(.white))
@@ -160,23 +186,26 @@ struct HomeV3View: View {
         }
     }
 
-    private var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(verbatim: HomeV3Greeting.line(name: name, translate: { L10n.tr($0) }))
-                    .font(CS.jakarta(24, .heavy)).tracking(-0.4).lineLimit(1).minimumScaleFactor(0.7)
-                    .accessibilityIdentifier("homeGreeting")
-                Text(L10n.tr("What are you selling today?")).font(CS.jakarta(14.5, .medium)).opacity(0.92)
+    private func header(_ now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                HomeV3Logo(file: assets.url("cutsell_logo_white3d.png"))
+                Spacer(minLength: 12)
+                Button(action: onProfile) {
+                    Image(systemName: "person").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
+                        .frame(width: 44, height: 44).background(Circle().fill(.white.opacity(0.2)))
+                }
+                .accessibilityLabel(L10n.tr("Profile"))
+                .accessibilityIdentifier("homeProfile")
             }
-            .foregroundStyle(.white)
-            Spacer(minLength: 12)
-            Button(action: onProfile) {
-                Image(systemName: "person").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 44, height: 44).background(Circle().fill(.white.opacity(0.2)))
-            }
-            .accessibilityLabel(L10n.tr("Profile"))
-            .accessibilityIdentifier("homeProfile")
+            Text(verbatim: HomeV3Greeting.line(name: name, now: now, translate: { L10n.tr($0) }))
+                .font(CS.jakarta(22, .heavy)).tracking(-0.4).lineLimit(1).minimumScaleFactor(0.7)
+                .accessibilityIdentifier("homeGreeting")
+            Text(verbatim: HomeV3Greeting.question(now: now, translate: { L10n.tr($0) }))
+                .font(CS.jakarta(14, .medium)).opacity(0.92).lineLimit(1).minimumScaleFactor(0.8)
+                .accessibilityIdentifier("homeQuestion")
         }
+        .foregroundStyle(.white)
         .padding(.leading, 22).padding(.trailing, 20)
     }
 
@@ -185,8 +214,8 @@ struct HomeV3View: View {
             Button { sheetOpen = true } label: {
                 HStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(L10n.tr("New video")).font(CS.jakarta(25, .heavy))
-                        Text(L10n.tr("Record or upload")).font(CS.jakarta(14, .medium)).opacity(0.92)
+                        Text(L10n.tr("New video")).font(CS.jakarta(21, .heavy))
+                        Text(L10n.tr("Record or upload")).font(CS.jakarta(13, .medium)).opacity(0.92)
                     }
                     .foregroundStyle(.white)
                     Spacer(minLength: 0)
@@ -194,15 +223,15 @@ struct HomeV3View: View {
                 .padding(.leading, 22)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .trailing) {
-                    let side: CGFloat = layout.compact ? 100 : 124
+                    let side: CGFloat = layout.compact ? 80 : 90
                     Image("HomeV3_camera").resizable().scaledToFit().frame(width: side, height: side)
                         .shadow(color: Color(fixed: 0x141E5A, opacity: 0.22), radius: 5, y: 6)
                         .rotationEffect(.degrees(floating ? 3 : -3)).offset(y: floating ? -4 : 4)
                         .padding(.trailing, 16)
                 }
                 .background(LinearGradient(colors: [Color(fixed: 0x2F66FF), Color(fixed: 0x1B46FA)], startPoint: .top, endPoint: .bottom),
-                            in: RoundedRectangle(cornerRadius: 32, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous)
+                            in: RoundedRectangle(cornerRadius: 27, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 27, style: .continuous)
                     .strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .clear], startPoint: .top, endPoint: .center), lineWidth: 1.5))
                 .shadow(color: Color(fixed: 0x1B46FA, opacity: 0.36), radius: 11, y: 10)
                 .contentShape(Rectangle())
@@ -211,7 +240,7 @@ struct HomeV3View: View {
             .frame(height: layout.bigHeight)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("homeNewVideo")
-            .padding(.top, layout.compact ? 16 : 22)
+            .padding(.top, HomeV3Layout.panelPad(layout.compact))
 
             HStack(spacing: 12) {
                 card("Selly Editor", "Free", image: "HomeV3_edit", pro: false, id: "homeEditMyself", layout, action: onEditMyself)
@@ -219,7 +248,7 @@ struct HomeV3View: View {
                 card("Ask Selly", SellyPro.open ? "Any change you want" : "Coming soon", image: "HomeV3_selly", pro: true, id: "homeAskSelly", layout, action: onAskSelly)
                     .rotating(0)
             }
-            .padding(.top, layout.compact ? 12 : 14)
+            .padding(.top, 10)
             Spacer(minLength: 0)
             CSTabBar(current: .create, select: selectTab).padding(.bottom, safeBottom)
         }
@@ -230,6 +259,33 @@ struct HomeV3View: View {
                       action: @escaping () -> Void) -> HomeV3Card {
         HomeV3Card(title: title, phrase: phrase, image: image, pro: pro, id: id, compact: layout.compact,
                    height: layout.cardHeight, lift: floating ? -3 : 3, action: action)
+    }
+}
+
+/// The CutSell logo Home always had (white 3D letters, `cutsell_logo_white3d.png`, 3403 × 763), 104 pt wide (PO 25 Dec).
+/// The file is very large: it is drawn once at the size it is shown.
+private struct HomeV3Logo: View {
+    let file: URL?
+    static let size = CGSize(width: 104, height: 104 * 763 / 3403)
+    @State private var picture: UIImage?
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            if let picture {
+                Image(uiImage: picture).resizable().interpolation(.high).scaledToFit()
+            } else if file == nil {
+                // Not on this iPhone yet (it comes with the design files): the name in letters.
+                Text(verbatim: "CutSell.ai").font(CS.jakarta(18, .heavy)).foregroundStyle(.white)
+            }
+        }
+        .frame(width: Self.size.width, height: Self.size.height, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "CutSell.ai"))
+        .accessibilityIdentifier("homeLogo")
+        .task(id: file) {
+            guard let file, let full = UIImage(contentsOfFile: file.path) else { return }
+            picture = await full.byPreparingThumbnail(ofSize: CGSize(width: Self.size.width * 4, height: Self.size.height * 4)) ?? full
+        }
     }
 }
 
@@ -248,18 +304,18 @@ struct HomeV3Card: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 3) {
-                let side: CGFloat = compact ? 52 : 70
+            VStack(alignment: .leading, spacing: 1) {
+                let side: CGFloat = compact ? 42 : 48
                 Image(image).resizable().scaledToFit().frame(width: side, height: side)
                     .shadow(color: Color(fixed: 0x141E5A, opacity: 0.22), radius: 5, y: 6)
                     .rotationEffect(.degrees(turn)).offset(y: turn == 0 ? lift : 0)
                 Spacer(minLength: 0)
-                Text(L10n.tr(title)).font(CS.jakarta(16, .heavy)).foregroundStyle(Color(fixed: 0x0B1020))
+                Text(L10n.tr(title)).font(CS.jakarta(15, .heavy)).foregroundStyle(Color(fixed: 0x0B1020))
                     .lineLimit(1).minimumScaleFactor(0.75)
-                Text(L10n.tr(phrase)).font(CS.jakarta(12.5, .medium)).foregroundStyle(Color(fixed: 0x5B6478))
+                Text(L10n.tr(phrase)).font(CS.jakarta(12, .medium)).foregroundStyle(Color(fixed: 0x5B6478))
                     .lineLimit(1).minimumScaleFactor(0.75)
             }
-            .padding(14).padding(.bottom, compact ? 0 : 4)
+            .padding(.horizontal, 14).padding(.vertical, compact ? 8 : 10)
             .frame(maxWidth: .infinity, alignment: .leading).frame(height: height)
             .background(.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color(fixed: 0xEDF1F8), lineWidth: 1))
@@ -267,11 +323,11 @@ struct HomeV3Card: View {
                 if pro {
                     HStack(spacing: 4) {
                         if !SellyPro.open { Image(systemName: "lock.fill").font(.system(size: 9, weight: .bold)) }
-                        Text(verbatim: "PRO").font(CS.jakarta(11, .bold))
+                        Text(verbatim: "PRO").font(CS.jakarta(10, .bold))
                     }
                     .foregroundStyle(.white)
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Color(fixed: 0x0B1020), in: Capsule()).padding(12)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Color(fixed: 0x0B1020), in: Capsule()).padding(10)
                 }
             }
             .shadow(color: Color(fixed: 0x192D78, opacity: 0.10), radius: 10, y: 6)

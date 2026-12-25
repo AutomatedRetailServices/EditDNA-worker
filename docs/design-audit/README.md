@@ -21,3 +21,5 @@ Regla: si un build cambia pantallas, se crea `build-NN/` (o se actualiza la últ
 anota en [docs/BITACORA.md](../BITACORA.md), en el mismo commit del build.
 
 - 24 dic: Split screen fuera de Tools, Create with y la cámara hasta nuevo aviso de la PO (`SplitScreenFeature`). El código y las pantallas se guardan.
+
+- 25 dic: Home con logo, saludos de antes y botones pequeños (aprobado por la PO). Shop boards solo con el título.
