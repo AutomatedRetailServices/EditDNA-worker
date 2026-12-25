@@ -269,10 +269,13 @@ struct HomeV3View: View {
             .accessibilityIdentifier("homeNewVideo")
             .padding(.top, HomeV3Layout.panelPad(layout.compact))
 
+            // 25 Dec (PO, option A): picture on the left, words beside it; Ask Selly a little wider for its PRO.
+            let wide = layout.size.width - 36 - 12
             HStack(spacing: 12) {
-                card("Selly Editor", "Free", image: "HomeV3_edit", pro: false, id: "homeEditMyself", layout, action: onEditMyself)
+                card("Selly Editor", "Edit it your way", image: "HomeV3_edit", pro: false, id: "homeEditMyself", layout, action: onEditMyself)
                     .rotating(floating ? 3 : -3)
-                card("Ask Selly", SellyPro.open ? "Any change you want" : "Coming soon", image: "HomeV3_selly", pro: true, id: "homeAskSelly", layout, action: onAskSelly)
+                    .frame(width: wide * 166 / 354)
+                card("Ask Selly", "Any change you want", image: "HomeV3_selly", pro: true, id: "homeAskSelly", layout, action: onAskSelly)
                     .rotating(0)
             }
             .padding(.top, 10)
@@ -314,32 +317,44 @@ struct HomeV3Card: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 1) {
-                let side: CGFloat = compact ? 42 : 48
+            HStack(spacing: 6) {
+                let side: CGFloat = compact ? 46 : 52
                 Image(image).resizable().scaledToFit().frame(width: side, height: side)
                     .shadow(color: Color(fixed: 0x141E5A, opacity: 0.22), radius: 5, y: 6)
                     .rotationEffect(.degrees(turn)).offset(y: turn == 0 ? lift : 0)
-                Spacer(minLength: 0)
-                Text(L10n.tr(title)).font(CS.jakarta(15, .heavy)).foregroundStyle(Color(fixed: 0x0B1020))
-                    .lineLimit(1).minimumScaleFactor(0.75)
-                Text(L10n.tr(phrase)).font(CS.jakarta(12, .medium)).foregroundStyle(Color(fixed: 0x5B6478))
-                    .lineLimit(1).minimumScaleFactor(0.75)
-            }
-            .padding(.horizontal, 14).padding(.vertical, compact ? 8 : 10)
-            .frame(maxWidth: .infinity, alignment: .leading).frame(height: height)
-            .background(.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color(fixed: 0xEDF1F8), lineWidth: 1))
-            .overlay(alignment: .topTrailing) {
-                if pro {
-                    HStack(spacing: 4) {
-                        if !SellyPro.open { Image(systemName: "lock.fill").font(.system(size: 9, weight: .bold)) }
-                        Text(verbatim: "PRO").font(CS.jakarta(10, .bold))
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 5) {
+                        Text(L10n.tr(title)).font(CS.jakarta(15, .heavy)).foregroundStyle(Color(fixed: 0x0B1020))
+                            .lineLimit(1).minimumScaleFactor(0.75)
+                        // PO: PRO = the high plan, the most automatic editing.
+                        if pro {
+                            Text(verbatim: "PRO").font(CS.jakarta(9, .heavy)).tracking(0.3).foregroundStyle(.white)
+                                .fixedSize().padding(.horizontal, 6).frame(height: 15)
+                                .background(Color(fixed: 0x0B1020), in: Capsule())
+                        }
                     }
-                    .foregroundStyle(.white)
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(Color(fixed: 0x0B1020), in: Capsule()).padding(10)
+                    Text(L10n.tr(phrase)).font(CS.jakarta(12, .medium)).foregroundStyle(Color(fixed: 0x5B6478))
+                        .lineLimit(pro ? 2 : 1).minimumScaleFactor(0.75)
+                        .frame(maxWidth: pro ? 84 : nil, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 3)
+                    if pro, !SellyPro.open {
+                        HStack(spacing: 4) {
+                            Image(systemName: "lock.fill").font(.system(size: 9, weight: .bold))
+                            Text(L10n.tr("Coming soon")).font(CS.jakarta(10, .bold)).lineLimit(1).minimumScaleFactor(0.75)
+                        }
+                        .foregroundStyle(Color(fixed: 0x1B46FA))
+                        .padding(.horizontal, 7).frame(height: 21)
+                        .background(Color(fixed: 0xE8EEFF), in: Capsule())
+                        .padding(.top, 6)
+                    }
                 }
+                Spacer(minLength: 0)
             }
+            .padding(.leading, 9).padding(.trailing, 8)
+            .frame(maxWidth: .infinity, alignment: .leading).frame(height: height)
+            .background(.white, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(Color(fixed: 0xEDF1F8), lineWidth: 1))
             .shadow(color: Color(fixed: 0x192D78, opacity: 0.10), radius: 10, y: 6)
             .contentShape(Rectangle())
         }
