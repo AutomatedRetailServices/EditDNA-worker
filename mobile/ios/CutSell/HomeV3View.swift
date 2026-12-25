@@ -189,7 +189,7 @@ struct HomeV3View: View {
     private func header(_ now: Date) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                HomeV3Logo(file: assets.url("cutsell_logo_white3d.png"))
+                HomeV3Logo()
                 Spacer(minLength: 12)
                 Button(action: onProfile) {
                     Image(systemName: "person").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
@@ -262,30 +262,13 @@ struct HomeV3View: View {
     }
 }
 
-/// The CutSell logo Home always had (white 3D letters, `cutsell_logo_white3d.png`, 3403 × 763), 104 pt wide (PO 25 Dec).
-/// The file is very large: it is drawn once at the size it is shown.
+/// The CutSell logo Home always had (white 3D letters), 104 pt wide (PO 25 Dec). It is in the app now, cut again letter by
+/// letter: the downloaded file kept bits of its old violet background between them ("las letras están mal cortadas").
 private struct HomeV3Logo: View {
-    let file: URL?
-    static let size = CGSize(width: 104, height: 104 * 763 / 3403)
-    @State private var picture: UIImage?
-
     var body: some View {
-        ZStack(alignment: .leading) {
-            if let picture {
-                Image(uiImage: picture).resizable().interpolation(.high).scaledToFit()
-            } else if file == nil {
-                // Not on this iPhone yet (it comes with the design files): the name in letters.
-                Text(verbatim: "CutSell.ai").font(CS.jakarta(18, .heavy)).foregroundStyle(.white)
-            }
-        }
-        .frame(width: Self.size.width, height: Self.size.height, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "CutSell.ai"))
-        .accessibilityIdentifier("homeLogo")
-        .task(id: file) {
-            guard let file, let full = UIImage(contentsOfFile: file.path) else { return }
-            picture = await full.byPreparingThumbnail(ofSize: CGSize(width: Self.size.width * 4, height: Self.size.height * 4)) ?? full
-        }
+        Image("HomeV3_logo").resizable().interpolation(.high).scaledToFit().frame(width: 104)
+            .accessibilityLabel(Text(verbatim: "CutSell.ai"))
+            .accessibilityIdentifier("homeLogo")
     }
 }
 

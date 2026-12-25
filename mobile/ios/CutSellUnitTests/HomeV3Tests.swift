@@ -64,7 +64,7 @@ final class HomeV3Tests: XCTestCase {
             XCTAssertEqual(image?.cgImage?.width, 304 * NewVideoIcon.columns, kind.animation)
             XCTAssertEqual(image?.cgImage?.height, 304 * NewVideoIcon.rows, kind.animation)
         }
-        for name in ["HomeV3_camera", "HomeV3_edit", "HomeV3_selly"] { XCTAssertNotNil(UIImage(named: name), name) }
+        for name in ["HomeV3_camera", "HomeV3_edit", "HomeV3_selly", "HomeV3_logo"] { XCTAssertNotNil(UIImage(named: name), name) }
         XCTAssertEqual(NewVideoIcon.rect(0).origin, .zero)
         XCTAssertEqual(NewVideoIcon.rect(39).maxX, 1, accuracy: 0.0001)
         XCTAssertEqual(NewVideoIcon.rect(39).maxY, 1, accuracy: 0.0001)
