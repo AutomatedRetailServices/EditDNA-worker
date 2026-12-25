@@ -82,6 +82,10 @@ struct PromotingSheet: View {
     let purpose: PromotingPurpose
     let onContinue: (PromotingChoice.Pick?) -> Void
     let onClose: () -> Void
+    /// 25 Dec (PO): the product of a video already made is asked with this same sheet: the one Selly saw in the video on
+    /// top, and a pencil on each row to change a product's name.
+    var suggestion: CatalogSuggestion? = nil
+    var canRename = false
 
     @EnvironmentObject private var appState: AppState
     @ObservedObject private var catalog = CatalogStore.shared
@@ -94,6 +98,9 @@ struct PromotingSheet: View {
     @State private var expanded: Set<String> = []
     /// The brand is already known (from "Add product" under it): only the product is asked.
     @State private var brandLocked = false
+    /// The product whose name she is changing (the same form, with its brand fixed).
+    @State private var renamingID: String?
+    @State private var renameFailed = false
     @FocusState private var focus: Field?
 
     enum Field { case search, brand, product }
@@ -150,7 +157,7 @@ struct PromotingSheet: View {
                         .font(CS.inter(22, .heavy))
                         .foregroundStyle(CS.wiInk)
                         .padding(.top, 17)
-                    if addingNew { newProductForm } else { searchAndResults }
+                    if addingNew { newProductForm } else { suggestedCard; searchAndResults }
                     if purpose.allowsDetect {
                         Button { onContinue(nil) } label: {
                             Text(L10n.tr("Mixed products? Detect for me"))
@@ -169,6 +176,36 @@ struct PromotingSheet: View {
             .accessibilityIdentifier("promotingSheet")
         }
         .task { await catalog.refresh(session: appState.session, projects: appState.projects) }
+        .alert(L10n.tr("Couldn’t save it. Please try again."), isPresented: $renameFailed) {
+            Button(L10n.tr("OK"), role: .cancel) {}
+        }
+    }
+
+    @ViewBuilder private var suggestedCard: some View {
+        if let suggestion, let label = suggestion.label {
+            HStack {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L10n.tr("✦ SUGGESTED FROM THE VIDEO")).font(CS.inter(10, .bold)).foregroundStyle(CS.accent)
+                    Text(verbatim: label).font(CS.inter(15, .semibold)).foregroundStyle(CS.wiInk).lineLimit(1)
+                }
+                Spacer()
+                Button {
+                    let brand = suggestion.brand ?? "", product = suggestion.product ?? ""
+                    onContinue(.init(productID: nil, brand: brand.isEmpty ? product : brand, product: product.isEmpty ? brand : product))
+                } label: {
+                    Text(L10n.tr("Confirm")).font(CS.inter(13, .semibold)).foregroundStyle(Color(fixed: 0xFFFFFF))
+                        .padding(.horizontal, 14).frame(height: 30)
+                        .softPuff(.blue, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("assignConfirmSuggestion")
+            }
+            .padding(.horizontal, 14.5)
+            .frame(height: 64)
+            .background(Color(fixed: 0xF3F7FF), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(CS.accent, lineWidth: 1.5))
+            .padding(.top, 16)
+        }
     }
 
     /// Figma 1215:159 "Search" + 1215:165 "Results".
@@ -233,6 +270,7 @@ struct PromotingSheet: View {
 
             // "+ New brand or product" (or "Add “Cera…” as a new product"; with a brand chip on, its brand is kept).
             Button {
+                renamingID = nil
                 newProduct = typed
                 newBrand = brandFilter ?? ""
                 brandLocked = brandFilter != nil
@@ -284,7 +322,8 @@ struct PromotingSheet: View {
 
     private func flatRow(_ row: FlatRow, last: Bool) -> some View {
         let isLastUsed = PromotingChoice.recent.first == row.id
-        return Button {
+        return HStack(spacing: 0) {
+        Button {
             let pick = PromotingChoice.Pick(productID: row.id, brand: row.brand, product: row.product)
             selected = pick
             PromotingChoice.remember(pick)
@@ -305,20 +344,38 @@ struct PromotingSheet: View {
                     Text(L10n.tr("Last used")).font(CS.inter(11, .bold)).foregroundStyle(CS.accent)
                         .padding(.horizontal, 8).frame(height: 22)
                         .background(CS.accentSoft, in: Capsule())
-                } else {
+                } else if !canRename {
                     Image("WIChevronSmall").renderingMode(.template).resizable()
                         .frame(width: 16, height: 16).foregroundStyle(CS.wiSecondary)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.leading, 16).padding(.trailing, canRename ? 4 : 16)
             .frame(height: 60)
-            .overlay(alignment: .bottom) {
-                if !last { Rectangle().fill(CS.wiBorder).frame(height: 1).padding(.leading, 64).padding(.trailing, 16) }
-            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("promotingRow")
+        if canRename {
+            Button {
+                renamingID = row.id
+                newBrand = row.brand
+                newProduct = row.product
+                brandLocked = true
+                addingNew = true
+                focus = .product
+            } label: {
+                Image(systemName: "pencil").font(.system(size: 15, weight: .semibold)).foregroundStyle(CS.wiSecondary)
+                    .frame(width: 44, height: 60).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.trailing, 6)
+            .accessibilityLabel(L10n.tr("Rename product"))
+            .accessibilityIdentifier("promotingRename")
+        }
+        }
+        .overlay(alignment: .bottom) {
+            if !last { Rectangle().fill(CS.wiBorder).frame(height: 1).padding(.leading, 64).padding(.trailing, 16) }
+        }
     }
 
     private func brandChip(_ name: String) -> some View {
@@ -389,6 +446,7 @@ struct PromotingSheet: View {
     /// "+ Add product" under an open brand: only the product name is asked.
     private func addProductRow(brand: String) -> some View {
         Button {
+            renamingID = nil
             newBrand = brand
             newProduct = ""
             brandLocked = true
@@ -422,7 +480,7 @@ struct PromotingSheet: View {
             }
             field("Product", text: $newProduct, which: .product)
             HStack(spacing: 10) {
-                Button { addingNew = false } label: {
+                Button { addingNew = false; renamingID = nil } label: {
                     Text(L10n.tr("Cancel")).font(CS.inter(14, .bold)).foregroundStyle(CS.wiInk)
                         .frame(maxWidth: .infinity).frame(height: 44)
                         .softPuff(.white, in: Capsule())
@@ -430,7 +488,7 @@ struct PromotingSheet: View {
                 .buttonStyle(.plain)
                 Button { Task { await saveNew() } } label: {
                     Group {
-                        if saving { ProgressView().tint(.white) } else { Text(L10n.tr("Save & continue")).font(CS.inter(14, .bold)) }
+                        if saving { ProgressView().tint(.white) } else { Text(L10n.tr(renamingID == nil ? "Save & continue" : "Save")).font(CS.inter(14, .bold)) }
                     }
                     .foregroundStyle(Color(fixed: 0xFFFFFF))
                     .frame(maxWidth: .infinity).frame(height: 44)
@@ -467,6 +525,19 @@ struct PromotingSheet: View {
     private func saveNew() async {
         var brand = newBrand.trimmingCharacters(in: .whitespacesAndNewlines)
         let product = newProduct.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Changing a name: it is saved and she is back on her list, to choose.
+        if let id = renamingID {
+            saving = true
+            defer { saving = false }
+            do {
+                try await catalog.rename(kind: "product", id: id, name: product, session: appState.session, projects: appState.projects)
+                renamingID = nil
+                query = ""
+                addingNew = false
+                focus = nil
+            } catch { renameFailed = true }
+            return
+        }
         // A brand she already has goes under that brand (same spelling), never a second "Nivea".
         if let known = catalog.allProducts.first(where: {
             $0.brand.name.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(brand) == .orderedSame }) {

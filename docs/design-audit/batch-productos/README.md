@@ -5,3 +5,5 @@
 - Editor: "+ Product" debajo del nombre. Ready › Select: "+ Product" junto a "Add to Plan" (añadido, no estaba en el diseño).
 - Un video sin voz: "+ Product" y "Save as B-roll".
 - Maquetas enviadas solo por chat (llevan fotos de la PO).
+
+- 25 dic: + Product usa la hoja "What are you promoting?" (con lápiz para cambiar el nombre) en vez de "Which product is this?".

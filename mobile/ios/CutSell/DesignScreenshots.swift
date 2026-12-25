@@ -134,13 +134,14 @@ struct DesignScreenshotRoot: View {
         case "assign":
             ZStack(alignment: .bottom) {
                 ProjectsView(initialTab: .products)
-                Color(fixed: 0x0B1020, opacity: 0.45).ignoresSafeArea()
                 AssignProductSheet(request: AssignRequest(projectIDs: ["a", "b", "c", "d"],
                                                           suggestion: CatalogSuggestion(brand: "CeraVe", product: "Foaming Cleanser",
-                                                                                        category: nil, confidence: 0.8)))
-                    .frame(height: 520)
-                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
-                    .ignoresSafeArea(edges: .bottom)
+                                                                                        category: nil, confidence: 0.8)), onClose: {})
+            }
+        case "assign_plain":
+            ZStack {
+                ProjectsView(initialTab: .products)
+                AssignProductSheet(request: AssignRequest(projectIDs: ["a"], suggestion: nil, saves: true), onClose: {})
             }
         case "plan_goal":
             NavigationStack { PlanGoalView(onBuilt: {}) }

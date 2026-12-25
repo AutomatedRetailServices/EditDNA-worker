@@ -485,11 +485,10 @@ final class Build24UITests: XCTestCase {
         for index in 0..<min(3, tiles.count) { tiles.element(boundBy: index).tap(); pause(0.4) }
         shot("product_selected")
         element("productSelect").tap()                 // "Move N"
-        let option = element("assignOption_Dior · Miss Dior")
-        check(option.waitForExistence(timeout: 10), "assign sheet with her products")
+        check(element("promotingSearch").waitForExistence(timeout: 10), "assign sheet with her products")
         shot("assign_sheet_move")
-        option.tap()
-        element("assignMove").tap()
+        element("promotingSearch").tap(); element("promotingSearch").typeText("Miss Dior")
+        element("promotingRow").tap()                  // one tap saves
         pause(3)
         let videosAfter = app.descendants(matching: .any).matching(identifier: "productVideo").count
         check(videosAfter == max(0, videosBefore - 3), "3 videos moved out", "\(videosBefore) → \(videosAfter)")
@@ -502,14 +501,10 @@ final class Build24UITests: XCTestCase {
             assign.tap()
             check(element("assignConfirmSuggestion").waitForExistence(timeout: 10), "suggestion from the video shown")
             shot("assign_sheet_need")
-            element("assignNew").tap()
-            let brand = app.alerts.textFields.element(boundBy: 0)
-            if brand.waitForExistence(timeout: 5) {
-                brand.tap(); brand.typeText("Glow Recipe")
-                let product = app.alerts.textFields.element(boundBy: 1)
-                product.tap(); product.typeText("Watermelon Toner")
-                app.alerts.buttons["Move here"].firstMatch.tap()
-            }
+            element("promotingAddNew").tap()
+            element("promotingNewBrand").tap(); element("promotingNewBrand").typeText("Glow Recipe")
+            element("promotingNewProduct").tap(); element("promotingNewProduct").typeText("Watermelon Toner")
+            element("promotingSaveNew").tap()
             pause(3)
             check(element("productRow_Watermelon Toner").waitForExistence(timeout: 10), "new brand and product created")
             check(!element("productsAssignBanner").exists, "no video left without a product")

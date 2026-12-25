@@ -537,13 +537,7 @@ struct ProductDetailView: View {
             .presentationDetents([.large])
             .presentationBackground(CS.wiPage)
         }
-        .sheet(item: $assigning, onDismiss: { selecting = false; selected = []; Task { await load() } }) { request in
-            AssignProductSheet(request: request)
-                .environmentObject(appState)
-                .presentationDetents([.height(560), .large])
-                .presentationBackground(CS.wiPage)
-                .presentationCornerRadius(28)
-        }
+        .assignProduct($assigning, onDismiss: { selecting = false; selected = []; Task { await load() } })
         .alert(L10n.tr("CutSell"), isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button(L10n.tr("OK"), role: .cancel) {}
         } message: { Text(L10n.tr(errorMessage ?? "")) }
@@ -722,130 +716,59 @@ struct AssignRequest: Identifiable {
     var saves = false
 }
 
+/// The product of one or more videos already made. 25 Dec (PO: "ponle el menú que tenemos de pregunta"): the same "What
+/// are you promoting?" sheet as New video -- she writes, adds a product, or changes a name; one tap saves it.
 struct AssignProductSheet: View {
     let request: AssignRequest
+    let onClose: () -> Void
     @ObservedObject var store = CatalogStore.shared
     @EnvironmentObject private var appState: AppState
-    @Environment(\.dismiss) private var dismiss
-    @State private var chosen: String?
-    @State private var addingNew = false
-    @State private var newBrand = ""
-    @State private var newProduct = ""
     @State private var working = false
     @State private var errorMessage: String?
 
-    private var count: Int { request.projectIDs.count + request.itemIDs.count }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Capsule().fill(Color(fixed: 0xD5D9E2)).frame(width: 40, height: 5).frame(maxWidth: .infinity).padding(.top, 10)
-            Text(L10n.tr("Which product is this?")).font(CS.inter(22, .heavy)).foregroundStyle(CS.wiInk).padding(.top, 17)
-            Text(L10n.tr("\(count) video\(count == 1 ? "" : "s") selected")).font(CS.inter(13, .medium)).foregroundStyle(CS.wiSecondary)
-                .padding(.top, 4)
-
-            if let suggestion = request.suggestion, let label = suggestion.label {
-                HStack {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(L10n.tr("✦ SUGGESTED FROM THE VIDEO")).font(CS.inter(10, .bold)).foregroundStyle(CS.accent)
-                        Text(L10n.tr(label)).font(CS.inter(15, .semibold)).foregroundStyle(CS.wiInk).lineLimit(1)
-                    }
-                    Spacer()
-                    Button { Task { await move(brand: suggestion.brand, product: suggestion.product) } } label: {
-                        Text(L10n.tr("Confirm")).font(CS.inter(13, .semibold)).foregroundStyle(.white)
-                            .padding(.horizontal, 14).frame(height: 30)
-                            .softPuff(.blue, in: Capsule())
-                    }
-                    .accessibilityIdentifier("assignConfirmSuggestion")
-                }
-                .padding(.horizontal, 14.5)
-                .frame(height: 64)
-                .background(Color(fixed: 0xF3F7FF), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(CS.accent, lineWidth: 1.5))
-                .padding(.top, 18)
-            }
-
-            Text(L10n.tr(store.allProducts.isEmpty ? "You have no products yet" : "Or choose one of your products"))
-                .font(CS.inter(12, .medium)).foregroundStyle(CS.wiSecondary).padding(.top, 20)
-
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(store.allProducts, id: \.product.productID) { item in
-                        Button { chosen = item.product.productID } label: {
-                            HStack(spacing: 12) {
-                                ZStack {
-                                    Circle().stroke(chosen == item.product.productID ? CS.accent : Color(fixed: 0xC9CFDA), lineWidth: 1.5)
-                                        .frame(width: 20, height: 20)
-                                    if chosen == item.product.productID { Circle().fill(CS.accent).frame(width: 10, height: 10) }
-                                }
-                                Text(L10n.tr("\(item.brand.name) · \(item.product.name)"))
-                                    .font(CS.inter(14, .medium)).foregroundStyle(CS.wiInk).lineLimit(1)
-                                Spacer()
-                            }
-                            .frame(height: 45)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("assignOption_\(item.brand.name) · \(item.product.name)")
-                        Rectangle().fill(CS.wiBorder).frame(height: 1)
-                    }
-                    Button { addingNew = true } label: {
-                        Text(L10n.tr("+  New brand or product")).font(CS.inter(14, .semibold)).foregroundStyle(CS.accent)
-                            .frame(maxWidth: .infinity, alignment: .leading).frame(height: 40)
-                    }
-                    .accessibilityIdentifier("assignNew")
-                }
-            }
-            .frame(maxHeight: 260)
-
-            Button { Task { await move(productID: chosen) } } label: {
-                Group {
-                    if working { ProgressView().tint(.white) } else {
-                        Text(L10n.tr(request.saves ? "Save" : "Move \(count) video\(count == 1 ? "" : "s")")).font(CS.inter(16, .bold)).foregroundStyle(.white)
-                    }
-                }
-                .frame(maxWidth: .infinity).frame(height: 52)
-                .softPuff(.blue, in: Capsule())
-            }
-            .disabled(chosen == nil || working)
-            .opacity(chosen == nil ? 0.55 : 1)
-            .padding(.top, 12)
-            .accessibilityIdentifier("assignMove")
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 20)
-        .background(CS.wiPage.ignoresSafeArea())
-        .appColorScheme()
-        .alert(L10n.tr("New brand or product"), isPresented: $addingNew) {
-            TextField(L10n.tr("Brand (e.g. CeraVe)"), text: $newBrand).accessibilityIdentifier("assignNewBrand")
-            TextField(L10n.tr("Product (e.g. Hydrating Cleanser)"), text: $newProduct).accessibilityIdentifier("assignNewProduct")
-            Button(L10n.tr(request.saves ? "Save" : "Move here")) { Task { await move(brand: newBrand, product: newProduct) } }
-            Button(L10n.tr("Cancel"), role: .cancel) {}
-        }
-        .alert(L10n.tr("CutSell"), isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button(L10n.tr("OK"), role: .cancel) {}
-        } message: { Text(L10n.tr(errorMessage ?? "")) }
-        .task { await store.refresh(session: appState.session, projects: appState.projects) }
+        PromotingSheet(purpose: .record,
+                       onContinue: { pick in if let pick { Task { await move(pick) } } },
+                       onClose: { if !working { onClose() } },
+                       suggestion: request.suggestion, canRename: true)
+            .disabled(working)
+            .overlay { if working { ProgressView().controlSize(.large).tint(CS.accent) } }
+            .appColorScheme()
+            .alert(L10n.tr("CutSell"), isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+                Button(L10n.tr("OK"), role: .cancel) {}
+            } message: { Text(L10n.tr(errorMessage ?? "")) }
     }
 
-    private func move(productID: String? = nil, brand: String? = nil, product: String? = nil) async {
-        if productID == nil && (brand ?? "").trimmingCharacters(in: .whitespaces).isEmpty { return }
+    private func move(_ pick: PromotingChoice.Pick) async {
+        guard !working else { return }
         working = true
         defer { working = false }
         do {
-            var brandName = brand ?? "", productName = (product ?? "").isEmpty ? brandName : (product ?? "")
-            if let productID, let known = store.allProducts.first(where: { $0.product.productID == productID }) {
-                brandName = known.brand.name; productName = known.product.name
-            }
             if !request.projectIDs.isEmpty {
-                try await store.assign(request.projectIDs, productID: productID, brand: productID == nil ? brandName : nil,
-                                       product: productID == nil ? productName : nil,
+                try await store.assign(request.projectIDs, productID: pick.productID, brand: pick.productID == nil ? pick.brand : nil,
+                                       product: pick.productID == nil ? pick.product : nil,
                                        session: appState.session, projects: appState.projects)
                 if request.saves { ProductNaming.watch(request.projectIDs) }
             }
-            ProcessingQueue.shared.setProduct(.init(productID: productID, brand: brandName, product: productName), for: request.itemIDs)
-            dismiss()
+            ProcessingQueue.shared.setProduct(pick, for: request.itemIDs)
+            onClose()
         } catch {
             errorMessage = "Couldn’t move the videos. Please try again."
+        }
+    }
+}
+
+extension View {
+    /// The product question over the whole screen (it brings its own dim and white card, so the cover itself is clear and
+    /// does not slide).
+    func assignProduct(_ request: Binding<AssignRequest?>, onDismiss: @escaping () -> Void) -> some View {
+        background {
+            Color.clear
+                .fullScreenCover(item: request, onDismiss: onDismiss) { value in
+                    AssignProductSheet(request: value, onClose: { request.wrappedValue = nil })
+                        .presentationBackground(.clear)
+                }
+                .transaction { $0.disablesAnimations = true }
         }
     }
 }

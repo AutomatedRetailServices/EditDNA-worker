@@ -281,12 +281,7 @@ struct ProjectsView: View {
                 selectedTab = .processing
                 if let product = mix.productID, !mix.isActive { mixRoute = ProductRoute(productID: product, mixID: mix.mixID) }
             }
-            .sheet(item: $assigning, onDismiss: { markingProduct = false; marked = []; Task { await refreshCatalog() } }) { request in
-                AssignProductSheet(request: request)
-                    .environmentObject(appState)
-                    .presentationDetents([.height(560), .large])
-                    .presentationBackground(CS.wiPage)
-            }
+            .assignProduct($assigning, onDismiss: { markingProduct = false; marked = []; Task { await refreshCatalog() } })
             .task(id: selectedTab) { if selectedTab == .products { await refreshCatalog() } }
             // Selly names the product right after each cut: ask again when one is ready, and once more a little later.
             .task(id: finishedCount) {

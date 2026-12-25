@@ -175,11 +175,8 @@ struct EditorProductChip: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("editorProduct")
         .task { if store.overview.videos?[projectID] == nil { await store.refresh(session: appState.session, projects: appState.projects) } }
-        .sheet(item: $request, onDismiss: {
+        .assignProduct($request, onDismiss: {
             Task { if let name = await ProductNaming.sync(appState: appState)[projectID] { onRenamed(name) } }
-        }) { request in
-            AssignProductSheet(request: request).environmentObject(appState)
-                .presentationDetents([.height(560), .large]).presentationBackground(CS.wiPage)
-        }
+        })
     }
 }
