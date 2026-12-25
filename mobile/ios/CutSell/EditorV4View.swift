@@ -2369,8 +2369,8 @@ struct ToolbarV4: View {
 
     /// PO 20 Dec, measured on CutAI (iPhone Pro): the bar is 97 pt high -- 8 on top, the tools (icon 24 · 5 · name),
     /// and the home indicator's height + 5 under them, so the tools sit up off the bottom edge.
-    static var height: CGFloat { 8 + 50 + max(12, bottomInset + 5) }
-    static let slot: CGFloat = 48
+    static var height: CGFloat { 8 + 62 + max(12, bottomInset + 5) }
+    static let slot: CGFloat = 54
     static let ink = Color(fixed: 0x1A1F36)
     static let red = Color(fixed: 0xCC2945)
 
@@ -2392,10 +2392,9 @@ struct ToolbarV4: View {
             if menu != .main {
                 Button(action: onBack) {
                     Image(systemName: "chevron.left").font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Self.ink)
+                        .foregroundStyle(Color(fixed: 0xFFFFFF))
                         .frame(width: 40, height: 40)
-                        .background(Color(fixed: 0xFFFFFF), in: Circle())
-                        .overlay(Circle().stroke(Color(fixed: 0xE0E5EC), lineWidth: 1))
+                        .softPuff(.blue, in: Circle())
                         .frame(width: 58, height: 40)
                 }
                 .buttonStyle(.plain)
@@ -2411,7 +2410,7 @@ struct ToolbarV4: View {
                     HStack(alignment: .top, spacing: 0) {
                         Color.clear.frame(width: 12, height: 1).id("toolbarStart")
                         ForEach(EditorTool.row(menu, captions: captions, copies: copies), id: \.self) { tool in
-                            item(tool, tint: active == tool ? Color(fixed: 0x1B46FA) : Self.ink)
+                            item(tool, tint: Self.ink, on: active == tool)
                         }
                         // PO 20 Dec: room at both ends, so the first and last tools never touch the screen's edge.
                         Color.clear.frame(width: 12, height: 1)
@@ -2426,14 +2425,14 @@ struct ToolbarV4: View {
         }
         .padding(.top, 8)
         .frame(height: Self.height, alignment: .top)
-        .background(Color(fixed: 0xFFFFFF).ignoresSafeArea(edges: .bottom))
+        .background(Color(fixed: 0xF3F5F9).ignoresSafeArea(edges: .bottom))
     }
 
     private var divider: some View {
         Rectangle().fill(Color(fixed: 0xE0E5EC)).frame(width: 1, height: 36).padding(.top, 4)
     }
 
-    private func item(_ tool: EditorTool, tint: Color) -> some View {
+    private func item(_ tool: EditorTool, tint: Color, on: Bool = false) -> some View {
         Button { onTap(tool) } label: {
             VStack(spacing: 5) {
                 // PO 20 Dec: every icon the same visible size (~20 pt, like CutAI's); the drawn Ed4 / Ed5 icons carry their
@@ -2447,17 +2446,20 @@ struct ToolbarV4: View {
                         Image(tool.icon).renderingMode(.template).resizable().frame(width: 34, height: 34)
                     }
                 }
-                .foregroundStyle(tint)
+                .foregroundStyle(on ? Color(fixed: 0xFFFFFF) : tint)
                 .frame(width: 34, height: 24)
+                // 25 Dec (PO): CutSell's own buttons back (build 62, 29 Oct): each tool in a small 3D bubble, the open one blue.
+                .frame(width: 42, height: 40)
+                .softPuff(on ? .blue : .white, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 Text(L10n.tr(tool == .mute && muted ? "Unmute" : tool.title))
                     .font(CS.inter(10.5, .medium))
-                    .foregroundStyle(tint)
+                    .foregroundStyle(on ? Color(fixed: 0x1B46FA) : tint)
                     .lineLimit(1)
                     .fixedSize()
             }
             // PO 20 Dec: a long name ("Green screen") gets the room it needs, whole, never cut with "…".
             .padding(.horizontal, 4)
-            .frame(minWidth: Self.slot, minHeight: 50, maxHeight: 50)
+            .frame(minWidth: Self.slot, minHeight: 62, maxHeight: 62)
             .contentShape(Rectangle())
         }
         .buttonStyle(BubblePress())
