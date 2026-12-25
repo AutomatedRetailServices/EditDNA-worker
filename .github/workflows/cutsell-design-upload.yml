@@ -1,8 +1,8 @@
 name: CutSell design assets upload
 
-# Selly lying down and editing on the phone, as a loop for the cutting screen (PO 24 Dec), made from the
-# mascot clip that is already on R2, inside Modal, and stored next to it under a new name. No value is printed, no
-# media enters this repository, nothing is deleted or replaced. Runs only when pushed to probe/design-upload.
+# The mascot's Home clips over the sunset and the night sky (PO 25 Dec), packed in one private .tar on AWS S3, copied to
+# R2 next to the ones of today under new names. Runs inside Modal. No value is printed, no media enters this
+# repository, nothing is deleted or replaced. Runs only when pushed to probe/design-upload.
 on:
   push:
     branches: [probe/design-upload]
@@ -11,43 +11,46 @@ permissions:
 jobs:
   upload:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
-      - name: Make the clip inside Modal
+      - name: Copy S3 -> R2 inside Modal
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
         run: |
           pip install -q modal
-          cat > cutsell_editing_clip.py <<'PY'
+          cat > cutsell_skies.py <<'PY'
           import modal
-          app = modal.App("cutsell-editing-clip")
-          image = modal.Image.debian_slim().apt_install("ffmpeg").pip_install("boto3")
-          @app.function(image=image, secrets=[modal.Secret.from_name("cutsell-worker")], timeout=600, memory=4096, cpu=4)
-          def make():
-              import os, boto3, subprocess, tempfile
+          app = modal.App("cutsell-skies-upload")
+          image = modal.Image.debian_slim().pip_install("boto3")
+          @app.function(image=image, secrets=[modal.Secret.from_name("cutsell-worker")], timeout=600)
+          def copy():
+              import os, boto3, io, tarfile, hashlib, re
               from urllib.parse import urlparse
+              src = boto3.client("s3", aws_access_key_id=os.environ["FALLBACK_AWS_ACCESS_KEY_ID"],
+                                 aws_secret_access_key=os.environ["FALLBACK_AWS_SECRET_ACCESS_KEY"],
+                                 region_name="us-east-1", endpoint_url="https://s3.us-east-1.amazonaws.com")
               ep = os.environ["AWS_ENDPOINT_URL_S3"].strip()
               assert (urlparse(ep).hostname or "").endswith("r2.cloudflarestorage.com"), "not R2"
-              r2 = boto3.client("s3", aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"].strip(),
-                                aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"].strip(), region_name="auto", endpoint_url=ep)
-              b, pre, src, name = "cutsell-videos", "assets/design/v1/", "mascot_v1_08_night_wake_b.mp4", "mascot_v3_01_editing.mp4"
-              os.chdir(tempfile.mkdtemp())
-              r2.download_file(b, pre + src, src)
-              # forward and back over the part where she lies down: the loop has no seam
-              f = ("[0:v]trim=end_frame=86,setpts=PTS-STARTPTS,split[a][b];[b]trim=start_frame=1:end_frame=85,setpts=PTS-STARTPTS,"
-                   "reverse[r];[a][r]concat=n=2:v=1,fps=24[v]")
-              log = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-filter_complex", f, "-map", "[v]", "-an", "-c:v", "libx264",
-                                    "-crf", "17", "-preset", "medium", "-pix_fmt", "yuv420p", "-movflags", "+faststart", name], capture_output=True, text=True)
-              assert log.returncode == 0, log.stderr[-600:]
-              info = subprocess.run(["ffprobe", "-v", "error", "-count_packets", "-show_entries", "stream=width,height,nb_read_packets", "-of", "csv=p=0", name], capture_output=True, text=True).stdout.strip()
-              assert info == "1080,2340,170", info
-              try: r2.head_object(Bucket=b, Key=pre + name); there = True
-              except Exception: there = False
-              if not there: r2.put_object(Bucket=b, Key=pre + name, Body=open(name, "rb").read(), ContentType="video/mp4")
-              return os.path.getsize(name), info, there, r2.head_object(Bucket=b, Key=pre + name)["ContentLength"]
+              dst = boto3.client("s3", aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"].strip(),
+                                 aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"].strip(), region_name="auto", endpoint_url=ep)
+              body = src.get_object(Bucket="script2clipshop-video-automatedretailservices", Key="cutsell/design-assets/2026-12-25/skies_v1.tar")["Body"].read()
+              assert hashlib.sha256(body).hexdigest() == "b0126b3f12a9cd0ea101eae6322a3a7d81c4fd909aacb78ab662a15366543d44", "another file"
+              out = []
+              with tarfile.open(fileobj=io.BytesIO(body)) as tar:
+                  for m in tar.getmembers():
+                      assert m.isfile() and re.fullmatch(r"mascot_v[12]_[0-9a-z_]+_(sunset|night)\.mp4", m.name), "unexpected name"
+                      data = tar.extractfile(m).read(); key = "assets/design/v1/" + m.name
+                      try: dst.head_object(Bucket="cutsell-videos", Key=key); there = True
+                      except Exception: there = False
+                      if not there: dst.put_object(Bucket="cutsell-videos", Key=key, Body=data, ContentType="video/mp4")
+                      out.append((m.name, len(data), dst.head_object(Bucket="cutsell-videos", Key=key)["ContentLength"], there))
+              return out
           @app.local_entrypoint()
           def main():
-              print("::notice title=editing clip::made %s bytes (%s) already-there=%s on R2 %s bytes" % make.remote())
+              rows = copy.remote()
+              for n, a, b, t in rows: print(f"{n} {a} -> {b} already-there={t}")
+              assert len(rows) == 22 and all(a == b for _, a, b, _ in rows), "not all copied"
+              print(f"::notice title=skies::{len(rows)} clips on R2, sizes match")
           PY
-          modal run cutsell_editing_clip.py
+          modal run cutsell_skies.py
