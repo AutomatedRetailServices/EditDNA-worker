@@ -137,6 +137,21 @@ struct HomeV3View: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var sheetOpen = false
     @State private var floating = false
+    /// The sky of this moment; checked every half minute and when the app comes back.
+    @State private var wanted = HomeV3View.now()
+    /// The sky changed with Home open: the new clips start on the loop, not with the walk-in again.
+    @State private var skyChanged = false
+    @State private var onScreen = false
+    private let skyClock = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
+
+    /// Design screenshots only: a fixed sky.
+    static var fixedSky: HomeSky?
+    static func now() -> HomeSky { fixedSky ?? HomeSky.at(Date()) }
+
+    /// Today's day sky until every clip of the other one has been downloaded (or none has, as in the simulator).
+    private var sky: HomeSky {
+        wanted == .day || MascotClip.urls(assets) == nil || MascotClip.urls(assets, sky: wanted) != nil ? wanted : .day
+    }
 
     /// The clips' own background (blue → white), read from them, so the screen is never empty before they arrive.
     static let sky: [Gradient.Stop] = [
@@ -150,15 +165,15 @@ struct HomeV3View: View {
             let size = CGSize(width: geo.size.width + safe.leading + safe.trailing, height: geo.size.height + safe.top + safe.bottom)
             let layout = HomeV3Layout(size: size, safeTop: safe.top, safeBottom: safe.bottom)
             ZStack(alignment: .topLeading) {
-                Color(fixed: 0x1941FC)
-                LinearGradient(stops: Self.sky, startPoint: .top, endPoint: .bottom)
+                sky.top
+                LinearGradient(stops: sky.stops, startPoint: .top, endPoint: .bottom)
                     .frame(width: size.width, height: layout.clip.height).offset(y: layout.clip.minY)
-                if let mascot = MascotClip.urls(assets) {
-                    MascotStage(assets: mascot, opening: opening)
+                if let mascot = MascotClip.urls(assets, sky: sky) {
+                    MascotStage(assets: mascot, opening: skyChanged ? .idle : opening)
                         .frame(width: layout.clip.width, height: layout.clip.height)
                         .offset(x: layout.clip.minX, y: layout.clip.minY)
                         .allowsHitTesting(false).accessibilityHidden(true)
-                        .id("home-v3-mascot")
+                        .id("home-v3-mascot-\(sky.rawValue)")
                 }
                 Color.clear.contentShape(Rectangle())
                     .frame(width: layout.tapArea.width, height: layout.tapArea.height)
@@ -179,11 +194,23 @@ struct HomeV3View: View {
             .clipped()
             .ignoresSafeArea()
         }
+        .onReceive(skyClock) { _ in checkSky() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in checkSky() }
+        .onChange(of: sky) { _, now in skyChanged = true; if onScreen { StatusBarInk.set(light: now.isDark) } }
+        .onDisappear { onScreen = false; StatusBarInk.set(light: false) }
         .onAppear {
+            onScreen = true
+            checkSky()
             if sheetOpenAtStart { sheetOpen = true }
             guard !reduceMotion else { return }
             withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) { floating = true }
         }
+    }
+
+    private func checkSky() {
+        let now = Self.now()
+        if now != wanted { wanted = now }
+        if onScreen { StatusBarInk.set(light: sky.isDark) }
     }
 
     private func header(_ now: Date) -> some View {
