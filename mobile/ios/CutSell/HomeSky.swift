@@ -1,21 +1,19 @@
 import SwiftUI
 import UIKit
 
-/// Home's sky by the real sun (PO 25 Dec: "que cambie los tonos del cielo… atardecer, anochecer"; no light blue: the
-/// morning keeps the blue of the day). Worked out on the iPhone from its time zone (SunClock): no location permission.
+/// Home's sky by the real sun (PO 25 Dec: the blue all day, morning and sunset too; "solo night se queda como cambio"). Worked out on the iPhone from its time zone (SunClock): no location permission.
 enum HomeSky: String, CaseIterable {
-    case day, sunset, night
+    case day, night
 
-    /// Sunset colours from 75 minutes before the sun sets until 40 minutes after; then night until it rises.
-    static let before: TimeInterval = 75 * 60, after: TimeInterval = 40 * 60
+    /// Night from 40 minutes after the sun sets (it is dark by then) until it rises.
+    static let after: TimeInterval = 40 * 60
 
     static func at(_ date: Date, in zone: TimeZone = .current) -> HomeSky {
         let place = SunClock.coordinates(for: zone)
         guard let (rise, set) = SunClock.sunTimes(on: date, latitude: place.lat, longitude: place.lon, zone: zone) else {
             return SunClock.isNight(at: date, in: zone) ? .night : .day          // polar day / night: by the clock
         }
-        if date < rise || date >= set.addingTimeInterval(after) { return .night }
-        return date >= set.addingTimeInterval(-before) ? .sunset : .day
+        return date < rise || date >= set.addingTimeInterval(after) ? .night : .day
     }
 
     /// The clock, the battery and the signal in white.
@@ -26,7 +24,6 @@ enum HomeSky: String, CaseIterable {
         let rows: [(CGFloat, UInt32)]
         switch self {
         case .day: return HomeV3View.sky
-        case .sunset: rows = [(82, 0x3B2BD6), (475, 0x5A35DE), (807, 0x9A4FDD), (1140, 0xF0709F), (1382, 0xFFAE8A), (1593, 0xFFE3CC)]
         case .night: rows = [(82, 0x070B2A), (535, 0x0D154A), (928, 0x1C2A86), (1261, 0x4452BE), (1593, 0xA9B1EC)]
         }
         return rows.map { Gradient.Stop(color: Color(fixed: $0.1), location: $0.0 / 2340) }
@@ -35,7 +32,6 @@ enum HomeSky: String, CaseIterable {
     var top: Color {
         switch self {
         case .day: Color(fixed: 0x1941FC)
-        case .sunset: Color(fixed: 0x3B2BD6)
         case .night: Color(fixed: 0x070B2A)
         }
     }

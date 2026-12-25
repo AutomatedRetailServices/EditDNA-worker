@@ -49,7 +49,7 @@ final class HomeV3Tests: XCTestCase {
         XCTAssertNotNil(L10nES.table[HomeV3Greeting.question(now: at(23), calendar: c)])
     }
 
-    /// 25 Dec (PO): day, sunset and night by the real sun. New York, 15 Dec: sunrise ~7:12, sunset ~16:29.
+    /// 25 Dec (PO): the blue all day (sunset too), another sky only at night. New York, 15 Dec: sunrise ~7:12, sunset ~16:29.
     func testSkyFollowsTheSun() {
         let ny = TimeZone(identifier: "America/New_York")!
         let f = ISO8601DateFormatter()
@@ -57,18 +57,18 @@ final class HomeV3Tests: XCTestCase {
         XCTAssertEqual(sky("2026-12-15T06:00:00-05:00"), .night)
         XCTAssertEqual(sky("2026-12-15T08:00:00-05:00"), .day, "Early bird keeps the blue of the day")
         XCTAssertEqual(sky("2026-12-15T14:30:00-05:00"), .day)
-        XCTAssertEqual(sky("2026-12-15T16:00:00-05:00"), .sunset)
-        XCTAssertEqual(sky("2026-12-15T17:00:00-05:00"), .sunset)
+        XCTAssertEqual(sky("2026-12-15T16:00:00-05:00"), .day)
+        XCTAssertEqual(sky("2026-12-15T17:00:00-05:00"), .day, "sunset keeps the blue")
         XCTAssertEqual(sky("2026-12-15T17:30:00-05:00"), .night)
         XCTAssertEqual(sky("2026-06-15T17:30:00-04:00"), .day, "in summer the sunset comes later")
-        XCTAssertEqual(sky("2026-06-15T20:00:00-04:00"), .sunset)
+        XCTAssertEqual(sky("2026-06-15T20:00:00-04:00"), .day)
     }
 
     /// The names on R2: one clip per sky, the cutting screen's only by day.
     func testSkyFiles() {
         XCTAssertEqual(MascotClip.idle.file(.day), "mascot_v1_07_idle.mp4")
         XCTAssertEqual(MascotClip.idle.file(.night), "mascot_v1_07_idle_night.mp4")
-        XCTAssertEqual(MascotClip.hide.file(.sunset), "mascot_v2_01_hide_sunset.mp4")
+        XCTAssertEqual(MascotClip.hide.file(.night), "mascot_v2_01_hide_night.mp4")
         XCTAssertEqual(MascotClip.editing.file(.night), MascotClip.editing.rawValue)
     }
 

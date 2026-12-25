@@ -293,8 +293,8 @@ struct DesignScreenshotRoot: View {
             ProjectsView()
         case "you":
             YouView(selectTab: { _ in })
-        case "home_sunset", "home_night":
-            let _ = (HomeV3View.fixedSky = screen == "home_night" ? .night : .sunset)
+        case "home_night":
+            let _ = (HomeV3View.fixedSky = .night)
             HomeV2View(onUpload: { _ in }, onRecord: {}, onOpenProject: { _ in }, selectTab: { _ in })
         case "home_v2":
             HomeV2View(onUpload: { _ in }, onRecord: {}, onOpenProject: { _ in }, selectTab: { _ in })

@@ -60,7 +60,7 @@ final class DesignAssetStore: ObservableObject {
                 let manifest: Manifest = try await APIClient.shared.request("/v1/design/manifest")
                 var missing = 0
                 for asset in manifest.assets.sorted(by: { ($0.size ?? 0) < ($1.size ?? 0) })
-                where local[asset.name] == nil && !asset.name.contains("/") {
+                where local[asset.name] == nil && !asset.name.contains("/") && !asset.name.hasSuffix("_sunset.mp4") {   // not used (PO 25 Dec)
                     guard let link = URL(string: asset.url) else { continue }
                     do {
                         let (file, response) = try await URLSession.shared.download(from: link)
