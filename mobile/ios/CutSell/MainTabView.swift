@@ -64,7 +64,8 @@ struct MainTabView: View {
         _tab = State(initialValue: initialTab)
     }
 
-    var body: some View {
+    /// The screen of each tab (apart from `body`, so the compiler can follow it).
+    private var screens: some View {
         ZStack {
             // Build 24: Create stays alive in every tab, so an upload left with "Continue in background"
             // (or "Go to Edits") keeps going while the creator is elsewhere in CutSell.
@@ -89,6 +90,11 @@ struct MainTabView: View {
                 AllToolsView(selectTab: select)
             }
         }
+        .onChange(of: tab, initial: true) { _, now in StatusBarInk.homeTabShown = now == .create || now == .home }
+    }
+
+    var body: some View {
+        screens
         .overlay(alignment: .bottom) {
             // "<name> is ready · View" (Figma 1134:3027), above the tab bar, in every tab.
             if let toast = queue.readyToast {
@@ -105,7 +111,6 @@ struct MainTabView: View {
                 }
             }
         }
-        .onChange(of: tab, initial: true) { _, now in StatusBarInk.homeTabShown = now == .create || now == .home }
         .animation(.easeOut(duration: 0.25), value: queue.readyToast?.projectID)
         // Mi kit "Use" a saved style: Match opens with the request filled in.
         .onReceive(NotificationCenter.default.publisher(for: .openMatchTab)) { _ in select(.match) }
