@@ -105,6 +105,7 @@ struct MainTabView: View {
                 }
             }
         }
+        .onChange(of: tab, initial: true) { _, now in StatusBarInk.homeTabShown = now == .create || now == .home }
         .animation(.easeOut(duration: 0.25), value: queue.readyToast?.projectID)
         // Mi kit "Use" a saved style: Match opens with the request filled in.
         .onReceive(NotificationCenter.default.publisher(for: .openMatchTab)) { _ in select(.match) }

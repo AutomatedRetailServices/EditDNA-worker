@@ -60,9 +60,21 @@ extension MascotClip {
 @MainActor
 enum StatusBarInk {
     private(set) static var isLight = false
+    /// What Home asks for. It only counts while Home's tab is the one on screen: that screen stays alive, transparent,
+    /// behind Edits, Plan and Tools (26 Dec, PO: white clock over the light Plan).
+    private static var homeWantsLight = false
+    static var homeTabShown = true { didSet { if oldValue != homeTabShown { apply() } } }
     private static var installed = false
 
     static func set(light: Bool) {
+        homeWantsLight = light
+        apply()
+    }
+
+    nonisolated static func light(wanted: Bool, homeShown: Bool) -> Bool { wanted && homeShown }
+
+    private static func apply() {
+        let light = Self.light(wanted: homeWantsLight, homeShown: homeTabShown)
         guard let root = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
             .compactMap({ ($0.keyWindow ?? $0.windows.first)?.rootViewController }).first
         else { return }

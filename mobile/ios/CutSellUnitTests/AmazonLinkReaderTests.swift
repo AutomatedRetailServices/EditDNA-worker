@@ -33,6 +33,41 @@ final class AmazonLinkReaderTests: XCTestCase {
         XCTAssertEqual(AmazonPage.photoKey(link), "81abcDEF12L")
     }
 
+    /// 26 Dec: Amazon's "Continue shopping" is shown to her at once; a slow page after 12 s; never a dead end.
+    func testWhatHappensWhileThePageLoads() {
+        func step(_ photos: Int, seen: Int = 0, product: Bool = true, blocked: Bool = false, shown: Bool = false,
+                  seconds: Double = 3, since: Double = 0) -> AmazonStep {
+            AmazonStep.next(photos: photos, seen: seen, isProduct: product, blocked: blocked, shown: shown, seconds: seconds, sincePhoto: since)
+        }
+        XCTAssertEqual(step(0, product: false, blocked: true, seconds: 1), .show)
+        XCTAssertEqual(step(0, product: false, blocked: true, shown: true), .wait)
+        XCTAssertEqual(step(5, seen: 2), .wait)
+        XCTAssertEqual(step(5, seen: 5), .done)
+        XCTAssertEqual(step(1, seen: 1, since: 1), .wait)
+        XCTAssertEqual(step(1, seen: 1, since: 4), .done)
+        XCTAssertEqual(step(0, seconds: 12), .show)
+        XCTAssertEqual(step(5, seen: 5, shown: true, seconds: 60), .done)
+        XCTAssertEqual(step(9, seen: 9, product: false, shown: true, seconds: 60, since: 9), .wait)   // Amazon's home page
+    }
+
+    func testOnlyAProductPageCounts() {
+        func page(_ link: String, title: String = "") -> Bool {
+            AmazonProduct(title: title, price: "", images: [], finalURL: URL(string: link)).isProductPage
+        }
+        XCTAssertTrue(page("https://www.amazon.com/Some-Name/dp/B0HCNFB3PV?tag=me-20"))
+        XCTAssertTrue(page("https://www.amazon.com/gp/product/B0HCNFB3PV"))
+        XCTAssertTrue(page("https://www.amazon.com/x", title: "Pillow"))
+        XCTAssertFalse(page("https://www.amazon.com/"))
+        XCTAssertFalse(page("https://www.amazon.com/s?k=pillow"))
+    }
+
+    /// The white clock is only for Home at night: never over Plan, Edits or Tools.
+    func testWhiteClockOnlyOnHome() {
+        XCTAssertTrue(StatusBarInk.light(wanted: true, homeShown: true))
+        XCTAssertFalse(StatusBarInk.light(wanted: true, homeShown: false))
+        XCTAssertFalse(StatusBarInk.light(wanted: false, homeShown: true))
+    }
+
     func testNotJSONGivesNothing() {
         XCTAssertNil(AmazonPage.product(fromJSON: "hello"))
     }

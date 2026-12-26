@@ -94,9 +94,9 @@ struct PlanView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     // White Indigo (Figma 1166:107): no Sales Mix / Bulk cards here (they are on Create).
-                    WIHeader { EmptyView() }
+                    // 26 Dec (PO: "quitar el logo en Plan"): only the title, like Edits and Shop boards.
                     WIScreenTitle(title: "Plan", subtitle: attention == nil ? "What to post this week." : "Plan needs attention")
-                        .padding(.top, 2)
+                        .padding(.top, 14)
                     if let attention {
                         NeedsAttentionSection(summary: attention.summary, rows: attention.rows, onRetry: retry)
                             .padding(.top, 16)
