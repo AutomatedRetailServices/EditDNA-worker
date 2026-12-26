@@ -1988,3 +1988,4 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - 26 dic (3:20 pm), PO: "Multiple" debe referir a los batch. En la imagen, Multiple pasa a llamarse Batch (Up to 10, then plan). Propuesto el mismo nombre en el menú Batch and Plan. ESPERA OK.
 - 26 dic (3:24 pm), PO: "y que sigue despues muestrame el flujo". Enviados dos caminos desde Plan vacío: Week Plan (videos → cuándo → semana → Plan → día) y Batch / Single video (galería directa → Selly edita → Edits con producto → aviso "Plan week" → cuándo, con los videos ya escogidos). ESPERA OK, sin código.
 - 26 dic (3:34 pm), PO: en Plan vacío van por secuencia: Single video y Batch arriba (Add videos), Week Plan abajo (Ready to schedule). Imagen Plan_en_orden con y sin videos listos. ESPERA OK.
+- 26 dic (3:56 pm), PO pide el flujo después de esas pantallas. Enviado Plan_flujo_final: 9 pasos con videos nuevos (Batch / Single) y 3 con videos ya listos (Week Plan). ESPERA OK, sin código.
