@@ -11,10 +11,14 @@ permissions:
 
 jobs:
   shots:
-    runs-on: macos-15
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel]
     timeout-minutes: 45
     env:
-      SHOTS: "splash edits you"
+      SHOTS: "plan plan shop_boards"
     steps:
       - uses: actions/checkout@v4
       - name: Select the newest Xcode
@@ -51,17 +55,27 @@ jobs:
           xcrun simctl ui "$udid" appearance light || true
           xcrun simctl install "$udid" "$APP"
           mkdir -p "$RUNNER_TEMP/shots"
+          lim() { perl -e 'alarm shift; exec @ARGV' "$@" || true; }
           for s in $SHOTS; do
-            xcrun simctl terminate "$udid" "$BUNDLE" >/dev/null 2>&1 || true
-            xcrun simctl launch "$udid" "$BUNDLE" -CutSellScreen "$s" -CutSellCatalogMock -CutSellPlanMock >/dev/null
-            sleep 5
-            xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/shots/$s.png" >/dev/null 2>&1 || true
+            echo "== $s $(date +%T)"
+            pkill -9 -f "CutSell.app/CutSell" || true
+            sleep 1
+            SIMCTL_CHILD_TZ=Asia/Tokyo lim 60 xcrun simctl launch "$udid" "$BUNDLE" -CutSellScreen "$s" -CutSellCatalogMock -CutSellPlanMock
+            sleep 30
+            lim 40 xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/shots/$s.png" >/dev/null 2>&1
+            pid=$(pgrep -f "CutSell.app/CutSell" | head -1 || true); echo "PID $pid"; ps -o stat,%cpu,rss -p "${pid:-1}" || true
+            case "$s" in plan_menu*) sleep 12; lim 40 xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/shots/${s}_20s.png" >/dev/null 2>&1
+              kill -ABRT "$pid" || true; sleep 12
+              f=$(ls -t ~/Library/Logs/DiagnosticReports/CutSell* 2>/dev/null | head -1 || true); [ -n "$f" ] && cp "$f" "$RUNNER_TEMP/shots/crash_$s.txt" || true ;;
+            esac
           done
+          pkill -9 -f "CutSell.app/CutSell" || true
+          sleep 10
           ls -la "$RUNNER_TEMP/shots"
       - name: Push the screenshots to the ios-shots/result branch
         run: |
           cd "$RUNNER_TEMP/shots"
-          git init -q && git checkout -q -b ios-shots/result
+          git init -q && git checkout -q -b ios-shots/result-${{ matrix.os }}
           git add -A
           git -c user.name="cutsell-ci" -c user.email="ci@cutsell.invalid" commit -q -m "quick shots for ${{ github.sha }}"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ios-shots/result
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ios-shots/result-${{ matrix.os }}
