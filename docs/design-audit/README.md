@@ -23,3 +23,5 @@ anota en [docs/BITACORA.md](../BITACORA.md), en el mismo commit del build.
 - 24 dic: Split screen fuera de Tools, Create with y la cámara hasta nuevo aviso de la PO (`SplitScreenFeature`). El código y las pantallas se guardan.
 
 - 25 dic: Home con logo, saludos de antes y botones pequeños (aprobado por la PO). Shop boards solo con el título.
+
+- 26 dic: Plan solo con el título, sin logo (PO). Link de Amazon: página de Amazon a la vista cuando pide un control (pantalla nueva, sin Figma).
