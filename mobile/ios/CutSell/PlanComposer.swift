@@ -65,7 +65,8 @@ enum BatchRules {
     }
 }
 
-/// What is in the Batch tab while she looks at another one.
+/// The Batch she is making: one only, the same from Plan's Batch card and from the bar's Batch button, kept while she looks
+/// at another screen.
 @MainActor
 enum BatchDraft { static var entries: [BatchEntry] = [] }
 
@@ -92,6 +93,7 @@ struct PlanComposerView: View {
     @StateObject private var player = YourVideoPlayer()
 
     private var batch: Bool { kind == .manyClips }
+    private var keepsDraft: Bool { batch && sample == nil }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -125,9 +127,9 @@ struct PlanComposerView: View {
             Button(L10n.tr("Leave"), role: .destructive, action: onClose)
             Button(L10n.tr("Stay"), role: .cancel) {}
         }
-        .onAppear { if tabBar != nil, sample == nil { entries = BatchDraft.entries } }
+        .onAppear { if keepsDraft { entries = BatchDraft.entries } }
         .onChange(of: entries.map { "\($0.id)\($0.clips.map(\.id))\($0.product?.product ?? "")" }) { _, _ in
-            if tabBar != nil, sample == nil { BatchDraft.entries = entries }
+            if keepsDraft { BatchDraft.entries = entries }
         }
         .onAppear { if let sample, entries.isEmpty { entries = sample; joining = sample.first { $0.joined }?.clips ?? []; pop = startPop } }
         .onDisappear { player.stop() }
@@ -144,7 +146,7 @@ struct PlanComposerView: View {
 
     private func back() {
         player.stop()
-        if entries.isEmpty { onClose() } else { leaving = true }
+        if entries.isEmpty || keepsDraft { onClose() } else { leaving = true }      // a Batch is kept for later
     }
 
     private func openAdd() {
@@ -281,7 +283,7 @@ struct PlanComposerView: View {
                 style.save()
                 guard let job = BatchRules.job(entries, style: style) else { return }
                 CutSellDiagnostics.log("plan_create", ["videos": String(entries.count), "joined": String(entries.filter(\.joined).count)])
-                if tabBar != nil { entries = []; BatchDraft.entries = [] }
+                if keepsDraft { entries = []; BatchDraft.entries = [] }
                 onCreate(job)
             }
         }
