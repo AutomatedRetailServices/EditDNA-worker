@@ -796,7 +796,6 @@ struct EditorV4View: View {
                 }
                 .buttonStyle(BubblePress())
                 .accessibilityIdentifier("editorExport")
-                ExportQualityMenu(settings: $ui.exportSettings, info: deviceExport.info)
             }
         }
         .padding(.leading, 12)
@@ -2540,44 +2539,6 @@ struct ToolbarV4: View {
     }
 }
 
-
-/// Export quality (Figma: "4K Ultra HD ▾" in the logo gradient). 22 Oct: the export is made on this iPhone
-/// from the original: 4K Ultra HD when the original is 4K (chosen by default), 1080p HD always. Never upscaled:
-/// an original of 1080p or less shows 4K greyed out with "Your video was recorded in 1080p".
-struct ExportQualityMenu: View {
-    @Binding var settings: ExportSettings
-    let info: ExportSourceInfo
-    private static let gradient = LinearGradient(
-        colors: [CS.cyan, Color(hex: 0x1769FF), Color(hex: 0x1B46FA), Color(hex: 0xFF21D7)],
-        startPoint: .leading, endPoint: .trailing
-    )
-    private var can4K: Bool { info.shortSide >= 2152 }
-    private var on4K: Bool { settings.resolution == .k4 && can4K }
-
-    var body: some View {
-        Menu {
-            Button { settings.resolution = .k4 } label: {
-                if on4K { Label(L10n.tr("4K Ultra HD"), systemImage: "checkmark") } else { Text(L10n.tr("4K Ultra HD")) }
-            }
-            .disabled(!can4K)
-            if !can4K { Text(L10n.tr("Your video was recorded in \(ExportSourceInfo.standardShortSide(info.shortSide))p")) }
-            Button { settings.resolution = .p1080 } label: {
-                if !on4K { Label(L10n.tr("1080p HD"), systemImage: "checkmark") } else { Text(L10n.tr("1080p HD")) }
-            }
-        } label: {
-            // Editor v6.1 (Figma 3308:123): a small chip under Export.
-            Text(verbatim: on4K ? "4K ▾" : "1080p ▾")
-                .font(CS.inter(11, .semibold))
-                .foregroundStyle(Color(fixed: 0x1B46FA))
-                .lineLimit(1)
-                .frame(width: 64, height: 24)
-                .background(Color(fixed: 0xFFFFFF), in: Capsule())
-                .shadow(color: Color(fixed: 0x1A2650, opacity: 0.12), radius: 4, y: 2)
-        }
-        .accessibilityLabel(L10n.tr(on4K ? "Export quality: 4K" : "Export quality: 1080p"))
-        .accessibilityIdentifier("exportQuality")
-    }
-}
 
 enum SoundPanelTarget: Equatable { case video, voice }
 

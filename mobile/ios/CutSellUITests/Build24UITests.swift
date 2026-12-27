@@ -384,12 +384,7 @@ final class Build24UITests: XCTestCase {
         if !element("timelineV4").waitForExistence(timeout: 30), review.exists { review.tap() }   // a tap during the screen's animation
         check(element("timelineV4").waitForExistence(timeout: 120), "editor open")
         pause(3)
-        shot("export_header_quality")
-        element("exportQuality").tap(); pause(0.8)
-        shot("export_quality_menu")
-        log("quality menu: \(app.buttons.allElementsBoundByIndex.map(\.label).filter { $0.contains("HD") || $0.contains("1080") })")
-        app.tap(); pause(0.6)
-        if app.buttons["1080p HD"].exists { app.buttons["1080p HD"].tap(); pause(0.5) }
+        shot("export_header")          // 27 Dec: the 1080p / 4K choice is only on the Export screen
         element("editorExport").tap()
         check(element("exportSettings").waitForExistence(timeout: 15), "export settings open")
         pause(2)
