@@ -777,8 +777,7 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
         }
     }
     static let menuGrid: [CreateWithMode] = ([.broll, .weekPlan, .greenScreen, .salesMix, .shopBoard, .clon, .voiceover] as [CreateWithMode])   // 7 Dec: .clon = Split screen
-        .filter { ($0 != .salesMix || SalesMixFeature.visible) && ($0 != .clon || SplitScreenFeature.visible)
-            && ($0 != .voiceover || VoiceoverFeature.visible) }
+        .filter { ($0 != .salesMix || SalesMixFeature.visible) && ($0 != .clon || SplitScreenFeature.visible) }
 
     /// Card color while the image is not on this iPhone yet.
     var cardTint: Color {
