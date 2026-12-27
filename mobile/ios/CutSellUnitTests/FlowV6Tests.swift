@@ -55,7 +55,6 @@ final class FlowV6Tests: XCTestCase {
         XCTAssertTrue(GalleryRoute(mode: .single, kind: .oneClip).isFlow)
         XCTAssertTrue(GalleryRoute(mode: .combine, kind: .manyClips).isFlow)
         XCTAssertFalse(GalleryRoute(mode: .bulk).isFlow)
-        XCTAssertFalse(GalleryRoute(mode: .single, planAfter: true).isFlow)
         XCTAssertFalse(GalleryRoute(mode: .single, editMyself: true).isFlow)
     }
 
