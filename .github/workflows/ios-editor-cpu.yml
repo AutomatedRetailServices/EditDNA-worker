@@ -1,0 +1,41 @@
+name: iOS editor CPU
+on:
+  push:
+    branches: [probe/editor-cpu]
+permissions:
+  contents: write
+jobs:
+  cpu:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26-intel, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - working-directory: mobile/ios
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | grep -vi beta | sort -V | tail -1)"
+          brew install xcodegen >/dev/null; xcodegen generate
+          udid="$(xcrun simctl list devices available --json | python3 -c '
+          import json,sys,re
+          d=json.load(sys.stdin)["devices"]
+          c=sorted((tuple(map(int,re.findall(r"\d+",r.split("iOS")[-1]))),x["name"].endswith("Pro"),x["name"],x["udid"]) for r,v in d.items() if "iOS" in r for x in v if x["name"].startswith("iPhone"))
+          print(c[-1][3])')"
+          echo "UD=$udid" >> $GITHUB_ENV
+          set +e
+          xcodebuild -project CutSell.xcodeproj -scheme CutSell -sdk iphonesimulator -configuration Debug -destination "id=$udid" -derivedDataPath build CODE_SIGNING_ALLOWED=NO SWIFT_OPTIMIZATION_LEVEL=-O build > $RUNNER_TEMP/b.log 2>&1; s=$?
+          grep "error:" $RUNNER_TEMP/b.log | sort -u | head; exit $s
+      - run: |
+          out=$RUNNER_TEMP/out; mkdir -p $out; app="$(find mobile/ios/build/Build/Products -name CutSell.app | head -1)"
+          bid="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
+          xcrun simctl boot $UD; xcrun simctl bootstatus $UD -b >/dev/null; sleep 60; xcrun simctl install $UD "$app"
+          for s in editor_v4_heavy editor_v4_heavy editor_v4_heavy_pushed editor_v4_sel_video; do
+            xcrun simctl terminate $UD $bid 2>/dev/null; sleep 2
+            pid=$(xcrun simctl launch $UD $bid -CutSellScreen $s | awk '{print $2}'); sleep 45
+            echo "$s pid=$pid cpu: $(for i in 1 2 3 4 5 6; do ps -o %cpu= -p $pid; sleep 2; done | tr '\n' ' ')" | tee -a $out/cpu.txt
+            sample $pid 6 -file $out/$s.txt >/dev/null 2>&1; xcrun simctl io $UD screenshot $out/$s.png >/dev/null 2>&1
+          done
+          cd $out && git init -q && git checkout -q -b r && git add -A && git -c user.name=ci -c user.email=ci@cutsell.invalid commit -qm "editor cpu (sample content)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" r:probe/editor-cpu-${{ matrix.os }}
