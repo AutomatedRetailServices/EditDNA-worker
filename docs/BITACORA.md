@@ -2024,3 +2024,4 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - 27 dic (3:22 am), PO "si" a separar Batch y Plan: programado (pestaña Batch, Plan = semana). Falta probar y OK para el build.
 - 27 dic (3:25 am): enviado mockup Batch_y_Plan_separados (barra Home · Edits · Batch · Plan · Tools; Plan = tu semana directa). Espera su OK; SIN programar.
 - 27 dic (3:26 am), PO: "muestrame todo el flow completo de cada uno". Enviados Flujo_Batch (8 pasos) y Flujo_Plan (8 pasos + 4 casos). Pendiente: su OK, si Single video lleva entrada propia, y OK del build.
+- 27 dic (3:32 am), PO: "plan lo habiamos hecho bonito... la entrada inicial de plan no era esa.. la forma de agregar, nombre tampoco". Restaurada la entrada aprobada (Single video · Batch · Week Plan) y la pantalla Week Plan. Sin build.

@@ -99,11 +99,17 @@ struct DesignScreenshotRoot: View {
         case "export_where", "export_saved", "export_schedule":
             ExportPreview(screen: screen)
         // Plan, Week Plan and their pop-ups (27 Dec); the planned ones use the sample week.
+        case "plan_week_empty":
+            PlanView(selectTab: { _ in }, startOnWeek: true)
+        case "plan_week":
+            PlanView(selectTab: { _ in }, startOnWeek: true).task { await Self.samplePlan() }
+        case "plan_slot":
+            PlanView(selectTab: { _ in }, startWeek: .slot("sample-0")).task { await Self.samplePlan() }
         case "plan_pick":
-            PlanView(selectTab: { _ in }, startPop: .pick(PlanDay.iso.string(from: Date())))
+            PlanView(selectTab: { _ in }, startWeek: .pick(PlanDay.iso.string(from: Date())))
                 .onAppear { PlanWeekStore.shared.preselect = ["sample-0", "sample-2"] }
         case "plan_fill":
-            PlanView(selectTab: { _ in }, startPop: .fill)
+            PlanView(selectTab: { _ in }, startWeek: .fill)
         case "plan_share":
             PlanView(selectTab: { _ in }, startShare: true).task { await Self.samplePlan() }
         case "plan_missed":

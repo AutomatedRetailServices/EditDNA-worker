@@ -193,7 +193,7 @@ struct MainTabView: View {
             guard let destination else { return }
             tab = router.tab
             if destination == .thisWeek || destination == .planWeek { openReady = nil }
-            if [.edits, .plan, .planWeek, .thisWeek].contains(destination) {
+            if [.edits, .plan].contains(destination) {
                 // A turn later: the screens that listen (an editor to close) hear it first.
                 DispatchQueue.main.async { router.pending = nil }
             }

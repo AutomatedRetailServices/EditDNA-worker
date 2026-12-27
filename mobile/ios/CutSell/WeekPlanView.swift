@@ -1,6 +1,178 @@
 import SwiftUI
 
-// The pop-ups of Plan (PO 27 Dec 2026): "Ready to post", one planned video, "Fill it for me" and "Which day?".
+/// Week Plan (PO 27 Dec 2026): one screen, her week. "+" on a day opens "Ready to post" (the ready videos of Edits); each
+/// video is saved at once with its own time; tapping one changes its day, time or network, or takes it out.
+/// "Fill it for me" spreads the free videos over the week, as the old Week Plan did.
+struct WeekPlanView: View {
+    let selectTab: (MainTab) -> Void
+    let onBack: () -> Void
+    /// Nothing is ready: Single video or Batch, from the pop-up.
+    let onMake: (NewVideoKind) -> Void
+    var startPop: Pop? = nil
+
+    enum Pop: Equatable { case pick(String), slot(String), fill }
+
+    @EnvironmentObject private var appState: AppState
+    @ObservedObject private var store = PlanWeekStore.shared
+    @ObservedObject private var catalog = CatalogStore.shared
+    @State private var week = 0
+    @State private var pop: Pop?
+    @State private var note: String?
+
+    private var days: [String] { PlanRules.days(from: store.today, week: week) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PlanTopBar(title: "Week Plan", onBack: onBack) {
+                Button(L10n.tr("Fill it for me")) { pop = .fill }
+                    .font(CS.jakarta(14, .bold)).foregroundStyle(PlanLook.blue)
+                    .frame(height: 44)
+                    .accessibilityIdentifier("weekFill")
+            }
+            weekBar
+            ScrollView {
+                VStack(spacing: 8) {
+                    ForEach(days, id: \.self) { day in row(day) }
+                }
+                .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 20)
+            }
+            .refreshable { await store.refresh(session: appState.session) }
+        }
+        .background(PlanLook.page.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 8) {
+                if let note {
+                    Text(L10n.tr(note)).font(CS.jakarta(14, .bold)).foregroundStyle(.white)
+                        .padding(.horizontal, 18).frame(height: 40).background(PlanLook.ink, in: Capsule())
+                        .transition(.opacity).accessibilityIdentifier("weekNote")
+                }
+                CSTabBar(current: .plan, select: { tab in if tab == .plan { onBack() } else { selectTab(tab) } })
+            }
+        }
+        .planPop(isPresented: pop != nil, onClose: { pop = nil }) { tallest in popContent(tallest) }
+        .task {
+            await store.refresh(session: appState.session)
+            await catalog.refresh(session: appState.session, projects: appState.projects)
+        }
+        .onAppear { if let startPop { pop = startPop } }
+        .environment(\.colorScheme, .light)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("weekPlan")
+    }
+
+    private var weekBar: some View {
+        HStack(spacing: 10) {
+            round("chevron.left", id: "weekPrevious", label: "Previous week") { week -= 1 }
+                .disabled(week == 0).opacity(week == 0 ? 0.35 : 1)
+            Text(verbatim: Self.range(days)).font(CS.jakarta(15.5, .bold)).foregroundStyle(PlanLook.ink)
+                .frame(maxWidth: .infinity).lineLimit(1).minimumScaleFactor(0.8)
+                .accessibilityIdentifier("weekRange")
+            round("chevron.right", id: "weekNext", label: "Next week") { week += 1 }
+                .disabled(week >= 7).opacity(week >= 7 ? 0.35 : 1)
+            round(store.remindersOn ? "bell.fill" : "bell.slash", id: "weekReminders", label: "Remind me at each time") { switchReminders() }
+                .foregroundStyle(store.remindersOn ? PlanLook.blue : PlanLook.soft)
+                .accessibilityValue(store.remindersOn ? "On" : "Off")
+        }
+        .foregroundStyle(PlanLook.ink)
+        .padding(.horizontal, 20).padding(.top, 12)
+    }
+
+    /// "Dec 27 – Jan 2"
+    static func range(_ days: [String]) -> String {
+        guard let first = days.first.flatMap(PlanDay.date), let last = days.last.flatMap(PlanDay.date) else { return "" }
+        let f = DateFormatter(); f.locale = L10n.locale; f.setLocalizedDateFormatFromTemplate("MMMd")
+        return "\(f.string(from: first)) – \(f.string(from: last))"
+    }
+
+    private func round(_ icon: String, id: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 15, weight: .bold)).frame(width: 40, height: 40)
+                .background(Circle().fill(.white).shadow(color: Color(fixed: 0x0D1433, opacity: 0.09), radius: 5, y: 3))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.tr(label)).accessibilityIdentifier(id)
+    }
+
+    private func row(_ day: String) -> some View {
+        let slots = store.slots(on: day)
+        return HStack(alignment: .top, spacing: 9) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: PlanDay.weekdayName(day)).font(CS.jakarta(12, .semibold)).foregroundStyle(PlanLook.soft)
+                Text(verbatim: "\(Int(day.suffix(2)) ?? 0)").font(CS.jakarta(21, .heavy)).foregroundStyle(PlanLook.ink)
+            }
+            .frame(width: 44, alignment: .leading).padding(.top, 9)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 9) {
+                    ForEach(slots) { slot in video(slot) }
+                    Button { pop = .pick(day) } label: {
+                        Image(systemName: "plus").font(.system(size: 20, weight: .semibold)).foregroundStyle(PlanLook.blue)
+                            .frame(width: 48, height: 64)
+                            .background(PlanLook.sky, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                    }
+                    .buttonStyle(BubblePress())
+                    .accessibilityLabel(L10n.tr("Add videos") + " " + PlanDay.short(day))
+                    .accessibilityIdentifier("weekAdd_\(day)")
+                }
+            }
+        }
+        .padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 9)
+        .planCard(22)
+    }
+
+    private func video(_ slot: PlanSlot) -> some View {
+        Button { if slot.postedAt == nil { pop = .slot(slot.projectID) } } label: {
+            VStack(spacing: 4) {
+                PlanThumb(projectID: slot.projectID, radius: 13).frame(width: 48, height: 64)
+                    .overlay {
+                        if slot.postedAt != nil {
+                            Color.white.opacity(0.55).clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                            Image(systemName: "checkmark.circle.fill").font(.system(size: 20)).foregroundStyle(CS.wiSuccess)
+                        }
+                    }
+                Text(verbatim: PlanDay.clock(slot.time)).font(CS.jakarta(10.5, .semibold)).foregroundStyle(PlanLook.soft)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .frame(width: 52)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(slot.product ?? L10n.tr("Video")) \(PlanDay.clock(slot.time))")
+        .accessibilityIdentifier("weekSlot")
+    }
+
+    @ViewBuilder private func popContent(_ tallest: CGFloat) -> some View {
+        switch pop {
+        case .pick(let day):
+            PlanPickPop(day: day, tallest: tallest, onMake: { kind in pop = nil; onMake(kind) }, onDone: { pop = nil })
+        case .slot(let id):
+            if let slot = store.slots.first(where: { $0.projectID == id }) {
+                PlanSlotPop(slot: slot, days: days, onDone: { pop = nil })
+            }
+        case .fill:
+            PlanFillPop(days: days, onMake: { kind in pop = nil; onMake(kind) }, onDone: { pop = nil })
+        case nil: EmptyView()
+        }
+    }
+
+    private func switchReminders() {
+        let on = !store.remindersOn
+        Task { @MainActor in
+            do {
+                try await store.setReminders(on, session: appState.session)
+                if on { await PlanWeekStore.askForReminders() }
+                show(on ? "Reminders on" : "Reminders off")
+            } catch { show("Couldn’t save that. Please try again.") }
+        }
+    }
+
+    private func show(_ text: String) {
+        withAnimation { note = text }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            if note == text { withAnimation { note = nil } }
+        }
+    }
+}
 
 // MARK: - Ready to post
 
@@ -349,7 +521,7 @@ struct PlanWhichDayPop: View {
 }
 
 extension View {
-    /// "Which day?" over the whole screen; once saved, Plan opens with them in it.
+    /// "Which day?" over the whole screen; once saved, Week Plan opens with them in it.
     func planWhichDay(_ request: Binding<PlanWhichDay?>) -> some View {
         planPop(isPresented: request.wrappedValue != nil, onClose: { request.wrappedValue = nil }) { _ in
             if let value = request.wrappedValue {
