@@ -2010,3 +2010,4 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
   - Por programar: producto por video (CreateJob lleva UN producto para todo el envío), Join clips mezclado con sueltos (work() trata combine y bulk por separado), hora para varios videos el mismo día sin chocar, puertas viejas que abren PlanMyWeek/PlanWeek/PlanDay (aviso, recordatorio, guía, Edits, Export, producto), permiso de avisos al poner el primer video.
   - Fallos vistos en código: (1) confirmAndPost marca Posted ANTES de preparar el video; si falla, queda Posted sin publicarse. (2) PostExporter reutiliza el archivo viejo si el video se editó después.
   - Server: por lectura, /v1/plan/schedule, move y remove bastan; no hace falta deploy.
+- 27 dic (1:16 am), PO: "revisa los fallos y corrigelo y haz el build entonces juntos todo" = OK para programar Batch + Single + Plan (con las 6 pantallas) y para ese build de TestFlight.
