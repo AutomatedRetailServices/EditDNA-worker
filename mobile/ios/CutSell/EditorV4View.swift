@@ -2242,8 +2242,12 @@ final class EditorParts {
     private var check: Task<Void, Never>?
     private var watching: AnyCancellable?
     private let patience: UInt64
+    /// Just after the screen is put in again: what it sets while it opens is not a tap (never a loop).
+    private var opening = Date.distantPast
+    private let openingTime: Double
 
-    init(patience: Double = 0.35) {
+    init(patience: Double = 0.35, openingTime: Double = 0.8) {
+        self.openingTime = openingTime
         self.patience = UInt64(patience * 1_000_000_000)
         watching = ui.objectWillChange.sink { [weak self] _ in MainActor.assumeIsolated { self?.changed() } }
     }
@@ -2259,6 +2263,7 @@ final class EditorParts {
 
     private func changed() {
         changes += 1
+        if Date() < opening { drawn = changes; return }
         guard check == nil else { return }
         check = Task { @MainActor [weak self] in
             guard let patience = self?.patience else { return }
@@ -2267,6 +2272,8 @@ final class EditorParts {
             self.check = nil
             guard self.drawn < self.changes, !self.covered, UIApplication.shared.applicationState != .background else { return }
             CutSellDiagnostics.log("editor_not_redrawn", ["changes": String(self.changes - self.drawn)])
+            self.drawn = self.changes
+            self.opening = Date().addingTimeInterval(self.openingTime)
             self.onStuck()
         }
     }

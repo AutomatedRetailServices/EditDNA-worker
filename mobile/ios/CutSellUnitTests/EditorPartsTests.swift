@@ -9,7 +9,8 @@ final class EditorPartsTests: XCTestCase {
     func testAChangeNotDrawnAsksForTheScreenAgain() async {
         let parts = EditorParts(patience: 0.05)
         var asked = 0
-        parts.onStuck = { asked += 1; parts.drew() }
+        // The new screen sets something while it opens, as the editor does.
+        parts.onStuck = { asked += 1; parts.ui.toast = nil }
         parts.ui.toolMenu = .edit
         for _ in 0..<20 where asked == 0 { await pause() }      // a slow CI Mac
         XCTAssertEqual(asked, 1, "state \(UIApplication.shared.applicationState.rawValue) changes \(parts.changes)")
