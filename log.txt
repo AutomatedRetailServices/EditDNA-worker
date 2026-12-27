@@ -1,0 +1,15 @@
+TAPS ids ["rowVideoSound", "tool_split", "tool_sound", "tool_extract", "tool_text", "tool_overlay", "tool_captions", "tool_duplicate", "tool_delete", "tool_greenScreen", "tool_adjust", "tool_style", "tool_edit"]
+TAPS tool adjust frame=(281.66666666666663, 773.0, 54.0, 62.0)
+TAPS PASS editor_v4_base_stuck adjust
+TAPS tool edit frame=(335.99999999999994, 773.0, 54.0, 62.0)
+TAPS PASS editor_v4_base_stuck edit
+TAPS tool greenScreen frame=(195.66666666666666, 773.0, 75.6666666666666, 62.0)
+TAPS PASS editor_v4_base_stuck greenScreen
+TAPS tool style frame=(281.99999999999994, 773.0, 54.0, 62.0)
+TAPS tool captions frame=(282.0, 773.0, 54.333333333333314, 62.0)
+TAPS PASS editor_v4_base_stuck captions
+/Users/runner/work/EditDNA-worker/EditDNA-worker/mobile/ios/CutSellUITests/EditorTapsUITests.swift:18: error: -[CutSellUITests.EditorTapsUITests testTools] : Failed to get matching snapshots: Timed out while evaluating UI query.
+Test Case '-[CutSellUITests.EditorTapsUITests testTools]' failed (593.398 seconds).
+Test Suite 'EditorTapsUITests' failed at 2026-12-27 18:56:20.645.
+Test Suite 'CutSellUITests.xctest' failed at 2026-12-27 18:56:20.647.
+Test Suite 'Selected tests' failed at 2026-12-27 18:56:20.649.
