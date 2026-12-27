@@ -13,12 +13,12 @@ final class EditorV6Tests: XCTestCase {
         XCTAssertEqual(SelectedRow(.overlay("v", isText: false), isVideoOverlay: video), .videoOverlay)
         XCTAssertEqual(SelectedRow(.overlay("p", isText: false), isVideoOverlay: video), .photo)
         XCTAssertEqual(SelectedRow(.overlay("t", isText: true), isVideoOverlay: video), .text)
-        XCTAssertEqual(EditorTool.row(.selected(.video)), [.split, .captions, .volume, .mute, .speed, .duplicate, .mirror, .rotate])
+        XCTAssertEqual(EditorTool.row(.selected(.video)), EditorTool.row(.main))
         XCTAssertEqual(EditorTool.row(.selected(.audio)), [.details, .volume, .mute, .split])
         XCTAssertEqual(EditorTool.row(.selected(.photo)), [.details, .split, .front])
         XCTAssertEqual(EditorTool.row(.selected(.videoOverlay)), [.details, .split, .volume, .mute, .front])
         // Delete is drawn fixed at the right of every selected row, never inside the sliding part
-        for row in [SelectedRow.video, .audio, .photo, .videoOverlay, .text, .other] {
+        for row in [SelectedRow.audio, .photo, .videoOverlay, .text, .other] {
             XCTAssertFalse(EditorTool.row(.selected(row)).contains(.delete))
         }
         XCTAssertEqual(EditorTool.extract.title, "Extract")

@@ -11,7 +11,7 @@ final class EditorPartsTests: XCTestCase {
         var asked = 0
         // The new screen sets something while it opens, as the editor does.
         parts.onStuck = { asked += 1; parts.ui.toast = nil }
-        parts.ui.toolMenu = .edit
+        parts.ui.toolMenu = .sound
         for _ in 0..<20 where asked == 0 { await pause() }      // a slow CI Mac
         XCTAssertEqual(asked, 1, "state \(UIApplication.shared.applicationState.rawValue) changes \(parts.changes)")
         await pause()

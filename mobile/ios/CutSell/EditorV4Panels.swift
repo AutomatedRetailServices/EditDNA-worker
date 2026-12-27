@@ -187,7 +187,6 @@ struct StylePanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(L10n.tr("Style")).font(CS.inter(15, .semibold)).foregroundStyle(CS.wiInk)
                 Spacer()
                 Button(action: onDone) {
                     Text(L10n.tr("Done")).font(CS.inter(14, .semibold)).foregroundStyle(CS.wiInk)

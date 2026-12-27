@@ -67,8 +67,11 @@ final class GreenScreenV3Tests: XCTestCase {
         GreenScreenChoice.markProject("gs-test")
         XCTAssertTrue(GreenScreenChoice.isProject("gs-test"))
         XCTAssertFalse(GreenScreenChoice.isProject("other"))
-        XCTAssertEqual(EditorTool.row(.main), [.split, .sound, .extract, .text, .overlay, .captions, .duplicate, .delete, .greenScreen, .adjust, .style, .edit],
-                       "Figma 3223:2: its own Green screen button (+ Adjust and Extract, Editor v6.1 Figma 3308:123)")
+        XCTAssertEqual(EditorTool.row(.main), [.split, .sound, .delete, .extract, .text, .overlay, .captions, .duplicate, .speed, .volume,
+                                               .adjust, .mirror, .rotate, .style, .greenScreen], "PO 27 Dec: one row, in this order")
+        XCTAssertEqual(Set(EditorTool.row(.main)).count, EditorTool.row(.main).count, "nothing twice")
+        XCTAssertTrue(Set(EditorTool.row(.sound)).isDisjoint(with: EditorTool.row(.main)))
+        XCTAssertEqual(EditorTool.style.title, "Auto Zoom")
         XCTAssertFalse(EditorTool.row(.main, captions: false).contains(.captions))
         XCTAssertEqual(EditorTool.greenScreen.title, "Green screen")
     }

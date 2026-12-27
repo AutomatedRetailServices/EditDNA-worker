@@ -370,7 +370,8 @@ struct EditorV4View: View {
                 // 30 Oct (PO): a video clip selected shows the Edit row (Split, Delete, Duplicate...).
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
                     // PO 10 Dec: in the Audio row (Speed, Volume…) tapping another part keeps the Audio row.
-                    if case .video = newValue, toolMenu != .sound { toolMenu = .edit } else if newValue == nil, toolMenu == .edit { toolMenu = .main }
+                    // PO 27 Dec: a tapped clip keeps the same row. Another item leaves the Audio row.
+                    if newValue != nil, SelectedRow(newValue, isVideoOverlay: { _ in false }) != .video { toolMenu = .main }
                 }
             }
             .onChange(of: playback.currentTime) { _, time in
@@ -1817,7 +1818,7 @@ struct EditorV4View: View {
     /// Editor v6.1: the toolbar row in view -- the selected item's tools, or the main / Edit / Audio row.
     private var shownToolMenu: ToolMenu {
         if let row = SelectedRow(selection, isVideoOverlay: { id in model.overlaysOnScreen.first { $0.id == id }?.kind == .video }) {
-            return .selected(row)
+            if row != .video { return .selected(row) }
         }
         return toolMenu
     }
@@ -1896,9 +1897,6 @@ struct EditorV4View: View {
             playback.pause()
             card = nil
             panel = panel == .textStyle(.captions) ? .none : .textStyle(.captions)
-        case .edit:
-            card = nil
-            toolMenu = .edit
         case .sound:
             card = nil
             toolMenu = .sound
@@ -2321,7 +2319,7 @@ enum TextStyleTarget: Equatable {
 /// Editor v6.1 (PO 19 Dec, Figma 3308:224 / 325 / 414): with something selected the toolbar shows that thing's
 /// tools (like CutAI), with ‹ to go back and Delete always in view at the right.
 enum ToolMenu: Hashable {
-    case main, edit, sound
+    case main, sound
     case selected(SelectedRow)
 }
 
@@ -2343,7 +2341,7 @@ enum SelectedRow: Hashable {
 
 enum EditorTool: String, CaseIterable {
     case split, delete, mirror, rotate, overlay, voiceOver, audio, volume, speed, captions, style
-    case edit, sound, text, duplicate, greenScreen
+    case sound, text, duplicate, greenScreen
     /// Duplícate con Selly (PO 10 Dec, Figma 3234:219): in its place in a project with copies.
     case copies
     /// Editor v6.1 (PO 19 Dec): colour of the whole video, the video's sound on its own row, and the
@@ -2353,16 +2351,15 @@ enum EditorTool: String, CaseIterable {
     /// Green screen v3 (PO 8 Dec, Figma 3223:2): its own button; a video made in Green screen has no Captions.
     static func row(_ menu: ToolMenu, captions: Bool = true, copies: Bool = false) -> [EditorTool] {
         switch menu {
-        // Editor v6.2 (PO 20 Dec, like CutAI's bar): Split · Audio · Extract · Text · Overlay · Captions · Duplicate ·
-        // Delete first (they work on the clip under the line), then ours.
-        case .main: return [.split, .sound, .extract, .text, .overlay, .captions, .duplicate, .delete,
-                            copies ? .copies : .greenScreen, .adjust, .style, .edit]
+        // PO 27 Dec: one row, no "Edit" row and nothing twice, in the order of her screenshots of CutAI (3:36 pm); what
+        // only CutSell has goes last.
+        case .main: return [.split, .sound, .delete, .extract, .text, .overlay, .captions, .duplicate,
+                            .speed, .volume, .adjust, .mirror, .rotate, .style, copies ? .copies : .greenScreen]
             .filter { captions || $0 != .captions }
-        case .edit: return [.split, .delete, .duplicate, .mirror, .rotate]
-        case .sound: return [.voiceOver, .audio, .volume, .speed]
+        case .sound: return [.voiceOver, .audio]
         case .selected(let row):
             switch row {
-            case .video: return [.split, .captions, .volume, .mute, .speed, .duplicate, .mirror, .rotate]
+            case .video: return row(.main, captions: captions, copies: copies)      // the same row works on the clip she taps
             case .audio: return [.details, .volume, .mute, .split]
             case .photo: return [.details, .split, .front]
             case .videoOverlay: return [.details, .split, .volume, .mute, .front]
@@ -2376,7 +2373,7 @@ enum EditorTool: String, CaseIterable {
     /// PO 20 Dec: CutSell's own icons (the drawn Ed4 / Ed5 ones), not CutAI's.
     var systemIcon: String? {
         switch self {
-        case .edit: return "scissors"
+        case .style: return "plus.magnifyingglass"      // the one Batch uses for Auto Zoom
         case .sound: return "music.note"
         case .text: return "textformat"
         case .duplicate: return "plus.square.on.square"
@@ -2403,8 +2400,7 @@ enum EditorTool: String, CaseIterable {
         case .volume: return "Volume"
         case .speed: return "Speed"
         case .captions: return "Captions"
-        case .style: return "Style"
-        case .edit: return "Edit"
+        case .style: return "Auto Zoom"
         case .sound: return "Audio"
         case .text: return "Text"
         case .duplicate: return "Duplicate"
@@ -2430,8 +2426,7 @@ enum EditorTool: String, CaseIterable {
         case .volume: return "Ed5Volume"
         case .speed: return "Ed5Speed"
         case .captions: return "Ed4Captions"
-        case .style: return "Ed4Style"
-        case .edit, .sound, .text, .duplicate, .greenScreen, .copies, .adjust, .extract, .mute, .details, .front: return ""
+        case .style, .sound, .text, .duplicate, .greenScreen, .copies, .adjust, .extract, .mute, .details, .front: return ""
         }
     }
 }
