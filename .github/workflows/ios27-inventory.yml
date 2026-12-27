@@ -1,0 +1,18 @@
+name: iOS runtimes inventory
+on:
+  push:
+    branches: [probe/ios-inventory]
+permissions:
+  contents: read
+jobs:
+  inv:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-26, macos-15, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - run: |
+          x="$(ls -d /Applications/Xcode*.app | xargs -n1 basename | tr '\n' ' ')"; r="$(xcrun simctl list runtimes | grep iOS | cut -c1-40 | tr '\n' ' ')"
+          echo "::notice title=${{ matrix.os }}::$(sw_vers -productVersion) | $x | $r"
