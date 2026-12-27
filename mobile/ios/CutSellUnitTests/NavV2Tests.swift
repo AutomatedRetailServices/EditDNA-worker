@@ -24,8 +24,9 @@ final class NavV2Tests: XCTestCase {
         XCTAssertEqual(lit(.match, true), [.home])          // Selly opens from Home
         XCTAssertEqual(lit(.edits), [.edits])
         XCTAssertEqual(lit(.plan), [.plan])
+        XCTAssertEqual(lit(.batch), [.batch])
         for tab in [MainTab.shopBoard, .you, .tools] { XCTAssertEqual(lit(tab), [.tools], "\(tab)") }
-        XCTAssertEqual(MainTab.barTabs.map(CSTabBar.title), ["Home", "Edits", "Plan", "Tools"])
+        XCTAssertEqual(MainTab.barTabs.map(CSTabBar.title), ["Home", "Edits", "Batch", "Plan", "Tools"])
     }
 
     func testAllToolsKeepsEveryFunction() {

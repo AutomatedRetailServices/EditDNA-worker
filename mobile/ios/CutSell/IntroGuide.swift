@@ -45,7 +45,7 @@ struct IntroView: View {
     private static let bodies = [
         "CutSell removes silences, mistakes and repeats for you.",
         "Add captions, zoom, sounds and your voice. Everything is editable.",
-        "Use Batch and Plan to clean cut up to 10 videos at once.",
+        "Use Batch to clean cut up to 10 videos at once.",
         "Pick your times. We remind you and have each video ready to post.",
     ]
 

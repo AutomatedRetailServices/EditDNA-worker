@@ -99,17 +99,11 @@ struct DesignScreenshotRoot: View {
         case "export_where", "export_saved", "export_schedule":
             ExportPreview(screen: screen)
         // Plan, Week Plan and their pop-ups (27 Dec); the planned ones use the sample week.
-        case "plan_week_empty":
-            PlanView(selectTab: { _ in }, startOnWeek: true)
-        case "plan_week", "plan_week_sheet":
-            PlanView(selectTab: { _ in }, startOnWeek: true).task { await Self.samplePlan() }
         case "plan_pick":
-            PlanView(selectTab: { _ in }, startWeek: .pick(PlanDay.iso.string(from: Date())))
+            PlanView(selectTab: { _ in }, startPop: .pick(PlanDay.iso.string(from: Date())))
                 .onAppear { PlanWeekStore.shared.preselect = ["sample-0", "sample-2"] }
-        case "plan_slot":
-            PlanView(selectTab: { _ in }, startWeek: .slot("sample-0")).task { await Self.samplePlan() }
         case "plan_fill":
-            PlanView(selectTab: { _ in }, startWeek: .fill)
+            PlanView(selectTab: { _ in }, startPop: .fill)
         case "plan_share":
             PlanView(selectTab: { _ in }, startShare: true).task { await Self.samplePlan() }
         case "plan_missed":
@@ -126,7 +120,7 @@ struct DesignScreenshotRoot: View {
         case "plan_no_videos":
             PlanLook.page.ignoresSafeArea().planPop(isPresented: true, onClose: {}) { _ in PlanNoVideos(onMake: { _ in }) }
         case "batch_empty":
-            PlanComposerView(kind: .manyClips, onClose: {}, onCreate: { _ in })
+            PlanComposerView(kind: .manyClips, onClose: {}, onCreate: { _ in }, tabBar: { _ in })
         case "batch_add":
             PlanComposerView(kind: .manyClips, onClose: {}, onCreate: { _ in }, sample: [], startPop: .add)
         case "batch_gallery_pop":
@@ -134,7 +128,7 @@ struct DesignScreenshotRoot: View {
         case "batch_join":
             PlanComposerView(kind: .manyClips, onClose: {}, onCreate: { _ in }, sample: Self.composerBatch, startPop: .join(nil))
         case "batch_videos":
-            PlanComposerView(kind: .manyClips, onClose: {}, onCreate: { _ in }, sample: Self.composerBatch)
+            PlanComposerView(kind: .manyClips, onClose: {}, onCreate: { _ in }, tabBar: { _ in }, sample: Self.composerBatch)
         case "single_empty":
             PlanComposerView(kind: .oneClip, onClose: {}, onCreate: { _ in })
         case "single_video":
@@ -523,7 +517,7 @@ private struct ExportPreview: View {
         ZStack {
             CS.wiPage.ignoresSafeArea()
             if scheduled {
-                PlanView(selectTab: { _ in }, startOnWeek: true)
+                PlanView(selectTab: { _ in })
             } else if let model = holder.model {
                 ExportSettingsView(model: model, exporter: exporter, settings: $settings, projectID: "sample", session: nil,
                                    onServerExport: {},

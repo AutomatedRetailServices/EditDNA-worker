@@ -66,6 +66,8 @@ final class PlanPoster: ObservableObject {
 
 struct PlanSharePop: View {
     let slot: PlanSlot
+    /// Its day, time or network.
+    let onChange: () -> Void
     let onDone: () -> Void
     @EnvironmentObject private var appState: AppState
     @ObservedObject private var store = PlanWeekStore.shared
@@ -83,7 +85,12 @@ struct PlanSharePop: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PlanPopVideo(projectID: slot.projectID, title: slot.product ?? L10n.tr("Video"), line: when)
+            HStack(alignment: .top) {
+                PlanPopVideo(projectID: slot.projectID, title: slot.product ?? L10n.tr("Video"), line: when)
+                Button(L10n.tr("Change"), action: onChange).font(CS.jakarta(14, .bold)).foregroundStyle(PlanLook.blue)
+                    .buttonStyle(.plain).frame(height: 44).padding(.trailing, 6)
+                    .accessibilityIdentifier("shareChange")
+            }
             captionCard.padding(.top, 18)
             if let notice = poster.notice {
                 Text(L10n.tr(notice)).font(CS.jakarta(13, .semibold)).foregroundStyle(PlanLook.blue)

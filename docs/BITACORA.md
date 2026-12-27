@@ -2021,3 +2021,4 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
   - Plan no enseñaba cuáles se publicaron ni dejaba deshacer; Edits no enseñaba el día. Arreglo: lista + Not posted; etiqueta del día en Edits.
   - Plan con algo programado escondía Single/Batch/Week Plan. Arreglo: salen siempre.
 - 27 dic (3:09 am), PO: "¿sera dividir en boton batch y un boton para plan? mejor?" Recomendado que sí; mockup antes de programar.
+- 27 dic (3:22 am), PO "si" a separar Batch y Plan: programado (pestaña Batch, Plan = semana). Falta probar y OK para el build.

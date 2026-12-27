@@ -5,14 +5,15 @@ import SwiftUI
 /// Shop board and Plan left the bar (they live in the Create menu as Shop board / Week Plan) but stay
 /// reachable by code (routes, reminders, guides), so they keep their cases.
 enum MainTab: String, CaseIterable, Hashable {
-    case create, edits, home, match, shopBoard, plan, you, tools
+    case create, edits, home, match, shopBoard, batch, plan, you, tools
 
     /// 13 Dec (PO, Figma Nav v2 3256:121/282/316, like ChatGPT): three buttons -- Home (the start screen),
     /// Selly in the middle (the chat, before "Match") and All tools (every function). Create, Edits, Plan, Shop
     /// board and Profile are reached from All tools (Profile also from Home's top button and the ⚙).
     /// 17 Dec (PO): Selly on the left, Home in the middle, tools on the right.
     /// 22 Dec (PO, Home v3): Home · Videos (Edits) · Plan · Tools, with their names; Selly opens from Home's "Ask Selly".
-    static let barTabs: [MainTab] = [.home, .edits, .plan, .tools]
+    /// 27 Dec (PO: "dividir en un botón Batch y un botón para Plan"): Batch makes the videos, Plan puts them on their days.
+    static let barTabs: [MainTab] = [.home, .edits, .batch, .plan, .tools]
 
     var title: String {
         switch self {
@@ -21,6 +22,7 @@ enum MainTab: String, CaseIterable, Hashable {
         case .home: return "Home"
         case .match: return "Match"
         case .shopBoard: return "Shop\nboards"     // two lines under the icon (PO 12 Nov)
+        case .batch: return "Batch"
         case .plan: return "Plan"
         case .you: return "Profile"
         case .tools: return "All tools"
@@ -35,6 +37,7 @@ enum MainTab: String, CaseIterable, Hashable {
         case .home: return "WITabHome"
         case .match: return "WITabMatch"
         case .shopBoard: return "WITabShopBoard"
+        case .batch: return "WITabEdits"
         case .plan: return "WITabPlan"
         case .you: return "WITabProfile"
         case .tools: return "WITabCreate"
@@ -82,6 +85,12 @@ struct MainTabView: View {
                 MatchChatView(selectTab: select)   // 5 Dec (PO): Match v2, a chat with Selly
             case .shopBoard:
                 ShopBoardsTabView(selectTab: select)
+            case .batch:
+                PlanComposerView(kind: .manyClips, onClose: {}, onCreate: { job in
+                    BatchDraft.entries = []
+                    CreateMenuState.shared.start(job)
+                    select(.create)
+                }, tabBar: select)
             case .plan:
                 PlanView(selectTab: select)
             case .you:
@@ -184,7 +193,10 @@ struct MainTabView: View {
             guard let destination else { return }
             tab = router.tab
             if destination == .thisWeek || destination == .planWeek { openReady = nil }
-            if destination == .edits || destination == .plan { router.pending = nil }
+            if [.edits, .plan, .planWeek, .thisWeek].contains(destination) {
+                // A turn later: the screens that listen (an editor to close) hear it first.
+                DispatchQueue.main.async { router.pending = nil }
+            }
         }
         .animation(.easeOut(duration: 0.25), value: exports.readyBanner)
         .fullScreenCover(item: $openReady) { route in
@@ -277,7 +289,7 @@ struct CSTabBar: View {
         switch current {
         case .create: owner = modeChosen ? .tools : .home
         case .home, .match: owner = .home
-        case .edits, .plan: owner = current
+        case .edits, .batch, .plan: owner = current
         case .shopBoard, .you, .tools: owner = .tools
         }
         return item == owner
@@ -317,7 +329,7 @@ struct CSTabBar: View {
             }
         }
         .padding(6)
-        .frame(maxWidth: 350).frame(height: 66)
+        .frame(maxWidth: 366).frame(height: 66)
         .background(Color(fixed: dark ? 0x16161C : 0xFFFFFF), in: Capsule())
         .overlay(Capsule().stroke(Color(fixed: dark ? 0x26262E : 0xEAEEF6), lineWidth: 1))
         .shadow(color: Color(fixed: 0x14235A, opacity: 0.14), radius: 12, x: 0, y: 8)
@@ -343,6 +355,12 @@ struct NavIcon: View {
         case .edits:
             p.addRoundedRect(in: CGRect(x: 3, y: 4, width: 18, height: 16), cornerSize: CGSize(width: 4, height: 4))
             line([(10, 9), (15, 12), (10, 15)], close: true)
+        case .batch:
+            // Two videos, one behind the other.
+            p.addRoundedRect(in: CGRect(x: 3, y: 8, width: 14, height: 12), cornerSize: CGSize(width: 3.5, height: 3.5))
+            line([(8.6, 11.6), (12.4, 14), (8.6, 16.4)], close: true)
+            p.move(to: CGPoint(x: 7, y: 4)); p.addLine(to: CGPoint(x: 17.5, y: 4))
+            p.addQuadCurve(to: CGPoint(x: 21, y: 7.5), control: CGPoint(x: 21, y: 4)); p.addLine(to: CGPoint(x: 21, y: 16))
         case .plan:
             p.addRoundedRect(in: CGRect(x: 3, y: 5, width: 18, height: 16), cornerSize: CGSize(width: 3, height: 3))
             line([(3, 10), (21, 10)]); line([(8, 3), (8, 7)]); line([(16, 3), (16, 7)])

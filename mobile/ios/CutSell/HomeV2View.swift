@@ -706,7 +706,7 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
         case .broll: return "B-roll"
         case .salesMix: return "Sales Mix"
         case .voiceover: return "Voiceover"
-        case .weekPlan: return "Batch and Plan"   // v9 (3 Dec): Week Plan -> Batch and Plan
+        case .weekPlan: return "Batch"            // 27 Dec (PO): Batch and Plan are two buttons; this one is Batch
         case .shopBoard: return "Shop board"
         case .clon: return "Split screen"         // 7 Dec (PO): Split / Duet replaces Clon (same picture and video)
         case .greenScreen: return "Green screen"  // 6 Dec (PO)
@@ -719,7 +719,7 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
         case .broll: return "Talk, then add product shots"
         case .salesMix: return "Few clips into many videos"
         case .voiceover: return "Your voice over your clips"
-        case .weekPlan: return "Spread videos across the week"
+        case .weekPlan: return "Edit up to 10 videos at once"
         case .shopBoard: return "Collage posts for TikTok Shop"
         case .clon: return "Duet with yourself: 2, 3 or 4 parts"
         case .greenScreen: return "Put any background behind you"
@@ -758,7 +758,7 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
     }
     /// The line under "Editing with <mode>" on Home (the card's phrase unless the Figma screen says otherwise).
     var homePhrase: String {
-        self == .weekPlan ? "Clean cut many videos at once, then plan your week" : phrase
+        phrase
     }
 
     /// v9 (3 Dec): the small cards under Clean Cut, in alphabetical order; Voiceover (not ready) last.
@@ -816,6 +816,13 @@ final class CreateMenuState: ObservableObject {
     @Published var toolPick: ToolLaunch?
     var cameFromTools = false
     enum ToolLaunch: Equatable { case newVideo(NewVideoKind), greenScreen, split }
+
+    /// A job made in Batch (or Plan): Home shows its start screen behind Selly and uploads it.
+    func start(_ job: CreateJob) {
+        mode = .create
+        goHome()
+        planJob = job
+    }
 
     /// 3 Dec (PO): the Home tab -- back to the start screen (Selly's show, no mode).
     func goHome() {
@@ -962,7 +969,7 @@ struct HomeV2View: View {
             CreateWithMenu(selected: modeChosen ? menu.mode : nil) { mode in
                 if mode == .weekPlan {
                     menu.showMenu = false
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { selectTab(.plan) }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { selectTab(.batch) }
                     return
                 }
                 withAnimation(.easeOut(duration: 0.25)) { menu.mode = mode; menu.modeChosen = true }
@@ -1217,7 +1224,7 @@ struct HomeV2View: View {
         case .salesMix:
             startButton("Start Sales Mix", id: "homeStartSalesMix") { askPromoting(.salesMix, onMix) }
         case .weekPlan:
-            startButton("Batch and Plan", id: "homeBatchPlan") { selectTab(.plan) }
+            startButton("Batch", id: "homeBatchPlan") { selectTab(.batch) }
         case .shopBoard:
             startButton("Make a board", id: "homeMakeBoard", action: onShopBoard)
         case .voiceover:

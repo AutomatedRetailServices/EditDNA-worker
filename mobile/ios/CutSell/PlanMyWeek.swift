@@ -2,7 +2,7 @@ import SwiftUI
 import UserNotifications
 
 // The model of Week Plan: her Ready videos, the automatic distribution ("Fill it for me"), where each one is posted and
-// what she already posted. The screens are in PlanView, WeekPlanView and PlanShare.
+// what she already posted. The screens are in PlanView, PlanPops and PlanShare.
 
 /// A Ready video she can plan.
 struct PlanPick: Identifiable, Hashable {

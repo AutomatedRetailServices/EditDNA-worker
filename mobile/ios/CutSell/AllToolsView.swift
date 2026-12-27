@@ -148,7 +148,7 @@ struct AllToolsView: View {
         case .edits: selectTab(.edits)
         case .myKit: showKit = true
         case .voiceover: voiceOverSoon = true
-        case .batchPlan: searching = false; selectTab(.plan)           // Single video, Batch and Week Plan live there
+        case .batchPlan: searching = false; selectTab(.batch)
         case .cleanCut: searching = false; newVideoMenu = true        // the same "New video" sheet as Home
         case .broll: launch(.newVideo(.broll))                        // the product, then the camera
         case .greenScreen: launch(.greenScreen)

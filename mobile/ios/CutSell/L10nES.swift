@@ -806,7 +806,7 @@ enum L10nES {
         "Saved in B-roll": "Guardado en B-roll",
         "This video is not in your Photos anymore.": "Este video ya no está en tus Fotos.",
         "Batch and Plan ›": "Batch and Plan ›",
-        "Use Batch and Plan to clean cut up to 10 videos at once.": "Usa Batch and Plan para limpiar hasta 10 videos a la vez.",
+        "Use Batch to clean cut up to 10 videos at once.": "Usa Batch para limpiar hasta 10 videos a la vez.",
         "In Record with CutSell, tap Script. Paste or write it; it’s saved for that product.": "En Grabar con CutSell, toca Guion. Pégalo o escríbelo; se guarda para ese producto.",
         "No voice-over placed on the timeline yet.": "Todavía no hay voz en off en la línea de tiempo.",
         "No voice-over yet": "Todavía no hay voz en off",
@@ -2220,5 +2220,7 @@ enum L10nES {
         "Instagram opens with your video. The caption is copied: paste it there.": "Instagram abre con tu video. El caption ya está copiado: pégalo ahí.",
         "Tap {} in the list: it opens with your video. The caption is copied: paste it there.": "Toca {} en la lista: abre con tu video. El caption ya está copiado: pégalo ahí.",
         "If you did not post it, put it back in your plan.": "Si no lo publicaste, regrésalo a tu plan.",
+        "Edit up to 10 videos at once": "Edita hasta 10 videos a la vez",
+        "Tap + on a day to add videos.": "Toca + en un día para agregar videos.",
     ]
 }

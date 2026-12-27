@@ -65,10 +65,16 @@ enum BatchRules {
     }
 }
 
+/// What is in the Batch tab while she looks at another one.
+@MainActor
+enum BatchDraft { static var entries: [BatchEntry] = [] }
+
 struct PlanComposerView: View {
     let kind: NewVideoKind
     let onClose: () -> Void
     let onCreate: (CreateJob) -> Void
+    /// The Batch tab (27 Dec): its title big, the bar under it, no way "back"; what she added stays when she changes tab.
+    var tabBar: ((MainTab) -> Void)? = nil
     /// Design screenshots only.
     var sample: [BatchEntry]? = nil
     var startPop: Pop? = nil
@@ -89,16 +95,21 @@ struct PlanComposerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PlanTopBar(title: kind.batchTitle, onBack: back) {
-                if batch {
-                    Text(L10n.tr("\(entries.count) of \(BatchRules.most)")).font(CS.jakarta(14.5, .semibold)).foregroundStyle(PlanLook.soft)
-                        .monospacedDigit().accessibilityIdentifier("batchCount")
+            if tabBar == nil {
+                PlanTopBar(title: kind.batchTitle, onBack: back) { if batch { counter } }
+            } else {
+                HStack(alignment: .firstTextBaseline) {
+                    WIScreenTitle(title: kind.batchTitle)
+                    Spacer()
+                    counter
                 }
+                .padding(.horizontal, 20).padding(.top, 14)
             }
             if entries.isEmpty { empty } else if batch { grid } else { solo }
             footer
         }
         .background(PlanLook.page.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom) { if let tabBar { CSTabBar(current: .batch, select: tabBar) } }
         .planPop(isPresented: pop != nil, onClose: { pop = nil }) { tallest in popContent(tallest) }
         .overlay {
             if let id = askingProduct {
@@ -114,12 +125,21 @@ struct PlanComposerView: View {
             Button(L10n.tr("Leave"), role: .destructive, action: onClose)
             Button(L10n.tr("Stay"), role: .cancel) {}
         }
+        .onAppear { if tabBar != nil, sample == nil { entries = BatchDraft.entries } }
+        .onChange(of: entries.map { "\($0.id)\($0.clips.map(\.id))\($0.product?.product ?? "")" }) { _, _ in
+            if tabBar != nil, sample == nil { BatchDraft.entries = entries }
+        }
         .onAppear { if let sample, entries.isEmpty { entries = sample; joining = sample.first { $0.joined }?.clips ?? []; pop = startPop } }
         .onDisappear { player.stop() }
         .environment(\.colorScheme, .light)
         .preferredColorScheme(.light)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("planComposer")
+    }
+
+    private var counter: some View {
+        Text(L10n.tr("\(entries.count) of \(BatchRules.most)")).font(CS.jakarta(14.5, .semibold)).foregroundStyle(PlanLook.soft)
+            .monospacedDigit().accessibilityIdentifier("batchCount")
     }
 
     private func back() {
@@ -261,6 +281,7 @@ struct PlanComposerView: View {
                 style.save()
                 guard let job = BatchRules.job(entries, style: style) else { return }
                 CutSellDiagnostics.log("plan_create", ["videos": String(entries.count), "joined": String(entries.filter(\.joined).count)])
+                if tabBar != nil { entries = []; BatchDraft.entries = [] }
                 onCreate(job)
             }
         }

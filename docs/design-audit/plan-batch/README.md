@@ -3,12 +3,14 @@
 Un solo sistema: **una pantalla y todo lo demás en pop-ups** (tarjeta blanca, radio 38, a 10 pt del borde, sobre la pantalla oscurecida).
 Las imágenes aprobadas se enviaron solo por el chat (llevan fotos de la PO; no van al repo público).
 
+**27 dic, 3:22 am (PO "si"): Batch y Plan son dos botones de la barra** (Home · Edits · Batch · Plan · Tools). Batch hace los videos; Plan es la semana, sin pantalla de entrada.
+
 | Pantalla | Archivo | Pop-ups |
 | --- | --- | --- |
-| Plan | `PlanView.swift` | Add videos (Single video · Batch), Share, cambiar día de un video no publicado |
-| Single video / Batch | `PlanComposer.swift` | Add to your batch (Single video · Join clips), galería, Join clips |
-| Week Plan | `WeekPlanView.swift` | Ready to post, un video (día, hora, red, Remove), Fill it for me, No videos ready yet |
-| Which day? | `WeekPlanView.swift` (sobre toda la app, desde `MainTabView`) | Edits › Select y los videos de un producto |
+| Batch (pestaña) y Single video | `PlanComposer.swift` | Add to your batch (Single video · Join clips), galería, Join clips |
+| Plan (pestaña) | `PlanView.swift` | Ready to post, un video, Fill it for me, Share, Posted (Not posted), No videos ready yet |
+| Pop-ups de Plan | `PlanPops.swift`, `PlanShare.swift` | — |
+| Which day? | `PlanPops.swift` (Edits › Select, producto, Export › Add to Plan) | — |
 | Selly is cutting N videos | `PlanComposer.swift` (`BatchCuttingView`) + `SellyCuttingView` | — |
 
 Reglas
@@ -16,7 +18,8 @@ Reglas
 - "Batch", nunca "Multiple". + Product abre siempre "What are you promoting?".
 - Cada video del día tiene su propia hora (`PlanRules.times`). Se guarda al momento, sin "Build plan".
 - Un video no publicado en su día sale arriba en Plan hasta 7 días (`PlanMissedLedger`, en el iPhone).
-- Share: primero se hace el video y llega a Fotos; solo entonces cuenta como publicado.
+- Share entrega el video a la app (hoja de compartir del iPhone; Instagram abre en el video). CutSell nunca marca Posted solo: pregunta "Did you post it?".
+- TikTok directo (Share Kit) solo funciona con la llave que da TikTok; hoy el build no la tiene.
 - Abrir un video en el editor borra el archivo preparado de noche para publicarlo.
 
 Colores (`PlanLook`): fondo #F7F8FC, tinta #0B1020, gris #5B6478, azul #1B46FA, azul claro #E8EEFF, botón #2F66FF → #1B46FA.
