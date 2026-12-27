@@ -7,15 +7,12 @@ import TikTokOpenShareSDK
 #endif
 
 /// "Post to TikTok" (Export screen and Plan · Day).
-/// Official path (TikTok Share Kit): when the app has a TikTok client key and a redirect link, TikTok opens with the
-/// video already loaded. Until TikTok approves CutSell, the path that works without approval: the video is saved to
-/// Photos, the caption is copied ("Caption copied, paste it in TikTok") and the TikTok app opens (or its App Store
-/// page). Back in CutSell: "Did you post it?" → Yes, posted / Not yet.
+/// Official path (TikTok Share Kit): when the app has a TikTok client key and a redirect link, TikTok opens with the video
+/// already loaded. Until TikTok gives CutSell its key: the iPhone's share sheet with the file and the caption copied.
+/// Then "Did you post it?" → Yes, posted / Not yet. Only her Yes marks it as posted.
 @MainActor
 final class TikTokPoster: ObservableObject {
     static let shared = TikTokPoster()
-    static let appStore = URL(string: "https://apps.apple.com/app/id835599320")!     // TikTok on the App Store
-    static let appSchemes = ["snssdk1233://", "snssdk1180://", "tiktok://"]       // the TikTok app (global / US)
 
     /// "Caption copied, paste it in TikTok" (the screen that started the post shows it).
     @Published var notice: String?
@@ -49,38 +46,72 @@ final class TikTokPoster: ObservableObject {
         return clean.isEmpty || clean.hasPrefix("$(") || clean == "unset" ? nil : clean
     }
 
-    /// The whole post: save the video, copy the caption, open TikTok (Share Kit when configured).
-    /// false = the video did not reach Photos, so nothing was posted. `onSaved` runs once it is there, before TikTok opens.
+    /// The whole post. With TikTok's key (Share Kit) TikTok opens with the video in it. Without it, nothing can open TikTok
+    /// with a video by itself (27 Dec: it opened empty, and the video was marked as posted), so the iPhone's share sheet
+    /// carries the file: she taps TikTok there and it opens with the video. The caption is copied either way.
+    /// true = she sent it to an app. It is never marked as posted here: "Did you post it?" asks her.
     @discardableResult
     func post(video: URL, caption: String?, projectID: String, onNotice: ((String) -> Void)? = nil,
-              onPosted: (() async -> Void)? = nil, askWhenBack: Bool = true, onSaved: (() async -> Void)? = nil) async -> Bool {
+              onPosted: (() async -> Void)? = nil, askWhenBack: Bool = true) async -> Bool {
         guard !busy else { return false }
         busy = true
         defer { busy = false }
-        let identifier: String
-        do {
-            identifier = try await Self.saveToPhotos(video)
-        } catch {
-            notice = "Allow CutSell to add videos to Photos, then try again."
-            onNotice?(notice ?? "")
-            return false
-        }
-        if let caption, !caption.isEmpty {
-            UIPasteboard.general.string = caption
-            notice = "Caption copied, paste it in TikTok"
-        } else {
-            notice = "Video saved to Photos"
-        }
-        if let notice { onNotice?(notice) }
-        await onSaved?()
-        // Plan: she already said "Yes, I'm posting it" before TikTok opened, so no "Did you post it?" when she comes back.
-        pending = askWhenBack ? PendingPost(id: projectID, onPosted: onPosted) : nil
-        leftApp = false
+        copy(caption, onNotice: onNotice)
+        let question = PendingPost(id: projectID, onPosted: onPosted)
         CutSellDiagnostics.log("tiktok_post_started", ["share_kit": usesShareKit ? "1" : "0", "caption": caption == nil ? "0" : "1"])
-        try? await Task.sleep(nanoseconds: 1_200_000_000)       // she sees the notice before TikTok opens
-        if usesShareKit, shareKit(identifier) { return true }
-        openTikTok()
+        if usesShareKit {
+            guard let identifier = try? await Self.saveToPhotos(video) else {
+                notice = "Allow CutSell to add videos to Photos, then try again."
+                onNotice?(notice ?? "")
+                return false
+            }
+            pending = askWhenBack ? question : nil
+            leftApp = false
+            try? await Task.sleep(nanoseconds: 1_200_000_000)       // she sees the notice before TikTok opens
+            if shareKit(identifier) { return true }
+            pending = nil
+        }
+        guard await shareSheet(video) else { return false }
+        if askWhenBack { askPosted = question }
         return true
+    }
+
+    /// Asks "Did you post it?" when she comes back from another app that was opened with her video.
+    func askWhenBack(_ projectID: String, onPosted: (() async -> Void)?) {
+        pending = PendingPost(id: projectID, onPosted: onPosted)
+        leftApp = false
+    }
+
+    private func copy(_ caption: String?, onNotice: ((String) -> Void)?) {
+        guard let caption, !caption.isEmpty else { return }
+        UIPasteboard.general.string = caption
+        notice = "Caption copied, paste it in TikTok"
+        onNotice?(notice ?? "")
+    }
+
+    /// The iPhone's share sheet with this file. true = an app took it (not cancelled, copied or only saved).
+    func shareSheet(_ item: Any) async -> Bool {
+        guard let root = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow?.rootViewController }).first else { return false }
+        var top = root
+        while let presented = top.presentedViewController, !presented.isBeingDismissed { top = presented }
+        return await withCheckedContinuation { continuation in
+            let sheet = UIActivityViewController(activityItems: [item], applicationActivities: nil)
+            sheet.popoverPresentationController?.sourceView = top.view
+            var answered = false                                    // iOS can call this more than once
+            sheet.completionWithItemsHandler = { activity, _, _, _ in
+                guard !answered else { return }
+                answered = true
+                let took = Self.countsAsSent(activity)
+                CutSellDiagnostics.log("share_sheet_done", ["app": activity?.rawValue ?? "none", "sent": took ? "1" : "0"])
+                continuation.resume(returning: took)
+            }
+            top.present(sheet, animated: true)
+        }
+    }
+
+    nonisolated static func countsAsSent(_ activity: UIActivity.ActivityType?) -> Bool {
+        guard let activity else { return false }
+        return ![.saveToCameraRoll, .copyToPasteboard, .airDrop, .addToReadingList, .print, .assignToContact].contains(activity)
     }
 
     /// Shop board (PO 11 Nov 2026): "Post as TikTok photo". The same path as a video: the picture is saved to Photos,
@@ -89,26 +120,19 @@ final class TikTokPoster: ObservableObject {
         guard !busy else { return }
         busy = true
         defer { busy = false }
-        let identifier: String
-        do {
-            identifier = try await Self.savePhotoToPhotos(image)
-        } catch {
-            notice = "Allow CutSell to add photos to Photos, then try again."
-            onNotice?(notice ?? "")
-            return
-        }
-        if let caption, !caption.isEmpty {
-            UIPasteboard.general.string = caption
-            notice = "Caption copied, paste it in TikTok"
-        } else {
-            notice = "Saved to Photos"
-        }
-        if let notice { onNotice?(notice) }
-        pending = nil
+        copy(caption, onNotice: onNotice)
         CutSellDiagnostics.log("tiktok_photo_post_started", ["share_kit": usesShareKit ? "1" : "0"])
-        try? await Task.sleep(nanoseconds: 1_200_000_000)
-        if usesShareKit, shareKit(identifier, photo: true) { return }
-        openTikTok()
+        if usesShareKit {
+            guard let identifier = try? await Self.savePhotoToPhotos(image) else {
+                notice = "Allow CutSell to add photos to Photos, then try again."
+                onNotice?(notice ?? "")
+                return
+            }
+            pending = nil
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            if shareKit(identifier, photo: true) { return }
+        }
+        _ = await shareSheet(image)
     }
 
     static func savePhotoToPhotos(_ image: UIImage) async throws -> String {
@@ -119,18 +143,6 @@ final class TikTokPoster: ObservableObject {
             identifier = PHAssetChangeRequest.creationRequestForAsset(from: image).placeholderForCreatedAsset?.localIdentifier
         }
         return identifier ?? ""
-    }
-
-    func openTikTok() {
-        for scheme in Self.appSchemes {
-            if let url = URL(string: scheme), UIApplication.shared.canOpenURL(url) {
-                UIApplication.shared.open(url)
-                CutSellDiagnostics.log("tiktok_opened", ["how": "app"])
-                return
-            }
-        }
-        UIApplication.shared.open(Self.appStore)                 // TikTok not installed: its App Store page
-        CutSellDiagnostics.log("tiktok_opened", ["how": "app_store"])
     }
 
     #if canImport(TikTokOpenShareSDK)

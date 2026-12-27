@@ -183,6 +183,7 @@ struct MainTabView: View {
         .onChange(of: router.pending) { _, destination in
             guard let destination else { return }
             tab = router.tab
+            if destination == .thisWeek || destination == .planWeek { openReady = nil }
             if destination == .edits || destination == .plan { router.pending = nil }
         }
         .animation(.easeOut(duration: 0.25), value: exports.readyBanner)

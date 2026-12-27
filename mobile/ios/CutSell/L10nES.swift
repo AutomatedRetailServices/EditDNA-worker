@@ -2217,5 +2217,8 @@ enum L10nES {
         "Uploading your videos": "Subiendo tus videos",
         "{} of {} ready. We will tell you when all are.": "{} de {} listos. Te avisamos cuando estén todos.",
         "Video": "Video",
+        "Instagram opens with your video. The caption is copied: paste it there.": "Instagram abre con tu video. El caption ya está copiado: pégalo ahí.",
+        "Tap {} in the list: it opens with your video. The caption is copied: paste it there.": "Toca {} en la lista: abre con tu video. El caption ya está copiado: pégalo ahí.",
+        "If you did not post it, put it back in your plan.": "Si no lo publicaste, regrésalo a tu plan.",
     ]
 }

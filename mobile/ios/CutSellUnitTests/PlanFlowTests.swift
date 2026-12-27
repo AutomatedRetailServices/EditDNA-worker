@@ -126,7 +126,16 @@ final class PlanFlowTests: XCTestCase {
         XCTAssertNil(PostExporter.shared.localFile("test-edited"))
     }
 
-    /// Share marks a video as posted only once it is ready to post.
+    /// The share sheet: only an app that took the video asks "Did you post it?"; closing it, saving or copying does not.
+    func testOnlyAnAppThatTookTheVideoCounts() {
+        XCTAssertFalse(TikTokPoster.countsAsSent(nil))
+        XCTAssertFalse(TikTokPoster.countsAsSent(.saveToCameraRoll))
+        XCTAssertFalse(TikTokPoster.countsAsSent(.copyToPasteboard))
+        XCTAssertTrue(TikTokPoster.countsAsSent(UIActivity.ActivityType("com.zhiliaoapp.musically.share")))
+        XCTAssertEqual(PlanPoster.instagram("AB-1/L0/001")?.absoluteString, "instagram://library?LocalIdentifier=AB%2D1%2FL0%2F001")
+    }
+
+    /// Nothing is marked as posted by itself.
     func testAVideoThatCouldNotBeMadeIsNotPosted() async {
         let poster = PlanPoster()
         let done = await poster.share(slot("test-not-made", "2026-12-27", "09:00"), caption: nil, session: nil)

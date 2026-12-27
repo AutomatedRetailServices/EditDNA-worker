@@ -68,7 +68,7 @@ struct DesignScreenshotRoot: View {
             .appColorScheme()
             .onAppear {
                 appState.isBootstrapping = false
-                if (screen.hasPrefix("plan") && screen != "plan_no_videos") || ["edits", "hub", "edits_products", "plan", "you", "edits_ready", "edits_scrolled", "batch_products", "batch_products_mark", "assign", "promoting_sheet", "promoting_bulk", "you_stats",
+                if (screen.hasPrefix("plan") && screen != "plan_no_videos") || screen == "edits_planned" || ["edits", "hub", "edits_products", "plan", "you", "edits_ready", "edits_scrolled", "batch_products", "batch_products_mark", "assign", "promoting_sheet", "promoting_bulk", "you_stats",
                     "product_detail"].contains(screen) { appState.projects = Self.sampleProjects }
             }
     }
@@ -119,6 +119,8 @@ struct DesignScreenshotRoot: View {
                 await Self.samplePlan()
                 for slot in PlanWeekStore.shared.slots(on: PlanWeekStore.shared.today) { try? await PlanWeekStore.shared.markPosted(slot, session: nil) }
             }
+        case "edits_planned":
+            ProjectsView(initialTab: .ready).task { await Self.samplePlan() }
         case "plan_which_day":
             ProjectsView(initialTab: .ready).planWhichDay(.constant(PlanWhichDay(projectIDs: ["sample-0", "sample-2", "sample-3"])))
         case "plan_no_videos":

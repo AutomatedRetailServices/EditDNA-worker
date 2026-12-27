@@ -799,8 +799,13 @@ struct EditTile: View {
                 }
             }
             .overlay(alignment: .bottomLeading) {
-                // No thumbnail yet: its name, so the tile is never blank.
-                if image == nil {
+                // Planned: its day and time, the same as in Week Plan.
+                if isReady, let slot = plan.slots.first(where: { $0.projectID == project.projectID && $0.postedAt == nil && $0.date >= plan.today }) {
+                    Text(verbatim: "\(PlanDay.short(slot.date)) · \(PlanDay.clock(slot.time))")
+                        .font(CS.jakarta(10.5, .bold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+                        .padding(.horizontal, 8).frame(height: 22).background(CS.accent, in: Capsule()).padding(7)
+                        .accessibilityIdentifier("editTilePlanned")
+                } else if image == nil {
                     Text(CutNaming.readable(project: project))
                         .font(CS.inter(11, .semibold))
                         .foregroundStyle(CS.wiInk)

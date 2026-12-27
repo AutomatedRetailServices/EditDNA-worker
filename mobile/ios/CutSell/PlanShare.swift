@@ -1,39 +1,38 @@
-import Photos
 import SwiftUI
 
-/// Sharing a planned video (PO 27 Dec 2026: a pop-up, no longer a screen). The video is made first and only once it is in
-/// Photos does it count as posted; before, it was marked first, and a video that could not be made stayed as "Posted".
+/// Sharing a planned video (PO 27 Dec 2026: a pop-up, no longer a screen). CutSell cannot see what happens inside TikTok or
+/// Instagram, so nothing is marked as posted by itself: back here "Did you post it?" asks, and only her Yes counts.
 @MainActor
 final class PlanPoster: ObservableObject {
     @Published var notice: String?
     @Published private(set) var busy = false
 
-    /// true = the video is in Photos, the caption copied, and the network's app was opened.
+    /// true = the video went to an app (the share sheet with the file, or the app opened on the video).
     func share(_ slot: PlanSlot, caption: String?, session: CutSellSession?) async -> Bool {
         guard !busy else { return false }
         busy = true
         notice = nil
         defer { busy = false }
-        let network = PostNetwork.of(slot.projectID)
         let file: URL
         do { file = try await PostExporter.shared.file(for: slot.projectID, session: session) } catch {
             notice = "The video couldn’t be prepared. Check your connection and try again."
             return false
         }
-        if network == .tiktok {
-            return await TikTokPoster.shared.post(video: file, caption: caption, projectID: slot.projectID, onNotice: { self.notice = $0 },
-                                                  askWhenBack: false, onSaved: { await self.markPosted(slot, session: session) })
+        let network = PostNetwork.of(slot.projectID)
+        let posted: () async -> Void = { await Self.markPosted(slot.projectID, session: session) }
+        if network == .instagram, let identifier = await savedToPhotos(file), let link = Self.instagram(identifier),
+           UIApplication.shared.canOpenURL(link) {
+            // Instagram opens on this video of Photos.
+            UIPasteboard.general.string = caption ?? ""
+            TikTokPoster.shared.askWhenBack(slot.projectID, onPosted: posted)
+            return await UIApplication.shared.open(link)
         }
-        // Instagram / Facebook: the video in Photos, the caption copied, their app opens (she posts it there).
-        guard await savedToPhotos(file) else { return false }
-        UIPasteboard.general.string = caption ?? ""
-        notice = "Caption copied · paste it in \(network.rawValue)"
-        await markPosted(slot, session: session)
-        try? await Task.sleep(nanoseconds: 1_000_000_000)
-        for link in network.appURLs {
-            if let url = URL(string: link), await UIApplication.shared.open(url) { break }
-        }
-        return true
+        return await TikTokPoster.shared.post(video: file, caption: caption, projectID: slot.projectID, onPosted: posted)
+    }
+
+    static func instagram(_ identifier: String) -> URL? {
+        guard let id = identifier.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return nil }
+        return URL(string: "instagram://library?LocalIdentifier=\(id)")
     }
 
     func save(_ slot: PlanSlot, session: CutSellSession?) async {
@@ -43,31 +42,24 @@ final class PlanPoster: ObservableObject {
         defer { busy = false }
         do {
             let file = try await PostExporter.shared.file(for: slot.projectID, session: session)
-            if await savedToPhotos(file) { notice = "Saved to Photos" }
+            if await savedToPhotos(file) != nil { notice = "Saved to Photos" }
         } catch { notice = "The video couldn’t be prepared. Check your connection and try again." }
     }
 
-    /// On this iPhone at once (Edits › Posted), then on the server; if that fails, the next one that reaches it wins.
-    func markPosted(_ slot: PlanSlot, session: CutSellSession?) async {
-        PostedLedger.add(slot.projectID)
-        PlanMissedLedger.remove(slot.projectID)
-        do { try await PlanWeekStore.shared.markPosted(projectID: slot.projectID, session: session) } catch {
+    /// On this iPhone at once (Edits › Posted), then on the server.
+    static func markPosted(_ projectID: String, session: CutSellSession?) async {
+        PostedLedger.add(projectID)
+        PlanMissedLedger.remove(projectID)
+        do { try await PlanWeekStore.shared.markPosted(projectID: projectID, session: session) } catch {
             CutSellDiagnostics.log("plan_mark_posted_failed", Retry.fields(error))
         }
+        PlanWeekStore.shared.objectWillChange.send()
     }
 
-    private func savedToPhotos(_ file: URL) async -> Bool {
-        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        guard status == .authorized || status == .limited else {
+    private func savedToPhotos(_ file: URL) async -> String? {
+        do { return try await TikTokPoster.saveToPhotos(file) } catch {
             notice = "Allow CutSell to add videos to Photos."
-            return false
-        }
-        do {
-            try await PHPhotoLibrary.shared().performChanges { PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: file) }
-            return true
-        } catch {
-            notice = "Couldn’t save the video. Please try again."
-            return false
+            return nil
         }
     }
 }
@@ -82,7 +74,6 @@ struct PlanSharePop: View {
     @State private var caption: String?
     @State private var draft = ""
     @State private var editing = false
-    @State private var confirming = false
 
     private var network: String { PostNetwork.of(slot.projectID).rawValue }
     private var when: String {
@@ -102,7 +93,7 @@ struct PlanSharePop: View {
             HStack(spacing: 9) {
                 quiet("arrow.down.to.line", "Save to Photos", id: "shareSave") { Task { await poster.save(slot, session: appState.session) } }
                 quiet("checkmark", "Mark as posted", id: "sharePosted") {
-                    Task { await poster.markPosted(slot, session: appState.session); onDone() }
+                    Task { await PlanPoster.markPosted(slot.projectID, session: appState.session); onDone() }
                 }
             }
             .disabled(poster.busy)
@@ -112,15 +103,6 @@ struct PlanSharePop: View {
         .task {
             caption = slot.caption
             if caption == nil { caption = await store.caption(for: slot.projectID, session: appState.session) }
-        }
-        // PO 26 Oct: she says she is posting it now; then the app opens.
-        .alert(L10n.tr("Post on \(network) now?"), isPresented: $confirming) {
-            Button(L10n.tr("Yes, I'm posting it")) {
-                Task { if await poster.share(slot, caption: caption, session: appState.session) { onDone() } }
-            }
-            Button(L10n.tr("Not now"), role: .cancel) {}
-        } message: {
-            Text(L10n.tr("\(slot.product ?? "This video") will be marked as posted and move to Edits › Posted. We'll open \(network) with the video and the caption copied."))
         }
         .alert(L10n.tr("Edit caption"), isPresented: $editing) {
             TextField(L10n.tr("Caption"), text: $draft, axis: .vertical).accessibilityIdentifier("captionField")
@@ -133,7 +115,15 @@ struct PlanSharePop: View {
 
     private var shareButton: some View {
         let title = exporter.progress[slot.projectID].map { "Preparing… \(Int($0 * 100)) %" } ?? "Share to \(network)"
-        return PlanPopButton(title: title, enabled: !poster.busy, id: "dayShare") { confirming = true }
+        return VStack(spacing: 9) {
+            PlanPopButton(title: title, enabled: !poster.busy, id: "dayShare") {
+                Task { if await poster.share(slot, caption: caption, session: appState.session) { onDone() } }
+            }
+            Text(L10n.tr(network == "Instagram" ? "Instagram opens with your video. The caption is copied: paste it there."
+                         : "Tap \(network) in the list: it opens with your video. The caption is copied: paste it there."))
+                .font(CS.jakarta(12.5, .medium)).foregroundStyle(PlanLook.soft)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private var captionCard: some View {
@@ -182,5 +172,37 @@ struct PlanSharePop: View {
             caption = text
             poster.notice = "Caption saved"
         } catch { poster.notice = "Couldn’t save the caption. Please try again." }
+    }
+}
+
+/// A video marked as posted: where and when it was planned, and "Not posted" to put it back.
+struct PlanPostedPop: View {
+    let slot: PlanSlot
+    let onDone: () -> Void
+    @EnvironmentObject private var appState: AppState
+    @State private var working = false
+    @State private var problem: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PlanPopVideo(projectID: slot.projectID, title: slot.product ?? L10n.tr("Video"),
+                         line: "\(L10n.tr("Posted")) · \(PostNetwork.of(slot.projectID).rawValue) · \(PlanPickPop.dayName(slot.date))")
+            Text(L10n.tr("If you did not post it, put it back in your plan.")).font(CS.jakarta(14, .medium)).foregroundStyle(PlanLook.soft)
+                .multilineTextAlignment(.center).padding(.top, 18)
+            PlanError(text: problem)
+            PlanPopButton(title: "Not posted", working: working, id: "postedUndo") {
+                Task {
+                    working = true
+                    defer { working = false }
+                    do {
+                        try await PlanWeekStore.shared.unmarkPosted(projectID: slot.projectID, session: appState.session)
+                        onDone()
+                    } catch { problem = "Couldn’t save that. Please try again." }
+                }
+            }
+            .padding(.top, 16)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("postedPop")
     }
 }

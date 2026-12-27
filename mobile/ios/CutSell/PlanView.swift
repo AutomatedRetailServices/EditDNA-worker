@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Plan (PO 27 Dec 2026). With nothing planned: Single video and Batch on top, and Week Plan under them. With a week: what to
-/// post today (and what was not posted on its day) with its Share, then Week Plan and Add videos. Everything else is a pop-up
-/// over it, or Week Plan.
+/// Plan (PO 27 Dec 2026): Single video and Batch on top and Week Plan under them, always. When there is something planned, what
+/// to post today (and what was not posted on its day) comes first. Everything else is a pop-up over it, or Week Plan.
 struct PlanView: View {
     let selectTab: (MainTab) -> Void
 
@@ -25,7 +24,7 @@ struct PlanView: View {
     var startShare = false
 
     enum PlanRoute: Hashable { case week }
-    enum Pop: Equatable { case share(PlanSlot), move(PlanSlot), make }
+    enum Pop: Equatable { case share(PlanSlot), move(PlanSlot), posted(PlanSlot) }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -92,7 +91,8 @@ struct PlanView: View {
                 if let attention {
                     NeedsAttentionSection(summary: attention.summary, rows: attention.rows, onRetry: retry).padding(.top, 16)
                 }
-                if hasPlan { planned } else { empty }
+                if hasPlan { planned }
+                tools
             }
             .padding(.horizontal, 20).padding(.bottom, 24)
         }
@@ -118,21 +118,18 @@ struct PlanView: View {
             PlanSharePop(slot: slot, onDone: { pop = nil })
         case .move(let slot):
             PlanSlotPop(slot: slot, days: PlanRules.days(from: week.today, week: 0), onDone: { pop = nil })
-        case .make:
-            VStack(spacing: 0) {
-                PlanPopTitle(title: "Add videos")
-                PlanMakeSquares { kind in pop = nil; composer = kind }
-            }
+        case .posted(let slot):
+            PlanPostedPop(slot: slot, onDone: { pop = nil })
         case nil: EmptyView()
         }
     }
 
-    // MARK: Nothing planned yet
+    // MARK: Make videos and plan them (always)
 
-    private var empty: some View {
+    private var tools: some View {
         let ready = week.freeVideos(projects: appState.projects, catalog: catalog).count
         return VStack(alignment: .leading, spacing: 0) {
-            title("Add videos").padding(.top, 20)
+            title("Add videos").padding(.top, hasPlan ? 28 : 20)
             PlanMakeSquares { composer = $0 }.padding(.top, 12)
             title("Ready to schedule").padding(.top, 26)
             weekCard(ready: ready).padding(.top, 12)
@@ -184,25 +181,7 @@ struct PlanView: View {
             strip(today: today, chosen: day).padding(.top, 16)
             if !late.isEmpty, day == today { missedSection(late, today: today).padding(.top, 24) }
             daySection(day, today: today, big: late.isEmpty).padding(.top, 24)
-            HStack(spacing: 12) {
-                pill("calendar", "Week Plan", id: "planSeeWeek") { path = [.week] }
-                pill("plus", "Add videos", id: "planAddVideos") { pop = .make }
-            }
-            .padding(.top, 20)
         }
-    }
-
-    private func pill(_ icon: String, _ text: String, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(PlanLook.blue)
-                Text(L10n.tr(text)).font(CS.jakarta(15.5, .bold)).foregroundStyle(PlanLook.ink).lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .padding(.horizontal, 10).frame(maxWidth: .infinity).frame(height: 58)
-            .planCard(29).contentShape(Capsule())
-        }
-        .buttonStyle(BubblePress())
-        .accessibilityIdentifier(id)
     }
 
     private func strip(today: String, chosen: String) -> some View {
@@ -282,6 +261,7 @@ struct PlanView: View {
             else if open.isEmpty {
                 note(day == today ? "All posted today" : "All posted", icon: "checkmark",
                      line: "\(slots.count) video\(slots.count == 1 ? "" : "s")")
+                ForEach(slots) { row($0) }                     // which ones, and a tap to put one back
             } else {
                 ForEach(slots) { slot in
                     if big, day == today, slot.projectID == open.first?.projectID { bigCard(slot) } else { row(slot) }
@@ -338,7 +318,7 @@ struct PlanView: View {
     }
 
     private func row(_ slot: PlanSlot) -> some View {
-        Button { pop = .share(slot) } label: {
+        Button { pop = slot.postedAt == nil ? .share(slot) : .posted(slot) } label: {
             HStack(spacing: 13) {
                 PlanThumb(projectID: slot.projectID).frame(width: 50, height: 66)
                 VStack(alignment: .leading, spacing: 4) {
@@ -356,7 +336,6 @@ struct PlanView: View {
             .padding(10).padding(.trailing, 6).planCard(24).contentShape(Rectangle())
         }
         .buttonStyle(BubblePress())
-        .disabled(slot.postedAt != nil)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("planDayVideo")
     }

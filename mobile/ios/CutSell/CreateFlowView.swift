@@ -403,6 +403,14 @@ struct CreateFlowView: View {
     }
 
     private func openFromGuide(_ destination: AppRouter.Destination?) {
+        // Week Plan, asked from an editor open over this screen: that editor closes, or Week Plan stays hidden behind it.
+        if destination == .thisWeek || destination == .planWeek {
+            CreateMenuState.shared.cameFromTools = false
+            if job != nil { closeProcessing() }
+            showingGallery = false
+            path = []
+            return
+        }
         guard let destination, [.upload, .mix, .record, .script].contains(destination) else { return }
         router.pending = nil
         newVideo = nil

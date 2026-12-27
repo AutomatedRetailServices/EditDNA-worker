@@ -2015,3 +2015,9 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
   - Tools > "Batch and Plan" abre ahora Plan. Tocar Plan ya no abre ningún menú. Las pruebas de UI viejas (Build24UITests, Plan my week) quedaron desactualizadas; no corren en el CI de unidad.
   - Pedido TestFlight (OK de la PO 1:16 am).
 - 27 dic (2:36 am): build 173 VALID en TestFlight (run 52075114512). Falta que la PO lo pruebe en su iPhone. Fotos enviadas: App_Batch_y_Single, App_Plan.
+- 27 dic (3:07 am), PO probó el build 173: "todo está mal". Causas confirmadas (código, log del build y del server):
+  - TikTok: TIKTOK_CLIENT_KEY está vacío en el build, así que la app solo abría TikTok SIN el video y lo marcaba Posted (3 marcados a las 2:59-3:01 am sin publicarse). Arreglo: hoja de compartir del iPhone con el archivo; Instagram abre en el video; Posted solo si ella dice "Yes, posted". NO probado en iPhone.
+  - Export > Add to Plan abría Week Plan sin el video (y detrás del editor si venía de un corte nuevo). Arreglo: pide día y hora ahí mismo.
+  - Plan no enseñaba cuáles se publicaron ni dejaba deshacer; Edits no enseñaba el día. Arreglo: lista + Not posted; etiqueta del día en Edits.
+  - Plan con algo programado escondía Single/Batch/Week Plan. Arreglo: salen siempre.
+- 27 dic (3:09 am), PO: "¿sera dividir en boton batch y un boton para plan? mejor?" Recomendado que sí; mockup antes de programar.

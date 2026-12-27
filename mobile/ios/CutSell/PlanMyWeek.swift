@@ -31,8 +31,8 @@ enum PlanScheduler {
 }
 
 /// Where she will post each planned video (Export › Add to Plan › Post on). Kept on this iPhone; TikTok when not chosen.
-/// CutSell never posts by itself: at the time it reminds her and opens that app with the video in Photos and the caption
-/// copied (posting for her needs each network's permission; TikTok's needs the App Store-approved app).
+/// CutSell never posts by itself: at the time it reminds her and hands the video to that app, with the caption copied
+/// (posting for her needs each network's permission; TikTok's needs the App Store-approved app).
 enum PostNetwork: String, CaseIterable, Identifiable {
     case tiktok = "TikTok", instagram = "Instagram", facebook = "Facebook"
     var id: String { rawValue }
@@ -46,14 +46,6 @@ enum PostNetwork: String, CaseIterable, Identifiable {
         var all = UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
         all[projectID] = network.rawValue
         UserDefaults.standard.set(all, forKey: key)
-    }
-    /// Instagram / Facebook open with their own app (the video is in Photos, the caption copied).
-    var appURLs: [String] {
-        switch self {
-        case .tiktok: return []
-        case .instagram: return ["instagram://library", "instagram://app", "https://www.instagram.com"]
-        case .facebook: return ["fb://", "https://www.facebook.com"]
-        }
     }
 }
 

@@ -120,15 +120,13 @@ struct ExportSettingsView: View {
                 progress(L10n.tr("Saving to Photos…"), 1)
             case .done(let url):
                 if destination == .plan {
-                    // PO 26 Oct: the same door as Edits › Select: Plan my week, with this video chosen.
-                    Text(L10n.tr("Opening Week Plan…")).font(CS.inter(14, .medium)).foregroundStyle(CS.wiSecondary)
-                        .frame(maxWidth: .infinity, minHeight: 80)
-                        .onAppear {
-                            PlanWeekStore.shared.preselect = [projectID]
-                            AppRouter.shared.pending = .planWeek
-                            exporter.reset()
-                            dismiss()
-                        }
+                    // 27 Dec: the day and time right here; then Week Plan opens with this video on its day (before, Week Plan
+                    // opened without it).
+                    PlanWhichDayPop(projectIDs: [projectID]) { _ in
+                        exporter.reset()
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { AppRouter.shared.pending = .thisWeek }
+                    }
                 } else {
                     done(url)
                 }
