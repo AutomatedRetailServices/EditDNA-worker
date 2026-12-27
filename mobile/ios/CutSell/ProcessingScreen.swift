@@ -420,6 +420,8 @@ struct SellyCuttingView: View {
     var background: String?
     var onTryAgain: () -> Void = {}
     let onClose: () -> Void
+    /// A whole Batch on this screen (PO 27 Dec): its words, its pictures and "Go to Edits".
+    var batch: SellyBatch? = nil
 
     @ObservedObject private var assets = DesignAssetStore.shared
     private var percent: Int { queued ? 0 : stage.percent }
@@ -457,7 +459,7 @@ struct SellyCuttingView: View {
                 }
                 VStack(spacing: 0) {
                     HStack {
-                        Button(action: onClose) {
+                        Button(action: batch?.onBack ?? onClose) {
                             Image(systemName: "chevron.left").font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
                                 .frame(width: 44, height: 44).contentShape(Rectangle())
                         }
@@ -466,11 +468,11 @@ struct SellyCuttingView: View {
                         Spacer()
                     }
                     .padding(.leading, 8)
-                    Text(L10n.tr(Self.title(cutting: cutting, queued: queued)))
+                    Text(L10n.tr(batch?.title ?? Self.title(cutting: cutting, queued: queued)))
                         .font(CS.jakarta(27, .heavy)).tracking(-0.4).foregroundStyle(.white)
                         .lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center)
                         .accessibilityIdentifier("processingTitle")
-                    Text(L10n.tr(Self.subtitle(stage: stage, cutting: cutting, queued: queued, uploading: uploading)))
+                    Text(L10n.tr(batch?.line ?? Self.subtitle(stage: stage, cutting: cutting, queued: queued, uploading: uploading)))
                         .font(CS.jakarta(15, .regular)).foregroundStyle(Color(fixed: 0xDFE7FF))
                         .lineLimit(2).minimumScaleFactor(0.8).multilineTextAlignment(.center).padding(.top, 4)
                         .accessibilityIdentifier("processingStage")
@@ -481,7 +483,7 @@ struct SellyCuttingView: View {
                 numbers.frame(width: size.width).offset(y: clip.minY + HomeV3Layout.clipFloor * size.width / 1080 + 18)
 
                 Button(action: onClose) {
-                    Text(L10n.tr("Continue in background")).font(CS.jakarta(18, .bold)).foregroundStyle(Color(fixed: 0x0B1020))
+                    Text(L10n.tr(batch == nil ? "Continue in background" : "Go to Edits")).font(CS.jakarta(18, .bold)).foregroundStyle(Color(fixed: 0x0B1020))
                         .frame(maxWidth: .infinity).frame(height: 60)
                         .background(Capsule().fill(.white).shadow(color: Color(fixed: 0x1B46FA, opacity: 0.16), radius: 9, y: 6))
                         .contentShape(Capsule())
@@ -515,6 +517,7 @@ struct SellyCuttingView: View {
                     }
             }
             .frame(height: 12).padding(.horizontal, 40).padding(.top, 14)
+            if let batch { SellyBatchPictures(pictures: batch.pictures).padding(.top, 18) }
             Group {
                 if let stalled {
                     VStack(spacing: 4) {
@@ -524,7 +527,7 @@ struct SellyCuttingView: View {
                             .frame(height: 40).accessibilityIdentifier("uploadTryAgain")
                     }
                 } else {
-                    Text(L10n.tr(queued ? "We’ll start automatically when a slot opens." : "You can leave. We will tell you when it is ready."))
+                    Text(L10n.tr(batch?.note ?? (queued ? "We’ll start automatically when a slot opens." : "You can leave. We will tell you when it is ready.")))
                         .font(CS.jakarta(14.5, .regular)).foregroundStyle(Color(fixed: 0x4A5473))
                     if let background {
                         Text(L10n.tr(background)).font(CS.jakarta(13, .medium)).foregroundStyle(Color(fixed: 0x4A5473))

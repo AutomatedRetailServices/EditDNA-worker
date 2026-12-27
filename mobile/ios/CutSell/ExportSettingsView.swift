@@ -468,7 +468,7 @@ struct ExportScheduleContent: View {
     @ObservedObject private var catalog = CatalogStore.shared
     @ObservedObject private var thumbnails = ThumbnailStore.shared
     @State private var network: PostNetwork = .tiktok
-    @State private var day = PlanGoalView.tomorrow()
+    @State private var day = PlanDates.tomorrow()
     @State private var time = "19:00"
     @State private var pickingTime = false
     @State private var saving = false

@@ -32,7 +32,7 @@ enum DesignScreenshots {
     /// The full White Indigo review set (main screens).
     static let whiteIndigoMain = [
         "camera_style", "mix_setup", "you_account", "you_prefs", "you_plan", "you_help", "ai_consent",
-        "hub", "promoting_sheet", "promoting_bulk", "edits_ready", "product_detail", "assign", "plan_goal", "plan_week", "plan_today", "edits", "edits_products", "edits_processing", "plan", "you", "processing", "processing_failed", "ready",
+        "hub", "promoting_sheet", "promoting_bulk", "edits_ready", "product_detail", "assign", "plan_week", "plan_today", "edits", "edits_products", "edits_processing", "plan", "you", "processing", "processing_failed", "ready",
         "err_too_long", "err_unsupported", "err_could_not_add", "perm_camera", "gallery_single", "gallery_access", "style",
         "camera", "editor_v4_base", "editor_v4_vo_record", "welcome",
     ]
@@ -68,7 +68,7 @@ struct DesignScreenshotRoot: View {
             .appColorScheme()
             .onAppear {
                 appState.isBootstrapping = false
-                if ["edits", "hub", "edits_products", "plan", "you", "edits_ready", "edits_scrolled", "batch_products", "batch_products_mark", "assign", "promoting_sheet", "promoting_bulk", "you_stats",
+                if (screen.hasPrefix("plan") && screen != "plan_no_videos") || ["edits", "hub", "edits_products", "plan", "you", "edits_ready", "edits_scrolled", "batch_products", "batch_products_mark", "assign", "promoting_sheet", "promoting_bulk", "you_stats",
                     "product_detail"].contains(screen) { appState.projects = Self.sampleProjects }
             }
     }
@@ -98,13 +98,51 @@ struct DesignScreenshotRoot: View {
             ExportFailedPreview()
         case "export_where", "export_saved", "export_schedule":
             ExportPreview(screen: screen)
-        case "plan_my_week":
-            NavigationStack { PlanMyWeekView(onBuilt: {}) }
-        case "plan_my_week_between":
-            NavigationStack { PlanMyWeekView(onBuilt: {}) }
-        case "plan_week_sheet":
-            NavigationStack { PlanWeekView(onNewMix: {}, onOpenDay: { _ in }) }
-                .task { try? await PlanWeekStore.shared.build(session: nil) }
+        // Plan, Week Plan and their pop-ups (27 Dec); the planned ones use the sample week.
+        case "plan_week_empty":
+            PlanView(selectTab: { _ in }, startOnWeek: true)
+        case "plan_week", "plan_week_sheet":
+            PlanView(selectTab: { _ in }, startOnWeek: true).task { await Self.samplePlan() }
+        case "plan_pick":
+            PlanView(selectTab: { _ in }, startWeek: .pick(PlanDay.iso.string(from: Date())))
+                .onAppear { PlanWeekStore.shared.preselect = ["sample-0", "sample-2"] }
+        case "plan_slot":
+            PlanView(selectTab: { _ in }, startWeek: .slot("sample-0")).task { await Self.samplePlan() }
+        case "plan_fill":
+            PlanView(selectTab: { _ in }, startWeek: .fill)
+        case "plan_share":
+            PlanView(selectTab: { _ in }, startShare: true).task { await Self.samplePlan() }
+        case "plan_missed":
+            PlanView(selectTab: { _ in }).task { await Self.samplePlan(missed: true) }
+        case "plan_posted":
+            PlanView(selectTab: { _ in }).task {
+                await Self.samplePlan()
+                for slot in PlanWeekStore.shared.slots(on: PlanWeekStore.shared.today) { try? await PlanWeekStore.shared.markPosted(slot, session: nil) }
+            }
+        case "plan_which_day":
+            ProjectsView(initialTab: .ready).planWhichDay(.constant(PlanWhichDay(projectIDs: ["sample-0", "sample-2", "sample-3"])))
+        case "plan_no_videos":
+            PlanLook.page.ignoresSafeArea().planPop(isPresented: true, onClose: {}) { _ in PlanNoVideos(onMake: { _ in }) }
+        case "batch_empty":
+            PlanComposerView(kind: .manyClips, onClose: {}, onCreate: { _ in })
+        case "batch_add":
+            PlanComposerView(kind: .manyClips, onClose: {}, onCreate: { _ in }, sample: [], startPop: .add)
+        case "batch_gallery_pop":
+            PlanComposerView(kind: .manyClips, onClose: {}, onCreate: { _ in }, sample: [], startPop: .videos)
+        case "batch_join":
+            PlanComposerView(kind: .manyClips, onClose: {}, onCreate: { _ in }, sample: Self.composerBatch, startPop: .join(nil))
+        case "batch_videos":
+            PlanComposerView(kind: .manyClips, onClose: {}, onCreate: { _ in }, sample: Self.composerBatch)
+        case "single_empty":
+            PlanComposerView(kind: .oneClip, onClose: {}, onCreate: { _ in })
+        case "single_video":
+            PlanComposerView(kind: .oneClip, onClose: {}, onCreate: { _ in }, sample: Array(Self.composerBatch.prefix(1)))
+        case "batch_cutting":
+            SellyCuttingView(stage: CutTracker.Stage(step: 1, title: "", percent: 62), onClose: {},
+                             batch: SellyBatch(title: "Selly is cutting 4 videos", line: "Removing mistakes and silences",
+                                               note: "2 of 4 ready. We will tell you when all are.",
+                                               pictures: [.init(id: "1", image: nil, mark: .ready), .init(id: "2", image: nil, mark: .ready),
+                                                          .init(id: "3", image: nil, mark: .working), .init(id: "4", image: nil, mark: .waiting)], onBack: {}))
         case "plan_attention_bulk", "plan_attention_plan":
             PlanAttentionPreview(detailed: screen == "plan_attention_plan")
         case "processing_failed":
@@ -143,14 +181,8 @@ struct DesignScreenshotRoot: View {
                 ProjectsView(initialTab: .products)
                 AssignProductSheet(request: AssignRequest(projectIDs: ["a"], suggestion: nil, saves: true), onClose: {})
             }
-        case "plan_goal":
-            NavigationStack { PlanGoalView(onBuilt: {}) }
-        case "plan_week":
-            NavigationStack { PlanWeekView(onNewMix: {}, onOpenDay: { _ in }) }
-                .task { try? await PlanWeekStore.shared.build(session: nil) }
         case "plan_today":
-            NavigationStack { PlanDayView(day: PlanDay.iso.string(from: Date())) }
-                .task { try? await PlanWeekStore.shared.build(session: nil) }
+            PlanView(selectTab: { _ in }).task { await Self.samplePlan() }
         case "camera_style":
             // Same layout as the real Record flow (CreateFlowView): all rail buttons incl. Clon, screen-bound.
             GeometryReader { screen in
@@ -300,8 +332,6 @@ struct DesignScreenshotRoot: View {
             HomeV2View(onUpload: { _ in }, onRecord: {}, onOpenProject: { _ in }, selectTab: { _ in })
         case "tools":
             AllToolsView(selectTab: { _ in })
-        case "tools_batch", "tools_batch_single":
-            AllToolsView(selectTab: { _ in }, batchMenuAtStart: screen == "tools_batch" ? .manyClips : .oneClip)
         case "batch_gallery":
             GalleryPickerView(onCancel: {}, onCreate: { _, _, _, _ in },
                               preview: GalleryPreview(durations: Self.durations, mode: .bulk, selected: [0, 2, 4, 7]), allowedModes: [.bulk], minPick: 2, allowsBroll: false)
@@ -310,14 +340,6 @@ struct DesignScreenshotRoot: View {
                               pickTitle: { _ in "Selly Editor" }, onQuick: { _, _ in .opened })
         case "home_v3_sheet":
             HomeV2View(onUpload: { _ in }, onRecord: {}, onOpenProject: { _ in }, selectTab: { _ in }, newVideoOpen: true)
-        case "batch_plan", "batch_plan_single":
-            // Figma "Batch and Plan v1" 3169:71 (Multiple) / 3169:149 (Single).
-            HomeV2View(onUpload: { _ in }, onRecord: {}, onOpenProject: { _ in }, selectTab: { _ in })
-                .onAppear {
-                    CreateMenuState.shared.mode = .weekPlan
-                    CreateMenuState.shared.modeChosen = true
-                    BatchPlanPreview.single = screen == "batch_plan_single"
-                }
         case "create_menu":
             CreateWithMenu(selected: .create) { _ in }
         case "match":
@@ -335,8 +357,6 @@ struct DesignScreenshotRoot: View {
                 .onAppear { MixCenter.shared.previewSeed(ready: screen == "mix_results" ? 8 : 3) }
         case "splash":
             SplashCartView()
-        case "plan_menu":
-            PlanView(selectTab: { _ in }).onAppear { CreateMenuState.shared.openPlanMenu = true }
         case "plan":
             PlanView(selectTab: { _ in })
         case "shop_boards":
@@ -370,17 +390,7 @@ struct DesignScreenshotRoot: View {
         case "shop_board_designed":
             ShopBoardScreen(model: Self.designedShopBoard, onBack: {}, onTitle: {}, onBackground: {}, onNext: {})
         case "plan_built":
-            PlanView(selectTab: { _ in })
-                .task { try? await PlanWeekStore.shared.build(session: nil) }
-        case "plan_built_thu":
-            // Option B on a Thursday: the row starts on that day.
-            PlanView(selectTab: { _ in })
-                .onAppear {
-                    let cal = Calendar(identifier: .gregorian)
-                    let wd = (cal.component(.weekday, from: Date()) + 5) % 7
-                    PlanView.previewToday = cal.date(byAdding: .day, value: (3 - wd + 7) % 7, to: cal.startOfDay(for: Date()))
-                }
-                .task { try? await PlanWeekStore.shared.build(session: nil) }
+            PlanView(selectTab: { _ in }).task { await Self.samplePlan() }
         case "err_unsupported":
             CreateProblemView(problem: .unsupportedMedia, onBack: {}, onShowFormats: {})
         case "err_too_large":
@@ -449,6 +459,24 @@ struct DesignScreenshotRoot: View {
         GalleryPickerView(onCancel: {}, onCreate: { _, _, _, _ in }, preview: preview)
     }
 
+    /// Today two videos, tomorrow one, two days later one (and one that was not posted yesterday).
+    @MainActor private static func samplePlan(missed: Bool = false) async {
+        let store = PlanWeekStore.shared, today = PlanDay.iso.string(from: Date())
+        _ = store.plannable(projects: sampleProjects, catalog: CatalogStore.shared)
+        var items: [(projectID: String, date: String, time: String)] = [
+            ("sample-0", today, "09:00"), ("sample-2", today, "19:00"), ("sample-3", PlanDates.adding(1, to: today), "12:30"),
+            ("sample-5", PlanDates.adding(3, to: today), "09:00")]
+        if missed { items.append(("sample-6", PlanDates.adding(-1, to: today), "19:00")) }
+        try? await store.schedule(items, times: PlanRules.usual, days: Array(0..<7), start: today, session: nil)
+    }
+
+    private static let composerBatch: [BatchEntry] = {
+        func clip(_ n: Int, _ seconds: Double) -> YourClip { YourClip(id: "b\(n)", source: .sample(n), isBroll: false, duration: seconds) }
+        return [BatchEntry(clips: [clip(0, 16)], product: .init(productID: "p1", brand: "Bloom", product: "Sparkling Energy")),
+                BatchEntry(clips: [clip(1, 8)], product: .init(productID: "p2", brand: "Home", product: "Christmas Tree")),
+                BatchEntry(clips: [clip(2, 20)]), BatchEntry(clips: [clip(3, 17), clip(4, 15), clip(5, 10)])]
+    }()
+
     private static let sampleProjects: [Project] = (0..<15).map { index in
         Project(
             projectID: "sample-\(index)",
@@ -493,7 +521,7 @@ private struct ExportPreview: View {
         ZStack {
             CS.wiPage.ignoresSafeArea()
             if scheduled {
-                NavigationStack { PlanWeekView(onNewMix: {}, onOpenDay: { _ in }) }
+                PlanView(selectTab: { _ in }, startOnWeek: true)
             } else if let model = holder.model {
                 ExportSettingsView(model: model, exporter: exporter, settings: $settings, projectID: "sample", session: nil,
                                    onServerExport: {},

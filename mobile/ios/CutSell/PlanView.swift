@@ -1,138 +1,369 @@
 import SwiftUI
 
-/// Plan · Home (Figma 1137:2736): make videos in batches. "New Mix" opens Mix · Setup, "Bulk" opens the Bulk gallery
-/// (the same upload pipeline as Create), "In progress" follows every Mix and Bulk being made (tap → Edits ·
-/// Processing showing that group), "This week" shows the week Plan my week built ("Plan my week ›" opens Goal, or Week
-/// once a week is built).
+/// Plan (PO 27 Dec 2026). With nothing planned: Single video and Batch on top, and Week Plan under them. With a week: what to
+/// post today (and what was not posted on its day) with its Share, then Week Plan and Add videos. Everything else is a pop-up
+/// over it, or Week Plan.
 struct PlanView: View {
     let selectTab: (MainTab) -> Void
 
     @EnvironmentObject private var appState: AppState
-    @ObservedObject private var mixes = MixCenter.shared
-    @ObservedObject private var queue = ProcessingQueue.shared
-    @ObservedObject private var thumbnails = ThumbnailStore.shared
-    @ObservedObject private var tracker = CutTracker.shared
-    @State private var showingMix = false
     @ObservedObject private var week = PlanWeekStore.shared
+    @ObservedObject private var catalog = CatalogStore.shared
+    @ObservedObject private var queue = ProcessingQueue.shared
+    @ObservedObject private var tracker = CutTracker.shared
+    @ObservedObject private var router = AppRouter.shared
     @State private var path: [PlanRoute] = []
     /// The day she tapped in the week strip (nil = today).
     @State private var shownDay: String?
-    #if DEBUG
-    nonisolated(unsafe) static var previewToday: Date?
-    #endif
-    @ObservedObject private var router = AppRouter.shared
-    @ObservedObject private var menu = CreateMenuState.shared
-    /// The Batch and Plan menu, opened by the bar's Plan button (never by a notice or a reminder that lands here).
-    @State private var batchMenu = false
-    @Environment(\.colorScheme) private var scheme
+    @State private var pop: Pop?
+    @State private var composer: NewVideoKind?
+    /// Made in Single video / Batch: starts once that screen has closed.
+    @State private var nextJob: CreateJob?
+    /// Design screenshots: Week Plan with one of its pop-ups open, or Share.
+    var startWeek: WeekPlanView.Pop? = nil
+    var startOnWeek = false
+    var startShare = false
 
-    enum PlanRoute: Hashable { case goal, week, day(String) }
-
-    private func openFromGuide() {
-        guard router.pending == .planWeek || router.pending == .thisWeek else { return }
-        let week = router.pending == .thisWeek
-        router.pending = nil
-        path = week ? [.week] : [.goal]                // PO 24 Oct: "Week Plan" always opens Week Plan first
-    }
+    enum PlanRoute: Hashable { case week }
+    enum Pop: Equatable { case share(PlanSlot), move(PlanSlot), make }
 
     var body: some View {
         NavigationStack(path: $path) {
-            home.wiStatusBarCover()
-                .navigationDestination(for: PlanRoute.self) { route in
-                    Group {
-                        switch route {
-                        case .goal:
-                            PlanMyWeekView(onBuilt: { path = [.week] }).environmentObject(appState)
-                        case .week:
-                            PlanWeekView(onNewMix: { if SalesMixFeature.visible { showingMix = true } else { batchMenu = true } }, onSettings: nil,
-                                         onOpenDay: { path.append(.day($0)) }).environmentObject(appState)
-                        case .day(let day):
-                            PlanDayView(day: day).environmentObject(appState)
-                        }
-                    }
-                    // White Indigo (Figma 1209:2 / 70 / 170): the bottom bar stays on Plan's own screens.
-                    .safeAreaInset(edge: .bottom) {
-                        CSTabBar(current: .plan, select: { tab in if tab == .plan { path = [] } else { selectTab(tab) } })
-                    }
+            home
+                .navigationDestination(for: PlanRoute.self) { _ in
+                    WeekPlanView(selectTab: selectTab, onBack: { path = [] }, onMake: { composer = $0 }, startPop: startWeek)
+                        .environmentObject(appState)
                 }
         }
         .tint(CS.accent)
-        .overlay {
-            GeometryReader { geo in
-                NewVideoSheet(isOpen: $batchMenu, safeBottom: geo.safeAreaInsets.bottom, batch: true) { kind in
-                    menu.batchPick = kind
-                    selectTab(.create)
-                }
-                .frame(width: geo.size.width, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
-                .ignoresSafeArea()
-            }
+        .fullScreenCover(item: $composer, onDismiss: startJob) { kind in
+            PlanComposerView(kind: kind, onClose: { composer = nil }, onCreate: { job in nextJob = job; composer = nil })
+                .environmentObject(appState)
         }
-        .onChange(of: menu.openPlanMenu, initial: true) { _, open in
-            guard open else { return }
-            menu.openPlanMenu = false
-            // A moment after Plan is on screen: opened in the same instant, the first picture took seconds to come.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { batchMenu = true }
+        .task {
+            await week.refresh(session: appState.session)
+            await catalog.refresh(session: appState.session, projects: appState.projects)
         }
-        .task { await week.refresh(session: appState.session) }
-        // A guide's "Try Plan my week now".
-        .onAppear { openFromGuide() }
-        .onChange(of: router.pending) { _, _ in openFromGuide() }
-        // A reminder was tapped: that day opens, ready to share.
-        .onChange(of: week.requestedDay) { _, day in
-            guard let day else { return }
-            week.requestedDay = nil
-            if path.last != .day(day) { path = [.week, .day(day)] }        // already on that day: stay there
-        }
-        .onAppear {
-            if let day = week.requestedDay { week.requestedDay = nil; path = [.week, .day(day)] }
-        }
+        .onAppear { openAsked(); openReminder() }
+        // The notices, Edits and the guides open Week Plan.
+        .onChange(of: router.pending) { _, _ in openAsked() }
+        // A reminder was tapped: its video, ready to share.
+        .onChange(of: week.requestedDay) { _, _ in openReminder() }
+        .onChange(of: week.state) { _, _ in openReminder() }
     }
+
+    private func openAsked() {
+        if startWeek != nil || startOnWeek { path = [.week] }
+        guard router.pending == .planWeek || router.pending == .thisWeek else { return }
+        router.pending = nil
+        pop = nil
+        path = [.week]
+    }
+
+    /// The week may still be loading when the reminder opens the app: it opens as soon as its video is known.
+    private func openReminder() {
+        guard let day = week.requestedDay, week.state != nil else { return }
+        week.requestedDay = nil
+        let project = week.requestedProject
+        week.requestedProject = nil
+        path = []
+        shownDay = day
+        let open = week.slots(on: day).filter { $0.postedAt == nil }
+        if let slot = open.first(where: { $0.projectID == project }) ?? open.first { pop = .share(slot) }
+    }
+
+    /// Home owns the uploads (it stays alive in every tab): the job starts there.
+    private func startJob() {
+        guard let job = nextJob else { return }
+        nextJob = nil
+        CreateMenuState.shared.mode = .create
+        CreateMenuState.shared.goHome()
+        selectTab(.create)
+        CreateMenuState.shared.planJob = job
+    }
+
+    private var missed: [PlanSlot] { week.missed(projects: appState.projects, catalog: catalog) }
+    private var hasPlan: Bool { !missed.isEmpty || week.slots.contains { $0.date >= week.today } }
 
     private var home: some View {
-        ZStack {
-            HomeBackdrop()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    // White Indigo (Figma 1166:107): no Sales Mix / Bulk cards here (they are on Create).
-                    // 26 Dec (PO: "quitar el logo en Plan"): only the title, like Edits and Shop boards.
-                    WIScreenTitle(title: "Plan", subtitle: attention == nil ? "What to post this week." : "Plan needs attention")
-                        .padding(.top, 14)
-                    if let attention {
-                        NeedsAttentionSection(summary: attention.summary, rows: attention.rows, onRetry: retry)
-                            .padding(.top, 16)
-                    }
-
-                    // PO 31 Oct: no "In progress" here (Edits shows it); Plan my week first, big and floating.
-                    planMyWeekButton.padding(.top, 18)
-
-                    thisWeek.padding(.top, 22)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                WIScreenTitle(title: "Plan").padding(.top, 14)
+                if let attention {
+                    NeedsAttentionSection(summary: attention.summary, rows: attention.rows, onRetry: retry).padding(.top, 16)
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 20)
+                if hasPlan { planned } else { empty }
             }
-            .refreshable {
-                await week.refresh(session: appState.session)
-                await mixes.refresh(session: appState.session)
-            }
-            .wiBelowStatusBar()
+            .padding(.horizontal, 20).padding(.bottom, 24)
         }
+        .refreshable { await week.refresh(session: appState.session) }
+        .wiBelowStatusBar()
+        .background(PlanLook.page.ignoresSafeArea())
+        .wiStatusBarCover()
         .toolbar(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .bottom) { CSTabBar(current: .plan, select: selectTab) }
-        .task { await mixes.refresh(session: appState.session) }
-        // PO 26 Oct: everything loads when Plan opens and comes back; pulling down refreshes too.
-        .onAppear { Task { await week.refresh(session: appState.session) } }
-        .fullScreenCover(isPresented: $showingMix) {
-            MixSetupView(onClose: { showingMix = false }, onStarted: { summary in
-                showingMix = false
-                queue.requestedMix = summary
-                openEdits(focus: summary.mixID)
-            })
-            .environmentObject(appState)
+        .planPop(isPresented: pop != nil, onClose: { pop = nil }) { _ in popContent }
+        .environment(\.colorScheme, .light)
+        .onAppear {
+            Task {
+                await week.refresh(session: appState.session)
+                if startShare, let slot = week.slots.first { pop = .share(slot) }
+            }
         }
     }
 
-    /// Figma 1233:3243 / 1233:3354: the newest Bulk send where a video really failed (a video without a voice is not
-    /// a failure: it goes to Sales Mix from Edits).
+    @ViewBuilder private var popContent: some View {
+        switch pop {
+        case .share(let slot):
+            PlanSharePop(slot: slot, onDone: { pop = nil })
+        case .move(let slot):
+            PlanSlotPop(slot: slot, days: PlanRules.days(from: week.today, week: 0), onDone: { pop = nil })
+        case .make:
+            VStack(spacing: 0) {
+                PlanPopTitle(title: "Add videos")
+                PlanMakeSquares { kind in pop = nil; composer = kind }
+            }
+        case nil: EmptyView()
+        }
+    }
+
+    // MARK: Nothing planned yet
+
+    private var empty: some View {
+        let ready = week.freeVideos(projects: appState.projects, catalog: catalog).count
+        return VStack(alignment: .leading, spacing: 0) {
+            title("Add videos").padding(.top, 20)
+            PlanMakeSquares { composer = $0 }.padding(.top, 12)
+            title("Ready to schedule").padding(.top, 26)
+            weekCard(ready: ready).padding(.top, 12)
+        }
+    }
+
+    private func title(_ text: String) -> some View {
+        Text(L10n.tr(text)).font(CS.jakarta(20, .heavy)).tracking(-0.3).foregroundStyle(PlanLook.ink)
+    }
+
+    private func weekCard(ready: Int) -> some View {
+        let on = ready > 0
+        return Button { path = [.week] } label: {
+            HStack(spacing: 14) {
+                Image("Plan_calendar").resizable().scaledToFit().frame(width: 92, height: 92).opacity(on ? 1 : 0.55)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(L10n.tr("Week Plan")).font(CS.jakarta(21, .heavy)).tracking(-0.3)
+                    Text(L10n.tr(on ? "Pick your videos for each day" : "Your edited videos show up here"))
+                        .font(CS.jakarta(14, .medium)).opacity(0.9).multilineTextAlignment(.leading).lineLimit(2)
+                    if on {
+                        Text(L10n.tr("\(ready) video\(ready == 1 ? "" : "s") ready")).font(CS.jakarta(13, .bold))
+                            .padding(.horizontal, 12).frame(height: 28).background(.white.opacity(0.2), in: Capsule()).padding(.top, 4)
+                            .accessibilityIdentifier("planReadyCount")
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 16, weight: .bold)).opacity(0.8)
+            }
+            .foregroundStyle(on ? .white : PlanLook.soft)
+            .padding(.leading, 14).padding(.trailing, 18)
+            .frame(maxWidth: .infinity).frame(height: 132)
+            .background {
+                RoundedRectangle(cornerRadius: 30, style: .continuous)
+                    .fill(on ? AnyShapeStyle(PlanLook.gradient) : AnyShapeStyle(Color.white))
+                    .shadow(color: Color(fixed: 0x1B46FA, opacity: on ? 0.22 : 0.06), radius: 12, y: 9)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(BubblePress())
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("planMyWeek")
+    }
+
+    // MARK: Her week
+
+    private var planned: some View {
+        let today = week.today, late = missed, day = shownDay ?? today
+        return VStack(alignment: .leading, spacing: 0) {
+            strip(today: today, chosen: day).padding(.top, 16)
+            if !late.isEmpty, day == today { missedSection(late, today: today).padding(.top, 24) }
+            daySection(day, today: today, big: late.isEmpty).padding(.top, 24)
+            HStack(spacing: 12) {
+                pill("calendar", "Week Plan", id: "planSeeWeek") { path = [.week] }
+                pill("plus", "Add videos", id: "planAddVideos") { pop = .make }
+            }
+            .padding(.top, 20)
+        }
+    }
+
+    private func pill(_ icon: String, _ text: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(PlanLook.blue)
+                Text(L10n.tr(text)).font(CS.jakarta(15.5, .bold)).foregroundStyle(PlanLook.ink).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .padding(.horizontal, 10).frame(maxWidth: .infinity).frame(height: 58)
+            .planCard(29).contentShape(Capsule())
+        }
+        .buttonStyle(BubblePress())
+        .accessibilityIdentifier(id)
+    }
+
+    private func strip(today: String, chosen: String) -> some View {
+        HStack(spacing: 2) {
+            ForEach(PlanRules.days(from: today, week: 0), id: \.self) { day in
+                let on = day == chosen
+                let left = week.slots(on: day).count
+                Button { withAnimation(.easeOut(duration: 0.2)) { shownDay = day } } label: {
+                    VStack(spacing: 2) {
+                        Text(verbatim: PlanDay.weekdayName(day)).font(CS.jakarta(12, .semibold)).foregroundStyle(on ? .white : PlanLook.soft)
+                        Text(verbatim: "\(Int(day.suffix(2)) ?? 0)").font(CS.jakarta(17, .heavy)).foregroundStyle(on ? .white : PlanLook.ink)
+                        HStack(spacing: 3) {
+                            ForEach(0..<min(left, 4), id: \.self) { _ in Circle().fill(on ? .white : PlanLook.blue).frame(width: 5, height: 5) }
+                        }
+                        .frame(height: 5).padding(.top, 3)
+                    }
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity).frame(height: 68)
+                    .background(on ? PlanLook.blue : .clear, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityIdentifier("planDay_\(day)")
+            }
+        }
+        .padding(7).planCard(26)
+    }
+
+    private func missedSection(_ late: [PlanSlot], today: String) -> some View {
+        let yesterday = PlanDates.adding(-1, to: today)
+        return VStack(alignment: .leading, spacing: 10) {
+            title(late.allSatisfy { $0.date == yesterday } ? "Not posted yesterday" : "Not posted")
+            ForEach(late) { slot in
+                VStack(spacing: 12) {
+                    HStack(spacing: 13) {
+                        PlanThumb(projectID: slot.projectID).frame(width: 52, height: 68)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: slot.product ?? L10n.tr("Video")).font(CS.jakarta(16.5, .bold)).foregroundStyle(PlanLook.ink).lineLimit(1)
+                            Text(verbatim: "\(PlanDay.short(slot.date)) · \(PlanDay.clock(slot.time))").font(CS.jakarta(14, .medium)).foregroundStyle(PlanLook.soft)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    HStack(spacing: 9) {
+                        Button { pop = .share(slot) } label: {
+                            Text(L10n.tr("Post now")).font(CS.jakarta(14.5, .bold)).foregroundStyle(.white)
+                                .frame(maxWidth: .infinity).frame(height: 44).background(PlanLook.gradient, in: Capsule())
+                        }
+                        .accessibilityIdentifier("missedPost")
+                        Button { pop = .move(slot) } label: {
+                            Text(L10n.tr("Change day")).font(CS.jakarta(14.5, .bold)).foregroundStyle(PlanLook.ink)
+                                .frame(maxWidth: .infinity).frame(height: 44).background(PlanLook.quiet, in: Capsule())
+                        }
+                        .accessibilityIdentifier("missedMove")
+                    }
+                    .buttonStyle(BubblePress())
+                }
+                .padding(14).planCard(26)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("planMissed")
+    }
+
+    @ViewBuilder private func daySection(_ day: String, today: String, big: Bool) -> some View {
+        let slots = week.slots(on: day)
+        let open = slots.filter { $0.postedAt == nil }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                title(day == today ? "Today" : PlanPickPop.dayName(day))
+                Spacer()
+                if !open.isEmpty {
+                    Text(L10n.tr("\(open.count) to post")).font(CS.jakarta(14, .bold)).foregroundStyle(PlanLook.blue)
+                }
+            }
+            if slots.isEmpty { note("Nothing planned", icon: nil) }
+            else if open.isEmpty {
+                note(day == today ? "All posted today" : "All posted", icon: "checkmark",
+                     line: "\(slots.count) video\(slots.count == 1 ? "" : "s")")
+            } else {
+                ForEach(slots) { slot in
+                    if big, day == today, slot.projectID == open.first?.projectID { bigCard(slot) } else { row(slot) }
+                }
+            }
+            if open.isEmpty, day == today, let next = week.slots.filter({ $0.date > today && $0.postedAt == nil }).min(by: { ($0.date, $0.time) < ($1.date, $1.time) }) {
+                title("Next · \(PlanDay.short(next.date))").padding(.top, 14)
+                row(next)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("planThisWeek")
+    }
+
+    private func note(_ text: String, icon: String?, line: String? = nil) -> some View {
+        VStack(spacing: 5) {
+            if let icon {
+                Image(systemName: icon).font(.system(size: 20, weight: .bold)).foregroundStyle(CS.wiSuccess)
+                    .frame(width: 46, height: 46).background(Color(fixed: 0xDDF6E8), in: Circle()).padding(.bottom, 6)
+            }
+            Text(L10n.tr(text)).font(CS.jakarta(icon == nil ? 16 : 19, .heavy)).foregroundStyle(icon == nil ? PlanLook.soft : PlanLook.ink)
+                .accessibilityIdentifier("planDayNote")
+            if let line { Text(L10n.tr(line)).font(CS.jakarta(14, .medium)).foregroundStyle(PlanLook.soft) }
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 24).planCard(26)
+    }
+
+    private func bigCard(_ slot: PlanSlot) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            PlanThumb(projectID: slot.projectID, radius: 18).frame(width: 132, height: 198)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: PlanDay.clock(slot.time)).font(CS.jakarta(24, .heavy)).tracking(-0.4).foregroundStyle(PlanLook.ink)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                Text(verbatim: PostNetwork.of(slot.projectID).rawValue).font(CS.jakarta(12.5, .bold)).foregroundStyle(PlanLook.blue)
+                    .padding(.horizontal, 10).frame(height: 24).background(PlanLook.sky, in: Capsule()).padding(.top, 6)
+                Text(verbatim: slot.product ?? L10n.tr("Video")).font(CS.jakarta(16.5, .bold)).foregroundStyle(PlanLook.ink)
+                    .lineLimit(2).padding(.top, 14)
+                if let brand = slot.brand {
+                    Text(verbatim: brand).font(CS.jakarta(14, .medium)).foregroundStyle(PlanLook.soft).lineLimit(1).padding(.top, 3)
+                }
+                Spacer(minLength: 8)
+                Button { pop = .share(slot) } label: {
+                    Text(L10n.tr("Share")).font(CS.jakarta(15.5, .bold)).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity).frame(height: 46).background(PlanLook.gradient, in: Capsule())
+                        .shadow(color: Color(fixed: 0x1B46FA, opacity: 0.22), radius: 8, y: 6)
+                }
+                .buttonStyle(BubblePress())
+                .accessibilityIdentifier("planShare")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(height: 198)
+        .padding(12).planCard(26)
+    }
+
+    private func row(_ slot: PlanSlot) -> some View {
+        Button { pop = .share(slot) } label: {
+            HStack(spacing: 13) {
+                PlanThumb(projectID: slot.projectID).frame(width: 50, height: 66)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: slot.product ?? L10n.tr("Video")).font(CS.jakarta(16, .bold)).foregroundStyle(PlanLook.ink).lineLimit(1)
+                    Text(verbatim: "\(PlanDay.clock(slot.time)) · \(PostNetwork.of(slot.projectID).rawValue)")
+                        .font(CS.jakarta(14, .medium)).foregroundStyle(PlanLook.soft).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if slot.postedAt != nil {
+                    Label(L10n.tr("Posted"), systemImage: "checkmark").font(CS.jakarta(13, .bold)).foregroundStyle(CS.wiSuccess)
+                } else {
+                    Image(systemName: "chevron.right").font(.system(size: 14, weight: .bold)).foregroundStyle(Color(fixed: 0x9AA3B5))
+                }
+            }
+            .padding(10).padding(.trailing, 6).planCard(24).contentShape(Rectangle())
+        }
+        .buttonStyle(BubblePress())
+        .disabled(slot.postedAt != nil)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("planDayVideo")
+    }
+
+    // MARK: A Batch with a video that needs her
+
+    /// Figma 1233:3243 / 1233:3354: the newest Batch where a video really failed (a video without a voice is not a failure).
     private var attention: (summary: NeedsAttentionSummary, rows: [ProcessingQueue.Row])? {
         let rows = queue.rows(projects: appState.projects, tracker: tracker)
         for group in queue.bulkGroups.sorted(by: { $0.startedAt > $1.startedAt }) {
@@ -151,284 +382,5 @@ struct PlanView: View {
     private func retry(_ row: ProcessingQueue.Row) {
         if let item = row.itemID, queue.canRetry(item) { queue.retry(item); return }
         if let id = row.projectID { Task { _ = await tracker.retry(projectID: id) } }
-    }
-
-    private func openEdits(focus: String?) {
-        queue.focus = focus
-        queue.requestedEditsFilter = "processing"
-        selectTab(.edits)
-    }
-
-    enum Tag { case mix, bulk }
-
-    /// Figma 1166:123 / 132: thumbnail, "SALES MIX" (blue) or "BULK" (white) tag, title, detail, bar and n/total.
-    private func progressCard(tag: Tag, title: String, detail: String, ready: Int, total: Int, image: UIImage?) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            CS.wiSurface2
-                .frame(width: 40, height: 52)
-                .overlay { if let image { Image(uiImage: image).resizable().scaledToFill() } }
-                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 8) {
-                    Text(L10n.tr(tag == .mix ? "SALES MIX" : "BULK")).font(CS.inter(9, .bold))
-                        .foregroundStyle(tag == .mix ? Color(fixed: 0xFFFFFF) : CS.wiInk)
-                        .fixedSize()
-                        .padding(.horizontal, 8).frame(height: 18)
-                        .background(tag == .mix ? CS.accent : CS.wiPage, in: Capsule())
-                        .overlay(Capsule().stroke(tag == .mix ? .clear : CS.wiBorder, lineWidth: 1))
-                    Text(L10n.tr(title)).font(CS.inter(14, .semibold)).foregroundStyle(CS.wiInk).lineLimit(1)
-                }
-                Text(L10n.tr(detail)).font(CS.inter(11)).foregroundStyle(CS.wiSecondary).lineLimit(1).padding(.top, 6)
-                HStack(spacing: 12) {
-                    GeometryReader { proxy in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(CS.wiPage)
-                            Capsule().fill(CS.accent)
-                                .frame(width: proxy.size.width * CGFloat(ready) / CGFloat(max(1, total)))
-                        }
-                    }
-                    .frame(height: 6)
-                    Text(verbatim: "\(ready)/\(total)").font(CS.inter(12, .semibold)).foregroundStyle(CS.accent)
-                        .fixedSize()
-                }
-                .padding(.top, 8)
-            }
-        }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, minHeight: 78, alignment: .leading)
-        .wiCard()
-    }
-
-    /// PO 31 Oct: the main action of Plan, a big 3D blue pill at the top.
-    private var planMyWeekButton: some View {
-        Button { path = [.goal] } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "calendar.badge.plus").font(.system(size: 22, weight: .semibold))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(L10n.tr("Week Plan")).font(CS.inter(17, .bold))
-                    Text(L10n.tr(week.hasWeek ? "Change what and when you post" : "Pick your videos, we set the times"))
-                        .font(CS.inter(12, .medium)).opacity(0.85)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 15, weight: .bold))
-            }
-            .foregroundStyle(Color(fixed: 0xFFFFFF))
-            .padding(.horizontal, 20)
-            .frame(maxWidth: .infinity).frame(height: 68)
-            .softPuff(.blue, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        }
-        .buttonStyle(BubblePress())
-        .accessibilityIdentifier("planMyWeek")
-    }
-
-    /// PO 25 Oct: a living Plan. The 7 days (tap one to see it), the chosen day's videos with their picture, brand,
-    /// product and time (tap → that day), then the whole week as a strip of large pictures (tap → This week).
-    private var thisWeek: some View {
-        let calendar = Calendar(identifier: .gregorian)
-        var today = Date()
-        #if DEBUG
-        // Design screenshots only: another "today" (to show the day row on a day other than Monday).
-        if let d = Self.previewToday { today = d }
-        #endif
-        // Option B (PO 26 Oct, to review): the next 7 days from today, today first.
-        let start = calendar.startOfDay(for: today)
-        let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
-        let slots = week.state?.week?.slots ?? []
-        let todayKey = PlanDay.iso.string(from: today)
-        let upcoming = slots.filter { $0.date >= todayKey && $0.postedAt == nil }
-        // Nothing today: the next day with videos opens by itself (she sees what is coming without a tap).
-        let chosen = shownDay ?? (slots.contains { $0.date == todayKey } ? todayKey : (upcoming.first?.date ?? todayKey))
-        let daySlots = slots.filter { $0.date == chosen }
-        let name = DateFormatter()
-        name.locale = L10n.locale
-        name.dateFormat = "EEE"
-        return VStack(alignment: .leading, spacing: 0) {
-            Text(L10n.tr("This week")).font(CS.sectionTitle).foregroundStyle(CS.wiInk)
-            // Figma 1166:144-171: 7 days filling the width; today blue; the day she taps is outlined.
-            HStack(spacing: 7) {
-                ForEach(Array(days.enumerated()), id: \.offset) { _, day in
-                    let isToday = calendar.isDate(day, inSameDayAs: today)
-                    let key = PlanDay.iso.string(from: day)
-                    let picked = key == chosen
-                    Button { withAnimation(.easeOut(duration: 0.2)) { shownDay = key } } label: {
-                        VStack(spacing: 2) {
-                            Text(name.string(from: day).replacingOccurrences(of: ".", with: "").capitalizedFirst).font(CS.inter(11, .semibold))
-                                .foregroundStyle(isToday ? Color(fixed: 0xFFFFFF) : CS.wiInk)
-                                .lineLimit(1).minimumScaleFactor(0.8)
-                            Text(verbatim: "\(calendar.component(.day, from: day))").font(CS.inter(14, .bold))
-                                .foregroundStyle(isToday ? Color(fixed: 0xFFFFFF) : CS.wiInk)
-                            HStack(spacing: 2) {
-                                ForEach(slots.filter { $0.date == key }.prefix(4)) { slot in
-                                    Image(week.dot(for: slot)).resizable().frame(width: 6, height: 6)
-                                        .opacity(slot.postedAt == nil ? 1 : 0.35)
-                                }
-                            }
-                            .frame(height: 6)
-                        }
-                        .frame(maxWidth: .infinity).frame(height: 64)
-                        .softPuff(isToday ? .blue : .white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(picked && !isToday ? CS.accent : .clear, lineWidth: 2.5))
-                    }
-                    .buttonStyle(BubblePress())
-                    .accessibilityIdentifier("planDay_\(key)")
-                }
-            }
-            .padding(.top, 10)
-
-            dayCard(chosen, slots: daySlots, isToday: chosen == todayKey).padding(.top, 12)
-
-            // PO 31 Oct: simpler -- the chosen day only; the whole week is one tap away.
-            if week.hasWeek {
-                Button(L10n.tr("See the whole week ›")) { path = [.week] }
-                    .font(CS.inter(14, .semibold)).foregroundStyle(CS.accent)
-                    .padding(.top, 14)
-                    .accessibilityIdentifier("planSeeWeek")
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("planThisWeek")
-    }
-
-    /// The chosen day: "Today · Sun 25 · 2 videos to post", each video (picture, brand, product, time, posted), and
-    /// "Plan my week ›". Nothing planned yet: what Plan my week does, with its button.
-    private func dayCard(_ day: String, slots: [PlanSlot], isToday: Bool) -> some View {
-        let left = slots.filter { $0.postedAt == nil }.count
-        return VStack(alignment: .leading, spacing: 10) {
-            if slots.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L10n.tr(week.hasWeek ? "Nothing planned for \(isToday ? "today" : PlanDay.short(day))" : "Plan your week"))
-                        .font(CS.inter(15, .bold)).foregroundStyle(CS.wiInk)
-                        .accessibilityIdentifier("planWeekCardTitle")
-                    Text(L10n.tr(cardBody(slots: week.state?.week?.slots ?? [])))
-                        .font(CS.inter(12)).foregroundStyle(CS.wiSecondary).fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .softPuff(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            } else {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(L10n.tr(isToday ? "Today · \(PlanDay.short(day))" : PlanDay.short(day)))
-                        .font(CS.inter(16, .bold)).foregroundStyle(CS.wiInk)
-                        .accessibilityIdentifier("planWeekCardTitle")
-                    Spacer()
-                    Text(L10n.tr(left == 0 ? "All posted ✓" : "\(left) to post")).font(CS.inter(12, .semibold))
-                        .foregroundStyle(left == 0 ? CS.wiSuccess : CS.accent)
-                }
-                ForEach(slots) { slot in
-                    Button { path = [.week, .day(day)] } label: { videoRow(slot) }
-                        .buttonStyle(BubblePress())
-                        .accessibilityIdentifier("planDayVideo")
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(.easeOut(duration: 0.2), value: day)
-    }
-
-    /// One video of the day: picture, brand dot + brand, product, time; posted ones fade with a check.
-    private func videoRow(_ slot: PlanSlot) -> some View {
-        HStack(spacing: 12) {
-            thumb(slot, width: 50, height: 66, radius: 12)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Image(week.dot(for: slot)).resizable().frame(width: 7, height: 7)
-                    Text(L10n.tr(slot.brand ?? "No brand")).font(CS.inter(13, .semibold)).foregroundStyle(CS.wiInk).lineLimit(1)
-                }
-                Text(L10n.tr(slot.product ?? "Video")).font(CS.inter(12)).foregroundStyle(CS.wiSecondary).lineLimit(1)
-            }
-            Spacer(minLength: 6)
-            if slot.postedAt != nil {
-                Label(L10n.tr("Posted"), systemImage: "checkmark").font(CS.inter(12, .semibold)).foregroundStyle(CS.wiSuccess)
-            } else {
-                Text(PlanDay.clock(slot.time)).font(CS.inter(13, .bold)).foregroundStyle(CS.accent)
-                    .padding(.horizontal, 10).frame(height: 30)
-                    .background(CS.accentSoft, in: Capsule())
-            }
-        }
-        .padding(10)
-        .softPuff(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .opacity(slot.postedAt == nil ? 1 : 0.6)
-    }
-
-    /// "Coming up": every video still to post, as large pictures with day, time and brand, sliding sideways.
-    private func weekStrip(_ upcoming: [PlanSlot]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(L10n.tr("Coming up")).font(CS.sectionTitle).foregroundStyle(CS.wiInk)
-                Text(verbatim: "\(upcoming.count)").font(CS.inter(13, .bold)).foregroundStyle(CS.accent)
-                Spacer()
-                Button(L10n.tr("See this week ›")) { path = [.week] }
-                    .font(CS.inter(13, .semibold)).foregroundStyle(CS.accent)
-                    .accessibilityIdentifier("planSeeWeek")
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(upcoming) { slot in
-                        Button { path = [.week, .day(slot.date)] } label: {
-                            ZStack(alignment: .bottomLeading) {
-                                thumb(slot, width: 112, height: 168, radius: 16)
-                                LinearGradient(colors: [.clear, Color(fixed: 0x000000, opacity: 0.6)], startPoint: .center, endPoint: .bottom)
-                                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(verbatim: "\(PlanDay.short(slot.date)) · \(PlanDay.clock(slot.time))")
-                                        .font(CS.inter(10, .semibold)).foregroundStyle(Color(fixed: 0xFFFFFF, opacity: 0.85))
-                                    Text(L10n.tr(slot.brand ?? "No brand")).font(CS.inter(13, .bold)).foregroundStyle(Color(fixed: 0xFFFFFF))
-                                        .lineLimit(1)
-                                    Text(L10n.tr(slot.product ?? "Video")).font(CS.inter(11)).foregroundStyle(Color(fixed: 0xFFFFFF, opacity: 0.85))
-                                        .lineLimit(1)
-                                }
-                                .padding(9)
-                            }
-                            .frame(width: 112, height: 168)
-                            .overlay(alignment: .topLeading) {
-                                Image(week.dot(for: slot)).resizable().frame(width: 9, height: 9).padding(9)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("planStripVideo")
-                    }
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("planComingUp")
-    }
-
-    private func thumb(_ slot: PlanSlot, width: CGFloat, height: CGFloat, radius: CGFloat) -> some View {
-        Color(fixed: 0xE9ECF1)
-            .frame(width: width, height: height)
-            .overlay { if let image = thumbnails.image(for: slot.projectID) { Image(uiImage: image).resizable().scaledToFill() } }
-            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .task {
-                if let project = appState.projects.first(where: { $0.projectID == slot.projectID }) {
-                    await thumbnails.load(project: project, session: appState.session)
-                }
-            }
-    }
-
-    /// "Today: post 1 CeraVe and 1 Dior video" (Figma 1137:2886) from the real plan.
-    private func cardTitle(todays: [PlanSlot]) -> String {
-        guard week.hasWeek else { return "Plan your week" }
-        guard !todays.isEmpty else { return "Nothing left to post today" }
-        var counts: [(String, Int)] = []
-        for slot in todays {
-            let brand = slot.brand ?? "other"
-            if let i = counts.firstIndex(where: { $0.0 == brand }) { counts[i].1 += 1 } else { counts.append((brand, 1)) }
-        }
-        let parts = counts.map { "\($0.1) \($0.0)" }
-        let joined = parts.count > 1 ? parts.dropLast().joined(separator: ", ") + " and " + parts.last! : parts[0]
-        return "Today: post \(joined) video\(todays.count == 1 ? "" : "s")"
-    }
-
-    private func cardBody(slots: [PlanSlot]) -> String {
-        guard week.hasWeek else {
-            let ready = week.state?.summary.ready ?? 0
-            return ready == 0 ? "When your videos are ready, CutSell spreads them over the week so your feed stays varied."
-                : "You have \(ready) ready video\(ready == 1 ? "" : "s"). We spread them over the week, between products, so your feed stays varied."
-        }
-        let days = Set(slots.map(\.date)).count
-        return "We spread your \(slots.count) video\(slots.count == 1 ? "" : "s") over \(days) day\(days == 1 ? "" : "s"), between products, so your feed stays varied."
     }
 }

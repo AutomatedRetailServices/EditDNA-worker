@@ -2,7 +2,7 @@ import XCTest
 @testable import CutSell
 
 /// PO 3 Dec 2026: menu v9 (Clean Cut "Start here", alphabetical modes, two tags) and Batch and Plan
-/// (Single video | Multiple up to 10, then Plan my week with those videos).
+/// (its videos are followed as one group; the screens are tested in PlanFlowTests).
 @MainActor
 final class MenuV9BatchPlanTests: XCTestCase {
     func testMenuNamesOrderAndTags() {
@@ -18,27 +18,19 @@ final class MenuV9BatchPlanTests: XCTestCase {
         XCTAssertEqual(CreateWithMode.weekPlan.homePhrase, "Clean cut many videos at once, then plan your week")
     }
 
-    func testBatchPlanStepsAndLimit() {
-        XCTAssertEqual(BatchPlanActions.maxVideos, 10)
-        XCTAssertEqual(BatchPlanActions.stepTexts(multiple: true).first, "Pick up to 10 videos")
-        XCTAssertEqual(BatchPlanActions.stepTexts(multiple: false).first, "Pick your video")
-    }
-
     func testBatchPlanVideosAreFollowedAsOneGroupEvenWhenOne() throws {
         var single = CreateJob(mode: .single, source: .library([]), style: StyleChoice())
         XCTAssertNil(CreateFlowView.bulkGroup(for: single), "a plain Single is not a group")
         single.planAfter = true
         let group = try XCTUnwrap(CreateFlowView.bulkGroup(for: single))
         XCTAssertTrue(group.hasPrefix(ProcessingQueue.planGroupPrefix))
-        XCTAssertNotEqual(GalleryRoute(mode: .bulk).id, GalleryRoute(mode: .bulk, planAfter: true).id)
     }
 
     func testSpanishWords() {
         XCTAssertEqual(L10nES.table["START HERE"], "EMPIEZA AQUÍ")
-        XCTAssertEqual(L10nES.table["Multiple"], "Varios")
+        XCTAssertEqual(L10nES.table["Batch"], "Batch")
         XCTAssertEqual(L10nES.table["Plan week"], "Planear semana")
-        let words = BatchPlanActions.stepTexts(multiple: true) + BatchPlanActions.stepTexts(multiple: false)
-            + CreateWithMode.allCases.flatMap { [$0.title, $0.phrase, $0.homePhrase] } + ["One video, many, or combined"]
+        let words = CreateWithMode.allCases.flatMap { [$0.title, $0.phrase, $0.homePhrase] } + ["One video, many, or combined"]
         for w in words { XCTAssertNotNil(L10nES.table[w], "missing Spanish for \(w)") }
     }
 }

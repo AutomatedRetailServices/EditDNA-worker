@@ -50,9 +50,11 @@ final class TikTokPoster: ObservableObject {
     }
 
     /// The whole post: save the video, copy the caption, open TikTok (Share Kit when configured).
+    /// false = the video did not reach Photos, so nothing was posted. `onSaved` runs once it is there, before TikTok opens.
+    @discardableResult
     func post(video: URL, caption: String?, projectID: String, onNotice: ((String) -> Void)? = nil,
-              onPosted: (() async -> Void)? = nil, askWhenBack: Bool = true) async {
-        guard !busy else { return }
+              onPosted: (() async -> Void)? = nil, askWhenBack: Bool = true, onSaved: (() async -> Void)? = nil) async -> Bool {
+        guard !busy else { return false }
         busy = true
         defer { busy = false }
         let identifier: String
@@ -61,7 +63,7 @@ final class TikTokPoster: ObservableObject {
         } catch {
             notice = "Allow CutSell to add videos to Photos, then try again."
             onNotice?(notice ?? "")
-            return
+            return false
         }
         if let caption, !caption.isEmpty {
             UIPasteboard.general.string = caption
@@ -70,13 +72,15 @@ final class TikTokPoster: ObservableObject {
             notice = "Video saved to Photos"
         }
         if let notice { onNotice?(notice) }
+        await onSaved?()
         // Plan: she already said "Yes, I'm posting it" before TikTok opened, so no "Did you post it?" when she comes back.
         pending = askWhenBack ? PendingPost(id: projectID, onPosted: onPosted) : nil
         leftApp = false
         CutSellDiagnostics.log("tiktok_post_started", ["share_kit": usesShareKit ? "1" : "0", "caption": caption == nil ? "0" : "1"])
         try? await Task.sleep(nanoseconds: 1_200_000_000)       // she sees the notice before TikTok opens
-        if usesShareKit, shareKit(identifier) { return }
+        if usesShareKit, shareKit(identifier) { return true }
         openTikTok()
+        return true
     }
 
     /// Shop board (PO 11 Nov 2026): "Post as TikTok photo". The same path as a video: the picture is saved to Photos,

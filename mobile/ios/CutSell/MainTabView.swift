@@ -91,6 +91,7 @@ struct MainTabView: View {
             }
         }
         .onChange(of: tab, initial: true) { _, now in StatusBarInk.homeTabShown = now == .create || now == .home }
+        .planWhichDay($planWeek.askDay)
     }
 
     var body: some View {
@@ -120,7 +121,7 @@ struct MainTabView: View {
                 GroupReadyToast(text: text, action: queue.groupPlanIDs == nil ? "View" : "Plan week") {
                     queue.groupToast = nil
                     if let ids = queue.groupPlanIDs {
-                        // Batch and Plan: Plan my week opens with the batch's videos already chosen.
+                        // Made in Plan: Week Plan opens, with these first in "Ready to post".
                         queue.groupPlanIDs = nil
                         PlanWeekStore.shared.preselect = ids
                         AppRouter.shared.pending = .planWeek
@@ -295,7 +296,6 @@ struct CSTabBar: View {
                 let isActive = Self.lit(item, current: current, modeChosen: menu.modeChosen)
                 Button {
                     if item == .home { CreateMenuState.shared.goHome() }
-                    if item == .plan { CreateMenuState.shared.openPlanMenu = true }
                     select(item)
                 } label: {
                     VStack(spacing: 3) {
@@ -434,7 +434,6 @@ struct CSTabBarV1: View {
                     // 2 Dec (PO): Create again while on Create opens the "Create with" menu.
                     if item == .create && current == .create { CreateMenuState.shared.showMenu = true }
                     if item == .home { CreateMenuState.shared.goHome() }
-                    if item == .plan { CreateMenuState.shared.openPlanMenu = true }
                     select(item)
                 } label: {
                     // Icons on one line for every tab (Figma 3012:31: top-aligned, 5 pt down), so the two-line

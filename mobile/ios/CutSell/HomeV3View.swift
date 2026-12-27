@@ -37,11 +37,10 @@ enum NewVideoKind: String, CaseIterable, Identifiable {
         case .broll: return [Color(fixed: 0xFFF1F6), Color(fixed: 0xFFDCE8)]
         }
     }
-    /// Batch and Plan: One video, or up to 10 different ones (each its own cut), then the Plan. No B-roll there.
+    /// Plan (PO 27 Dec): Single video, or Batch (up to 10, each its own cut; several clips can be joined into one). No B-roll there.
     static let batch: [NewVideoKind] = [.oneClip, .manyClips]
-    var batchTitle: String { self == .manyClips ? "Multiple" : "Single video" }
-    var batchPhrase: String { self == .manyClips ? "Many videos: clean cut all, then plan" : "One video: clean cut, then plan" }
-    var batchButton: String { self == .manyClips ? "Start batch" : "Upload one video" }
+    var batchTitle: String { self == .manyClips ? "Batch" : "Single video" }
+    var batchPhrase: String { self == .manyClips ? "Edit up to 10" : "Edit one" }
     var batchMode: CreateMode { self == .manyClips ? .bulk : .single }
     /// Always one finished video (PO 22 Dec: no Single / Bulk / Combine): Many clips joins them.
     var galleryMode: CreateMode { self == .manyClips ? .combine : .single }
@@ -358,10 +357,7 @@ struct HomeV3Card: View {
 struct NewVideoSheet: View {
     @Binding var isOpen: Bool
     let safeBottom: CGFloat
-    /// Batch and Plan (PO 23 Dec): its Single video / Multiple and its three steps, in this style with these icons.
-    var batch = false
     @State private var drag: CGFloat = 0
-    @State var batchKind = NewVideoKind.manyClips      // as today: Multiple comes chosen
     let onPick: (NewVideoKind) -> Void
 
     var body: some View {
@@ -375,13 +371,12 @@ struct NewVideoSheet: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Capsule().fill(Color(fixed: 0xCFD6E4)).frame(width: 40, height: 5).frame(maxWidth: .infinity)
                         .padding(.top, 10).padding(.bottom, 16)
-                    Text(L10n.tr(batch ? "Batch and Plan" : "New video")).font(CS.jakarta(24, .heavy)).tracking(-0.4).foregroundStyle(Color(fixed: 0x0B1020))
+                    Text(L10n.tr("New video")).font(CS.jakarta(24, .heavy)).tracking(-0.4).foregroundStyle(Color(fixed: 0x0B1020))
                         .padding(.horizontal, 6).padding(.bottom, 14)
                     HStack(alignment: .top, spacing: 10) {
-                        ForEach(batch ? NewVideoKind.batch : NewVideoKind.allCases) { kind in card(kind) }
+                        ForEach(NewVideoKind.allCases) { kind in card(kind) }
                     }
                     .fixedSize(horizontal: false, vertical: true)
-                    if batch { batchInfo }
                 }
                 .padding(.horizontal, 16).padding(.bottom, max(20, safeBottom + 6))
                 .background(UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34, style: .continuous).fill(Color(fixed: 0xF6F8FD)))
@@ -398,34 +393,10 @@ struct NewVideoSheet: View {
         .onChange(of: isOpen) { _, open in if open { drag = 0 } }
     }
 
-    /// What the chosen card does, its three steps and its button (the words of the Batch and Plan home).
-    private var batchInfo: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(L10n.tr(batchKind.batchPhrase)).font(CS.jakarta(15, .heavy)).foregroundStyle(Color(fixed: 0x0B1020))
-                .accessibilityIdentifier("batchPhrase")
-            ForEach(Array(BatchPlanActions.stepTexts(multiple: batchKind == .manyClips).enumerated()), id: \.offset) { index, text in
-                HStack(spacing: 12) {
-                    Text(verbatim: "\(index + 1)").font(CS.jakarta(13, .heavy)).foregroundStyle(Color(fixed: 0x1B46FA))
-                        .frame(width: 26, height: 26).background(Color(fixed: 0xE8EEFF), in: Circle())
-                    Text(L10n.tr(text)).font(CS.jakarta(14, .semibold)).foregroundStyle(Color(fixed: 0x33405E))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            CreateBlueButton(title: batchKind.batchButton) {
-                isOpen = false
-                onPick(batchKind)
-            }
-            .padding(.horizontal, -4).padding(.top, 10)
-            .accessibilityIdentifier("batchStart")
-        }
-        .padding(.horizontal, 6).padding(.top, 20)
-    }
-
     private func close() { isOpen = false }
 
     private func card(_ kind: NewVideoKind) -> some View {
         Button {
-            if batch { withAnimation(.easeOut(duration: 0.2)) { batchKind = kind }; return }
             isOpen = false
             onPick(kind)
         } label: {
@@ -439,25 +410,22 @@ struct NewVideoSheet: View {
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .padding(.bottom, 8)
-                Text(L10n.tr(batch ? kind.batchTitle : kind.title)).font(CS.jakarta(15.5, .heavy))
-                    .foregroundStyle(batch && batchKind == kind ? Color(fixed: 0x1B46FA) : Color(fixed: 0x0B1020))
+                Text(L10n.tr(kind.title)).font(CS.jakarta(15.5, .heavy))
+                    .foregroundStyle(Color(fixed: 0x0B1020))
                     .lineLimit(1).minimumScaleFactor(0.7)
-                if !batch { Text(L10n.tr(kind.phrase)).font(CS.jakarta(12, .medium)).foregroundStyle(Color(fixed: 0x5B6478))
-                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85) }
+                Text(L10n.tr(kind.phrase)).font(CS.jakarta(12, .medium)).foregroundStyle(Color(fixed: 0x5B6478))
+                    .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.85)
                 Spacer(minLength: 0)
             }
             .padding(6).padding(.bottom, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(Color(fixed: 0x1B46FA), lineWidth: batch && batchKind == kind ? 3 : 0))
             .shadow(color: Color(fixed: 0x192D78, opacity: 0.10), radius: 10, y: 6)
             .contentShape(Rectangle())
         }
         .buttonStyle(BubblePress())
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(batch && batchKind == kind ? .isSelected : [])
-        .accessibilityIdentifier("\(batch ? "batch" : "newVideo")_\(kind.rawValue)")
+        .accessibilityIdentifier("newVideo_\(kind.rawValue)")
     }
 }
 

@@ -810,14 +810,12 @@ final class CreateMenuState: ObservableObject {
     @Published var modeChosen = false
     /// Nav v2 (13 Dec): Green screen picked in All tools -- Home opens its camera, as the Create menu card does.
     @Published var openGreenScreen = false
-    /// Batch and Plan: Single video or Multiple, picked in its menu (over Tools, PO 23 Dec).
-    @Published var batchPick: NewVideoKind?
+    /// Plan · Single video / Batch (27 Dec): the job made there; Home's flow uploads it and shows Selly.
+    @Published var planJob: CreateJob?
     /// 24 Dec (PO): a tool opens straight away from Tools (no second home in between); leaving it goes back to Tools.
     @Published var toolPick: ToolLaunch?
     var cameFromTools = false
     enum ToolLaunch: Equatable { case newVideo(NewVideoKind), greenScreen, split }
-    /// 24 Dec (PO): touching Plan in the bar opens the same Batch and Plan menu as Tools, over her week.
-    @Published var openPlanMenu = false
 
     /// 3 Dec (PO): the Home tab -- back to the start screen (Selly's show, no mode).
     func goHome() {
@@ -841,8 +839,6 @@ struct HomeV2View: View {
     var onShopBoard: () -> Void = {}
     /// Green screen v3 (PO 8 Dec): its camera (Upload = with her gallery open first).
     var onGreenScreen: (Bool) -> Void = { _ in }
-    /// Batch and Plan (3 Dec): Single (one video) or Multiple (2 to 10) -- cut clean, then Plan my week with them.
-    var onBatchPlan: (CreateMode) -> Void = { _ in }
     /// Home v3 (PO 22 Dec): the "New video" sheet's three cards, and "Edit it myself" (free, nothing cut).
     var onNewVideo: (NewVideoKind) -> Void = { _ in }
     var onEditMyself: () -> Void = {}
@@ -854,7 +850,6 @@ struct HomeV2View: View {
     @ObservedObject private var menu = CreateMenuState.shared
     @ObservedObject private var account = AccountProfile.shared
     @EnvironmentObject private var appState: AppState
-    @State private var batchMenu = false
     @State private var voiceOverSoon = false
     private var modeChosen: Bool { menu.modeChosen }
     /// 2 Dec (PO): while no mode is picked, Home plays a little show (see `runIdleShow`).
@@ -963,29 +958,11 @@ struct HomeV2View: View {
                 }
             }
         }
-        .onChange(of: menu.batchPick, initial: true) { _, kind in
-            guard let kind else { return }
-            menu.batchPick = nil
-            menu.mode = .create
-            menu.modeChosen = false
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                // 24 Dec (PO): a Batch is several products, so it never asks for one; each video gets its own later.
-                PromotingChoice.current = nil
-                onBatchPlan(kind.batchMode)
-            }
-        }
-        .overlay {
-            GeometryReader { geo in
-                NewVideoSheet(isOpen: $batchMenu, safeBottom: geo.safeAreaInsets.bottom, batch: true) { menu.batchPick = $0 }
-                    .frame(width: geo.size.width, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
-                    .ignoresSafeArea()
-            }
-        }
         .sheet(isPresented: $menu.showMenu) {
             CreateWithMenu(selected: modeChosen ? menu.mode : nil) { mode in
                 if mode == .weekPlan {
                     menu.showMenu = false
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { batchMenu = true }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { selectTab(.plan) }
                     return
                 }
                 withAnimation(.easeOut(duration: 0.25)) { menu.mode = mode; menu.modeChosen = true }
@@ -1240,7 +1217,7 @@ struct HomeV2View: View {
         case .salesMix:
             startButton("Start Sales Mix", id: "homeStartSalesMix") { askPromoting(.salesMix, onMix) }
         case .weekPlan:
-            startButton("Batch and Plan", id: "homeBatchPlan") { batchMenu = true }
+            startButton("Batch and Plan", id: "homeBatchPlan") { selectTab(.plan) }
         case .shopBoard:
             startButton("Make a board", id: "homeMakeBoard", action: onShopBoard)
         case .voiceover:
@@ -1574,92 +1551,5 @@ struct CreateWithMenu: View {
         }
         .buttonStyle(BubblePress())
         .accessibilityIdentifier("createWith_\(mode.rawValue)")
-    }
-}
-
-
-// MARK: - Batch and Plan (Figma "Batch and Plan v1" 3169:71 Multiple / 3169:149 Single, 3 Dec)
-
-/// PO 3 Dec: "Debe dar la opción de single a multiple". Single = the gallery lets her pick one video; Multiple = up
-/// to 10 (from 2). The videos are cut clean (one group, one notice), then Plan my week opens with them chosen.
-/// Screenshots only: open Batch and Plan on Single.
-enum BatchPlanPreview { @MainActor static var single = false }
-
-struct BatchPlanActions: View {
-    let onStart: (CreateMode) -> Void
-    @State private var multiple = !BatchPlanPreview.single
-    @ObservedObject private var sun = SunClock.shared
-    /// 17 Dec (PO screenshot: white words on the white bottom of the dome): ink by day, white at night.
-    private var ink: Color { sun.isNight ? .white : Color(fixed: 0x0D0D0D) }
-    private var soft: Color { sun.isNight ? Color.white.opacity(0.85) : Color(fixed: 0x5D5D5D) }
-
-    static let maxVideos = CreateLimits.maxClips   // 10 (PO 3 Dec)
-
-    var body: some View {
-        VStack(spacing: 0) {
-            picker
-            Button { onStart(multiple ? .bulk : .single) } label: {
-                HStack(spacing: 8) {
-                    Text(L10n.tr(multiple ? "Start batch" : "Upload one video")).font(CS.inter(17, .bold))
-                    Image(systemName: "arrow.right").font(.system(size: 15, weight: .bold))
-                }
-                .foregroundStyle(.white)
-                .frame(width: 220, height: 48)
-                .background(CS.ctaGradient, in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(0.9), lineWidth: 2))
-            }
-            .buttonStyle(BubblePress())
-            .accessibilityIdentifier("homeBatchStart")
-            .padding(.top, 9)
-            Text(L10n.tr(multiple ? "Many videos: clean cut all, then plan" : "One video: clean cut, then plan"))
-                .font(CS.inter(11, .bold)).foregroundStyle(soft)
-                .padding(.top, 9)
-            steps.padding(.top, 14)
-        }
-    }
-
-    private var picker: some View {
-        HStack(spacing: 4) {
-            segment("Single video", on: !multiple, id: "batchSingle") { multiple = false }
-            segment("Multiple", on: multiple, id: "batchMultiple") { multiple = true }
-        }
-        .padding(4)
-        .background(sun.isNight ? Color.white.opacity(0.22) : Color.black.opacity(0.06), in: Capsule())
-        .overlay(Capsule().stroke(sun.isNight ? Color.white.opacity(0.45) : Color.black.opacity(0.08), lineWidth: 1))
-    }
-
-    private func segment(_ title: String, on: Bool, id: String, action: @escaping () -> Void) -> some View {
-        Button {
-            withAnimation(.easeOut(duration: 0.2)) { action() }
-        } label: {
-            Text(L10n.tr(title)).font(CS.inter(13, .bold))
-                .foregroundStyle(on ? Color(fixed: 0x5C4AED) : ink)
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .frame(width: 124, height: 36)
-                .background(on ? Color.white : Color.clear, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(id)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    static func stepTexts(multiple: Bool) -> [String] {
-        multiple ? ["Pick up to 10 videos", "Keep CutSell open while they upload", "Close it. Selly tells you when they're ready"]
-                 : ["Pick your video", "Keep CutSell open while it uploads", "Close it. Selly tells you when it's ready"]
-    }
-
-    private var steps: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            ForEach(Array(Self.stepTexts(multiple: multiple).enumerated()), id: \.offset) { index, text in
-                HStack(spacing: 10) {
-                    Text(verbatim: "\(index + 1)").font(CS.inter(11, .bold)).foregroundStyle(ink)
-                        .frame(width: 22, height: 22)
-                        .background(sun.isNight ? Color.white.opacity(0.25) : Color.black.opacity(0.07), in: Circle())
-                    Text(L10n.tr(text)).font(CS.inter(12, .medium)).foregroundStyle(ink)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-        .frame(maxWidth: 322, alignment: .leading)
     }
 }

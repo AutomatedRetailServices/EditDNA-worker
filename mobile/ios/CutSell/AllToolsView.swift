@@ -13,11 +13,9 @@ enum SplitScreenFeature { static let visible = false }
 /// Each card opens exactly what it opened before (the Create menu modes, Edits, My kit); the ⚙ opens Profile.
 struct AllToolsView: View {
     let selectTab: (MainTab) -> Void
-    var batchMenuAtStart: NewVideoKind?
     @ObservedObject private var menu = CreateMenuState.shared
     @State private var showKit = false
     @State private var voiceOverSoon = false
-    @State private var batchMenu = false
     @State private var newVideoMenu = false
 
     enum Tool: String, CaseIterable, Identifiable {
@@ -131,18 +129,11 @@ struct AllToolsView: View {
         }
         .overlay {
             GeometryReader { geo in
-                NewVideoSheet(isOpen: $batchMenu, safeBottom: geo.safeAreaInsets.bottom, batch: true, batchKind: batchMenuAtStart ?? .manyClips) { kind in
-                    menu.batchPick = kind
-                    selectTab(.create)
-                }
-                .frame(width: geo.size.width, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
-                .ignoresSafeArea()
                 NewVideoSheet(isOpen: $newVideoMenu, safeBottom: geo.safeAreaInsets.bottom) { launch(.newVideo($0)) }
                     .frame(width: geo.size.width, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
                     .ignoresSafeArea()
             }
         }
-        .onAppear { if batchMenuAtStart != nil { batchMenu = true } }
         .fullScreenCover(isPresented: $showKit) { MyKitPage(back: { showKit = false }) }
         .alert(L10n.tr("Voiceover"), isPresented: $voiceOverSoon) {
             Button(L10n.tr("OK"), role: .cancel) {}
@@ -157,7 +148,7 @@ struct AllToolsView: View {
         case .edits: selectTab(.edits)
         case .myKit: showKit = true
         case .voiceover: voiceOverSoon = true
-        case .batchPlan: searching = false; batchMenu = true
+        case .batchPlan: searching = false; selectTab(.plan)           // Single video, Batch and Week Plan live there
         case .cleanCut: searching = false; newVideoMenu = true        // the same "New video" sheet as Home
         case .broll: launch(.newVideo(.broll))                        // the product, then the camera
         case .greenScreen: launch(.greenScreen)

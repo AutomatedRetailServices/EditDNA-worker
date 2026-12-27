@@ -78,16 +78,16 @@ final class HomeV3Tests: XCTestCase {
         XCTAssertEqual(NewVideoKind.manyClips.galleryMode, .combine)
         XCTAssertEqual(NewVideoKind.oneClip.galleryMode, .single)
         XCTAssertEqual(NewVideoKind.broll.galleryMode, .single)
-        // Batch and Plan (PO 23 Dec): the same style and icons, with its own Single video / Multiple.
-        XCTAssertEqual(NewVideoKind.batch.map(\.batchTitle), ["Single video", "Multiple"])
+        // Plan (PO 27 Dec): the same icons for Single video and Batch.
+        XCTAssertEqual(NewVideoKind.batch.map(\.batchTitle), ["Single video", "Batch"])
         XCTAssertEqual(NewVideoKind.batch.map(\.batchMode), [.single, .bulk])
-        for kind in NewVideoKind.batch { XCTAssertNotNil(L10nES.table[kind.batchPhrase]); XCTAssertNotNil(L10nES.table[kind.batchTitle]); XCTAssertNotNil(L10nES.table[kind.batchButton]) }
+        for kind in NewVideoKind.batch { XCTAssertNotNil(L10nES.table[kind.batchPhrase]); XCTAssertNotNil(L10nES.table[kind.batchTitle]) }
         for kind in NewVideoKind.allCases {
             let image = NewVideoIcon.image(kind.animation)
             XCTAssertEqual(image?.cgImage?.width, 304 * NewVideoIcon.columns, kind.animation)
             XCTAssertEqual(image?.cgImage?.height, 304 * NewVideoIcon.rows, kind.animation)
         }
-        for name in ["HomeV3_camera", "HomeV3_edit", "HomeV3_selly", "HomeV3_logo"] { XCTAssertNotNil(UIImage(named: name), name) }
+        for name in ["HomeV3_camera", "HomeV3_edit", "HomeV3_selly", "HomeV3_logo", "Plan_calendar"] { XCTAssertNotNil(UIImage(named: name), name) }
         XCTAssertEqual(NewVideoIcon.rect(0).origin, .zero)
         XCTAssertEqual(NewVideoIcon.rect(39).maxX, 1, accuracy: 0.0001)
         XCTAssertEqual(NewVideoIcon.rect(39).maxY, 1, accuracy: 0.0001)

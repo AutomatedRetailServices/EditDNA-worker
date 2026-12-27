@@ -689,8 +689,7 @@ struct ProductDetailView: View {
 
     private func addSelectedToPlan() {
         let ids = (detail?.videos ?? []).map(\.projectID).filter { selected.contains($0) }
-        PlanWeekStore.shared.preselect = ids          // the same door as Edits › Select: Plan my week
-        AppRouter.shared.pending = .planWeek
+        if !ids.isEmpty { PlanWeekStore.shared.askDay = PlanWhichDay(projectIDs: ids) }          // the same door as Edits › Select
         selecting = false
         selected = []
     }

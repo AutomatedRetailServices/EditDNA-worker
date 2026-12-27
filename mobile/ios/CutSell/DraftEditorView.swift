@@ -74,6 +74,9 @@ struct DraftEditorView: View {
             // 22 Oct: a copy the server removed (3 days unused) is made again from the original in Photos.
             await SourceRestore.shared.restoreIfNeeded(model: model)
         }
+        // What she changes here must be what is posted: a file made earlier for Plan is forgotten.
+        .onAppear { PostExporter.shared.forget(project.projectID) }
+        .onDisappear { PostExporter.shared.forget(project.projectID) }
         .overlay { RestoreBanner(projectID: project.projectID) }
         .overlay(alignment: .top) { LocalFirstBanner(projectID: project.projectID).padding(.top, 26) }
         // The editor has its own header (back · name · 1080p HD · Export): never the system bar

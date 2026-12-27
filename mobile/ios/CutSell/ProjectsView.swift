@@ -612,7 +612,7 @@ struct ProjectsView: View {
         .accessibilityValue(order.map { "\($0)" } ?? "")
     }
 
-    /// "Add to Plan · N": Plan my week with them chosen, in her order (where the network, days and times are set).
+    /// "Add to Plan · N": their day and the first time, in her order.
     private var addToPlanBar: some View {
         HStack(spacing: 10) {
             // 24 Dec: the same product for several ready videos.
@@ -631,9 +631,8 @@ struct ProjectsView: View {
 
     private var planButton: some View {
         Button {
-            // PO 26 Oct: one door for every video (1 or many, Single, Bulk or Mix): Plan my week, already chosen.
-            PlanWeekStore.shared.preselect = picked
-            AppRouter.shared.pending = .planWeek
+            // PO 27 Dec: a pop-up asks the day; then Week Plan opens with them in it.
+            PlanWeekStore.shared.askDay = PlanWhichDay(projectIDs: picked)
             selecting = false
             picked = []
         } label: {

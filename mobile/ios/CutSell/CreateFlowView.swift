@@ -21,8 +21,6 @@ struct CreateFlowView: View {
     @State private var afterCamera: AfterCamera?
     @State private var showingGallery = false
     @State private var galleryMode: CreateMode = .single
-    /// Batch and Plan (3 Dec): the gallery was opened from Batch and Plan -- only the chosen kind, then Plan my week.
-    @State private var galleryPlanAfter = false
     /// Home v3 (PO 22 Dec): what she picked in "New video" (nil = opened from somewhere else), so the gallery offers
     /// knows where it came from (B-roll: photos too, and its camera starts with B-roll on).
     @State private var newVideo: NewVideoKind?
@@ -54,6 +52,8 @@ struct CreateFlowView: View {
     @State private var jobItems: [UUID] = []
     /// Bulk: "Your N videos are being edited" (Figma 1134:4635).
     @State private var bulkSheetCount: Int?
+    /// A Batch of Plan: Selly's screen follows this group.
+    @State private var batchGroup: String?
     /// "What are you promoting?" (Figma 1215:50): open for this purpose; `promotingThen` runs after Continue.
     @State private var promoting: PromotingPurpose?
     @State private var promotingThen: (() -> Void)?
@@ -72,18 +72,17 @@ struct CreateFlowView: View {
         NavigationStack(path: $path) {
             // 2 Dec (PO): the new home (Figma "📱 Diseño nuevo · 2 dic" §2); HomeHubView stays for the screenshots.
             HomeV2View(
-                onUpload: { mode in newVideo = nil; editMyself = false; galleryPhotos = false; galleryMode = mode; galleryPlanAfter = false; showingGallery = true },
+                onUpload: { mode in newVideo = nil; editMyself = false; galleryPhotos = false; galleryMode = mode; showingGallery = true },
                 onMix: { showingMix = true },
-                onRecord: { newVideo = nil; galleryMode = .single; galleryPlanAfter = false; editMyself = false; showingCamera = true },
+                onRecord: { newVideo = nil; galleryMode = .single; editMyself = false; showingCamera = true },
                 onOpenProject: { path.append($0) },
                 selectTab: selectTab,
                 askPromoting: ask,
                 onShopBoard: { showingShopBoard = true },
                 onGreenScreen: { upload in greenScreenCamera = GreenScreenLaunch(upload: upload) },
-                onBatchPlan: { kind in newVideo = nil; editMyself = false; galleryPhotos = false; galleryMode = kind; galleryPlanAfter = true; showingGallery = true },
                 onNewVideo: openNewVideo,
-                onEditMyself: { newVideo = nil; editMyself = true; galleryMode = .single; galleryPlanAfter = false; showingGallery = true },
-                onSplit: { ask(.record) { CreateMenuState.shared.cloneNext = true; newVideo = nil; editMyself = false; galleryMode = .single; galleryPlanAfter = false; showingCamera = true } }
+                onEditMyself: { newVideo = nil; editMyself = true; galleryMode = .single; showingGallery = true },
+                onSplit: { ask(.record) { CreateMenuState.shared.cloneNext = true; newVideo = nil; editMyself = false; galleryMode = .single; showingCamera = true } }
             )
             .onChange(of: router.pending) { _, destination in openFromGuide(destination) }
             .toolbar(.hidden, for: .navigationBar)
@@ -129,6 +128,14 @@ struct CreateFlowView: View {
             }
         }
         .tint(CS.cyan)
+        // Plan · Single video / Batch (27 Dec): made there, uploaded and followed here.
+        .onReceive(CreateMenuState.shared.$planJob) { next in
+            guard let next else { return }
+            Task { @MainActor in
+                CreateMenuState.shared.planJob = nil
+                launch(next)
+            }
+        }
         // Plan · "Bulk": the gallery opens in Bulk here, so the videos go through the same upload pipeline.
         .onChange(of: queue.requestedCreateMode) { _, mode in
             guard let mode else { return }
@@ -217,7 +224,7 @@ struct CreateFlowView: View {
         // Build 24: the gallery is presented from an item that carries the mode, so the Bulk / Combine chip
         // that opened it always wins (with isPresented the cover could read a stale galleryMode → Single).
         .fullScreenCover(item: Binding(
-            get: { showingGallery ? GalleryRoute(mode: galleryMode, planAfter: galleryPlanAfter, kind: newVideo, editMyself: editMyself, photos: galleryPhotos) : nil },
+            get: { showingGallery ? GalleryRoute(mode: galleryMode, kind: newVideo, editMyself: editMyself, photos: galleryPhotos) : nil },
             set: { if $0 == nil { showingGallery = false } }
         ), onDismiss: {
             quickProject = nil
@@ -231,19 +238,7 @@ struct CreateFlowView: View {
                 showingGallery = true
             }
         }) { current in
-            NavigationStack {
-                CutProgressView(
-                    submitter: submitter,
-                    projectID: processingProjectID,
-                    fileName: processingFileName,
-                    thumbnail: processingThumbnail,
-                    cutting: !current.straightToEdit,
-                    opensEditor: !current.planAfter,
-                    // Build 24: "Continue in background" works at every step; the work goes on here.
-                    onClose: { closeProcessing() },
-                    onOpenEdits: { closeProcessing(); openEditsProcessing() }
-                )
-            }
+            NavigationStack { cuttingScreen(current) }
             .environmentObject(appState)
             .fullScreenCover(item: $problem) { shown in
                 CreateProblemView(
@@ -297,6 +292,32 @@ struct CreateFlowView: View {
         }
     }
 
+    /// Selly's screen: one video, or a Batch of Plan as a whole.
+    @ViewBuilder private func cuttingScreen(_ current: CreateJob) -> some View {
+        if let batchGroup, current.batch.count > 1 {
+            BatchCuttingView(group: batchGroup, total: current.batch.count, onClose: { closeProcessing() },
+                             onGoToEdits: { ready in closeProcessing(); openEdits(ready ? "ready" : "processing") })
+                .toolbar(.hidden, for: .navigationBar)
+        } else {
+        CutProgressView(
+            submitter: submitter,
+            projectID: processingProjectID,
+            fileName: processingFileName,
+            thumbnail: processingThumbnail,
+            cutting: !current.straightToEdit,
+            opensEditor: !current.planAfter,
+            // Build 24: "Continue in background" works at every step; the work goes on here.
+            onClose: {
+                // Plan · Single video: once ready it is in Edits › Ready, with "Plan week".
+                let ready = current.planAfter && processingProjectID.flatMap { CutTracker.shared.cut($0)?.isReady } == true
+                closeProcessing()
+                if ready { openEdits("ready") }
+            },
+            onOpenEdits: { closeProcessing(); openEditsProcessing() }
+        )
+        }
+    }
+
     /// A guide's "Try … now" (Upload / Mix / Record / Teleprompter).
     /// Shows "What are you promoting?" and then runs `then` (the gallery, the camera, Sales Mix…).
     private func ask(_ purpose: PromotingPurpose, then: @escaping () -> Void) {
@@ -309,7 +330,6 @@ struct CreateFlowView: View {
     private func openNewVideo(_ kind: NewVideoKind) {
         newVideo = kind
         editMyself = false
-        galleryPlanAfter = false
         galleryMode = kind.galleryMode
         galleryPhotos = kind == .broll
         PromotingChoice.current = nil
@@ -339,18 +359,14 @@ struct CreateFlowView: View {
                 withPhotos: route.photos
             )
         } else {
-            // Batch and Plan: Single video, or Multiple (2 to 10, each one its own). No B-roll there.
+            // Several videos at once, each one its own.
             GalleryPickerView(
                 onCancel: { showingGallery = false },
                 onCreate: { mode, assets, style, broll in
-                    var next = CreateJob(mode: mode, source: .library(assets), style: style, brollAssetIDs: broll)
-                    next.planAfter = route.planAfter
-                    jobAfterGallery = next
+                    jobAfterGallery = CreateJob(mode: mode, source: .library(assets), style: style, brollAssetIDs: broll)
                     showingGallery = false
                 },
-                initialMode: route.mode, allowedModes: [route.mode],
-                minPick: route.planAfter && route.mode == .bulk ? 2 : 1,
-                allowsBroll: !route.planAfter
+                initialMode: route.mode, allowedModes: [route.mode]
             )
         }
     }
@@ -394,7 +410,7 @@ struct CreateFlowView: View {
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 700_000_000)      // Perfil closes first
             switch destination {
-            case .upload: ask(.upload(.single)) { galleryPhotos = false; galleryPlanAfter = false; galleryMode = .single; showingGallery = true }
+            case .upload: ask(.upload(.single)) { galleryPhotos = false; galleryMode = .single; showingGallery = true }
             case .mix: ask(.salesMix) { showingMix = true }
             case .record: ask(.record) { showingCamera = true }
             case .script: TeleprompterStore.shared.openSheetNext = true; showingCamera = true
@@ -416,10 +432,11 @@ struct CreateFlowView: View {
         if submitter.isSubmitting || job != nil {
             Task { @MainActor in
                 guard await AIConsentCenter.shared.ensure() else { return }
-                let items = ProcessingQueue.shared.add(Self.entries(for: newJob), group: Self.bulkGroup(for: newJob))
+                let items = enqueue(newJob)
+                loadThumbnails(for: newJob, items: items)
                 waiting.append((newJob, items))
                 CutSellDiagnostics.log("job_queued", ["videos": String(items.count), "waiting": String(waiting.count)])
-                if newJob.mode == .bulk && items.count > 1 { openEditsProcessing() }
+                if newJob.planAfter || (newJob.mode == .bulk && items.count > 1) { openEditsProcessing() }
             }
             return
         }
@@ -431,10 +448,26 @@ struct CreateFlowView: View {
         }
     }
 
+    /// Its rows in Edits › Processing, each with the product she chose for it.
+    private func enqueue(_ newJob: CreateJob) -> [UUID] {
+        let items = ProcessingQueue.shared.add(Self.entries(for: newJob), group: Self.bulkGroup(for: newJob))
+        for (entry, item) in zip(newJob.batch, items) {
+            if let pick = entry.product { ProcessingQueue.shared.setProduct(pick, for: [item]) }
+        }
+        return items
+    }
+
+    /// The product that travels with the upload: the one chosen last (she can still change it in Edits while it waits). One
+    /// without an id is only placed, once, by the queue.
+    private func sentProduct(_ entry: BatchEntry, item: UUID?) -> PromotingChoice.Pick? {
+        let pick = item.flatMap { ProcessingQueue.shared.products[$0] } ?? entry.product
+        return pick?.productID == nil ? nil : pick
+    }
+
     private func start(_ newJob: CreateJob, items: [UUID]? = nil, present: Bool = true) {
         guard !submitter.isSubmitting else { return }
         submitter.reset()
-        jobItems = items ?? ProcessingQueue.shared.add(Self.entries(for: newJob), group: Self.bulkGroup(for: newJob))
+        jobItems = items ?? enqueue(newJob)
         submitter.queueItem = jobItems.first
         loadThumbnails(for: newJob, items: jobItems)
         problem = nil
@@ -450,7 +483,10 @@ struct CreateFlowView: View {
         if present {
             // Bulk: no single-video Processing screen ("Step 1 of 8"); only the "being edited" sheet
             // (Figma 1134:4635), and the videos are followed in Edits · Processing.
-            if newJob.mode == .bulk, case .library(let assets) = newJob.source, assets.count > 1 {
+            if newJob.batch.count > 1 {
+                batchGroup = ProcessingQueue.shared.items.first { $0.id == jobItems.first }?.group
+                job = newJob
+            } else if newJob.mode == .bulk, case .library(let assets) = newJob.source, assets.count > 1 {
                 bulkSheetCount = assets.count
             } else {
                 job = newJob
@@ -469,8 +505,10 @@ struct CreateFlowView: View {
         CutSellDiagnostics.log("continue_in_background", ["step": submitter.isSubmitting ? submitter.stageTitle : "server"])
     }
 
-    private func openEditsProcessing() {
-        ProcessingQueue.shared.requestedEditsFilter = "processing"
+    private func openEditsProcessing() { openEdits("processing") }
+
+    private func openEdits(_ filter: String) {
+        ProcessingQueue.shared.requestedEditsFilter = filter
         selectTab(.edits)
     }
 
@@ -491,6 +529,13 @@ struct CreateFlowView: View {
 
     /// One Processing row per cut: Bulk = one per video; Combine = one; a recording = one.
     static func entries(for job: CreateJob) -> [(name: String, duration: Double)] {
+        if job.batch.count > 1 {
+            return job.batch.map { entry -> (name: String, duration: Double) in
+                if entry.joined { return ("\(entry.clips.count) clips", entry.duration) }
+                let file = entry.assets.first.flatMap { asset in PHAssetResource.assetResources(for: asset).first { $0.type == .video } }
+                return (file?.originalFilename ?? "Video", entry.duration)
+            }
+        }
         switch job.source {
         case .recorded(let video):
             return [(video.name, video.duration)]
@@ -616,6 +661,13 @@ struct CreateFlowView: View {
             case .unavailable: problem = .couldNotAdd
             }
         } catch {
+            if current.batch.count > 1 {
+                // A Batch: every video that did not go keeps its own Retry in Edits › Processing.
+                for index in startedInJob..<min(jobItems.count, current.batch.count) {
+                    markFailed(jobItems[index], error: error, retryJob: current.alone(index), projectID: index == startedInJob ? submitter.currentProjectID : nil)
+                }
+                return
+            }
             markFailed(submitter.queueItem, error: error, retryJob: current)
             show(error)
         }
@@ -625,8 +677,12 @@ struct CreateFlowView: View {
     /// where it stopped (a saved project), or the video is sent again (nothing was saved yet).
     @MainActor
     private func markFailed(_ item: UUID?, error: Error, retryJob: CreateJob) {
+        markFailed(item, error: error, retryJob: retryJob, projectID: (error as? CutSubmitError)?.projectID ?? submitter.currentProjectID)
+    }
+
+    @MainActor
+    private func markFailed(_ item: UUID?, error: Error, retryJob: CreateJob, projectID: String?) {
         guard let item else { return }
-        let projectID = (error as? CutSubmitError)?.projectID ?? submitter.currentProjectID
         let detail = Self.plain((error as? CutSubmitError)?.underlying ?? error)
         ProcessingQueue.shared.fail(item, detail: detail) {
             Task { @MainActor in await retryInBackground(item: item, projectID: projectID, job: retryJob) }
@@ -665,7 +721,7 @@ struct CreateFlowView: View {
 
     @MainActor
     private func work(_ current: CreateJob) async throws {
-        submitter.promoting = current.promoting
+        submitter.promoting = current.promoting ?? (current.batch.count == 1 ? sentProduct(current.batch[0], item: submitter.queueItem) : nil)
         submitter.greenScreen = current.greenScreen
         defer { submitter.promoting = nil; submitter.greenScreen = nil }
         do {
@@ -722,44 +778,50 @@ struct CreateFlowView: View {
                     // Single: one asset. Bulk: one separate cut per video, one after another.
                     // Build 22: a clip that fails does NOT stop the others; it stays saved to resume
                     // ("Try again" sends only its missing parts) and the failure is shown at the end.
-                    let count = assets.count
+                    // Plan's Batch (27 Dec): a video can also be several clips joined; each one brings its own product.
+                    let units = current.batch.count > 1 ? current.batch.map(\.assets) : assets.map { [$0] }
+                    let count = units.count
                     var firstFailure: Error?
                     var failedClips: [Int] = []
                     // Build 26: the videos of one Bulk send carry the same tag (server-side prompt caching).
                     submitter.bulkTag = current.mode == .bulk && count > 1
                         ? ["bulk_size": String(count), "bulk_id": UUID().uuidString] : nil
                     defer { submitter.bulkTag = nil }
-                    for (index, asset) in assets.enumerated() where index >= startedInJob {
+                    for (index, unit) in units.enumerated() where index >= startedInJob {
                         // Build 24: this video's row in Edits · Processing.
                         let item = index < jobItems.count ? jobItems[index] : nil
                         submitter.queueItem = item
                         ProcessingQueue.shared.update(item, state: .uploading(0))
                         do {
-                            let video = try await export(asset, index: index, count: count, broll: current.brollAssetIDs)
-                            let thumbnail = await prepareScreen(for: [video])
+                            var videos: [LocalVideo] = []
+                            for asset in unit { videos.append(try await export(asset, index: index, count: count, broll: current.brollAssetIDs)) }
+                            if current.batch.count > 1 { submitter.promoting = sentProduct(current.batch[index], item: item) }
+                            let thumbnail = await prepareScreen(for: videos)
                             let lower = Double(index) / Double(count)
                             let projectID = try await submitter.submit(
-                                videos: [video], title: Self.cutTitle([video]), mode: CutSubmitter.singleMode,
+                                videos: videos, title: Self.cutTitle(videos), mode: videos.count > 1 ? CutSubmitter.multipleMode : CutSubmitter.singleMode,
                                 audioOverlap: current.style.overlapAudio, autoZoom: current.style.autoZoom, resumeProjectID: nil, appState: appState,
                                 progressRange: lower...(lower + 1 / Double(count)),
                                 label: count > 1 ? "Cut \(index + 1) of \(count)" : ""
                             )
-                            startTracking(projectID: projectID, videos: [video], thumbnail: thumbnail)
+                            startTracking(projectID: projectID, videos: videos, thumbnail: thumbnail)
                         } catch {
                             if count == 1 || error is AIConsentError { throw error }
                             failedClips.append(index + 1)
                             firstFailure = firstFailure ?? error
                             CutSellDiagnostics.log("clip_cut_failed", Retry.fields(error, ["source_order": String(index), "of": String(count)]))
                             markFailed(item, error: error,
-                                       retryJob: CreateJob(mode: .single, source: .library([asset]), style: current.style,
-                                                           brollAssetIDs: current.brollAssetIDs, promoting: current.promoting,
-                                                           greenScreen: current.greenScreen))
+                                       retryJob: current.batch.count > 1 ? current.alone(index)
+                                           : CreateJob(mode: .single, source: .library(unit), style: current.style,
+                                                       brollAssetIDs: current.brollAssetIDs, promoting: current.promoting,
+                                                       greenScreen: current.greenScreen))
                         }
                         startedInJob = index + 1
                     }
                     if let firstFailure {
                         CutSellDiagnostics.log("multiple_finished", ["failed_clips": failedClips.map(String.init).joined(separator: ","),
                                                                      "of": String(count)])
+                        if current.batch.count > 1 { return }       // each failed one already has its Retry
                         throw firstFailure
                     }
                 }
@@ -855,13 +917,27 @@ struct CreateJob: Identifiable {
     var brollSoundIDs: Set<String> = []
     /// What she is promoting, chosen before this job (captured when the job is made).
     var promoting: PromotingChoice.Pick? = PromotingChoice.current
-    /// Batch and Plan (3 Dec): once every video is cut, the notice opens Plan my week with them chosen.
+    /// Made in Plan: once every video is cut, the notice opens Week Plan with them first.
     var planAfter = false
+    /// Plan · Single video / Batch (27 Dec): its videos, each with its clips and its product.
+    var batch: [BatchEntry] = []
     /// Green screen mode (6 Dec): the background she picked before choosing the video.
     var greenScreen: GreenScreenChoice.Pick? = GreenScreenChoice.current
     /// Green screen v3 (PO 8 Dec): the video goes straight to Edit -- no automatic cut, no captions (free).
     var straightToEdit = false
+
+    /// One video of the Batch by itself (its Retry).
+    func alone(_ index: Int) -> CreateJob {
+        let entry = batch[index]
+        var one = CreateJob(mode: entry.mode, source: .library(entry.assets), style: style)
+        one.promoting = nil
+        one.greenScreen = nil
+        one.batch = [entry]
+        one.planAfter = planAfter
+        return one
+    }
 }
+
 
 /// Green screen v3: the camera, opened for Record or with the gallery first (Upload).
 struct GreenScreenLaunch: Identifiable {
@@ -872,13 +948,12 @@ struct GreenScreenLaunch: Identifiable {
 /// The gallery sheet and the mode it opens in (Single / Bulk / Combine).
 struct GalleryRoute: Identifiable {
     let mode: CreateMode
-    var planAfter = false
     /// Home v3: opened from a card of "New video" (only that kind is offered) or from "Edit it myself".
     var kind: NewVideoKind? = nil
     var editMyself = false
     /// B-roll: photos too.
     var photos = false
-    /// The create-video flow (v6). Not Batch and Plan, Bulk (separate videos) or "Edit it myself".
-    var isFlow: Bool { !planAfter && !editMyself && mode != .bulk }
-    var id: String { mode.rawValue + (planAfter ? "-plan" : "") + (kind?.rawValue ?? "") + (editMyself ? "-edit" : "") + (photos ? "-photos" : "") }
+    /// The create-video flow (v6). Not Bulk (separate videos) or "Edit it myself".
+    var isFlow: Bool { !editMyself && mode != .bulk }
+    var id: String { mode.rawValue + (kind?.rawValue ?? "") + (editMyself ? "-edit" : "") + (photos ? "-photos" : "") }
 }
