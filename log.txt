@@ -1,0 +1,5 @@
+/Users/runner/work/EditDNA-worker/EditDNA-worker/mobile/ios/CutSellUITests/EditorTapsUITests.swift:12: error: -[CutSellUITests.EditorTapsUITests testTools] : Failed to get screenshot: Timed out while requesting screenshot.
+Test Case '-[CutSellUITests.EditorTapsUITests testTools]' failed (135.507 seconds).
+Test Suite 'EditorTapsUITests' failed at 2026-12-27 18:11:29.517.
+Test Suite 'CutSellUITests.xctest' failed at 2026-12-27 18:11:29.519.
+Test Suite 'Selected tests' failed at 2026-12-27 18:11:29.522.
