@@ -17,16 +17,18 @@ struct EditorV4View: View {
     @EnvironmentObject private var appState: AppState
     /// 23 Dec: everything the taps change (tool row, panel, card, selection, notices…) lives in this object, not in
     /// @State: see EditorLive.
-    @StateObject private var ui = EditorUIState()
-    @StateObject private var playback = DraftPlaybackController()
-    @StateObject private var recorder = VoiceRecorder()
+    /// 27 Dec: made and kept outside this view, next to the model (see EditorParts). As @StateObject they belonged to this
+    /// view, and on the PO's iPhone (iOS 27) the taps changed them but nothing drawn from them ever changed.
+    @ObservedObject private var ui: EditorUIState
+    @ObservedObject private var playback: DraftPlaybackController
+    @ObservedObject private var recorder: VoiceRecorder
     private var selection: EditorSelection? { get { ui.selection } nonmutating set { ui.selection = newValue } }
     private var toast: EditorToast? { get { ui.toast } nonmutating set { ui.toast = newValue } }
     private var sheet: EditorSheet? { get { ui.sheet } nonmutating set { ui.sheet = newValue } }
     private var panel: EditorPanel { get { ui.panel } nonmutating set { ui.panel = newValue } }
     private var fullScreen: Bool { get { ui.fullScreen } nonmutating set { ui.fullScreen = newValue } }
     /// 22 Oct: export on this iPhone from the original (Figma 950:8730 / 950:8790).
-    @StateObject private var deviceExport = DeviceExport()
+    @ObservedObject private var deviceExport: DeviceExport
     private var exportSettings: ExportSettings { get { ui.exportSettings } nonmutating set { ui.exportSettings = newValue } }
     private var showExport: Bool { get { ui.showExport } nonmutating set { ui.showExport = newValue } }
     /// Green screen v3 (Figma 3226:2): Export asks "Export & post" or "Save as B-roll".
@@ -57,7 +59,7 @@ struct EditorV4View: View {
     private var musicNotice: Bool { get { ui.musicNotice } nonmutating set { ui.musicNotice = newValue } }
     /// 30 Oct (PO): which row the toolbar shows (main tools, or the Edit / Audio row).
     private var toolMenu: ToolMenu { get { ui.toolMenu } nonmutating set { ui.toolMenu = newValue } }
-    @StateObject private var textSheet = TextSheetLayout()
+    @ObservedObject private var textSheet: TextSheetLayout
     /// "Almost no voice" is shown once each time this editor opens on such a cut.
     private var littleSpeechShown: Bool { get { ui.littleSpeechShown } nonmutating set { ui.littleSpeechShown = newValue } }
     @AppStorage("cutsell.musicRightsNoticeShown") private var musicNoticeShown = false
@@ -76,6 +78,17 @@ struct EditorV4View: View {
     private var extracting: Bool { get { ui.extracting } nonmutating set { ui.extracting = newValue } }
     /// The last moment the fingers framed the video (a tap right after is part of that gesture).
     private var lastFraming: Date { get { ui.lastFraming } nonmutating set { ui.lastFraming = newValue } }
+
+    init(model: DraftEditorViewModel, project: Project, previewState: EditorPreviewState? = nil, parts: EditorParts) {
+        self.model = model
+        self.project = project
+        self.previewState = previewState
+        ui = parts.ui
+        playback = parts.playback
+        recorder = parts.recorder
+        deviceExport = parts.export
+        textSheet = parts.textSheet
+    }
 
     private var duration: Double { max(0.1, playback.duration > 0 ? playback.duration : model.timelineDuration) }
     static let previewTop: CGFloat = 17
@@ -1586,16 +1599,17 @@ struct EditorV4View: View {
                     )
                     .padding(.top, 1)
                     // Under the timeline, above the toolbar (never over the rows).
-                    if let card {
-                        cardView(card)
-                            .padding(.vertical, 8)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    // Its own redraw, like the timeline: it opens even if the column around it does not redraw.
+                    live {
+                        if let card { cardView(card).padding(.vertical, 8) }
                     }
                 }
                 if case .style = panel {} else { Spacer(minLength: 0) }
-                ToolbarV4(active: activeTool, menu: shownToolMenu, captions: !GreenScreenChoice.isProject(project.projectID),
-                          copies: model.hasCopies, muted: selectionMuted,
-                          onBack: { toolBack() }) { tool in toolTapped(tool) }
+                live {
+                    ToolbarV4(active: activeTool, menu: shownToolMenu, captions: !GreenScreenChoice.isProject(project.projectID),
+                              copies: model.hasCopies, muted: selectionMuted,
+                              onBack: { toolBack() }) { tool in toolTapped(tool) }
+                }
             }
             // White Indigo: the timeline's light grey reaches the toolbar (no white gap); panels stay white.
             .background(timelineShown ? Color(fixed: 0xE9ECF1, opacity: 0.72) : Color(fixed: 0xFFFFFF, opacity: 0.7))
@@ -2204,6 +2218,16 @@ final class EditorUIState: ObservableObject {
     @Published var lastVideoTap: Date = Date.distantPast
     @Published var extracting: Bool = false
     @Published var lastFraming: Date = Date.distantPast
+}
+
+/// What one open editor works with. Its owner (the screen that also keeps the model) makes it once.
+@MainActor
+final class EditorParts {
+    let ui = EditorUIState()
+    let playback = DraftPlaybackController()
+    let recorder = VoiceRecorder()
+    let export = DeviceExport()
+    let textSheet = TextSheetLayout()
 }
 
 /// A part of the editor drawn on its own: it observes the editor's objects directly, so it redraws even when the

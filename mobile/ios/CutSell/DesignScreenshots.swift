@@ -720,7 +720,7 @@ private struct SampleEditor: View {
                     .navigationDestination(for: String.self) { _ in
                         Group {
                             if let model = holder.model {
-                                EditorV4View(model: model, project: holder.project, previewState: nil)
+                                EditorV4View(model: model, project: holder.project, previewState: nil, parts: holder.parts)
                             } else {
                                 ProgressView()
                             }
@@ -732,7 +732,7 @@ private struct SampleEditor: View {
                         }
                     }
             } else if let model = holder.model {
-                EditorV4View(model: model, project: holder.project, previewState: state)
+                EditorV4View(model: model, project: holder.project, previewState: state, parts: holder.parts)
             }
         }
         .onAppear { if !pushed { build() } }
@@ -763,6 +763,7 @@ private struct SampleEditor: View {
 
 @MainActor
 private final class SampleEditorHolder: ObservableObject {
+    lazy var parts = EditorParts()
     @Published var model: DraftEditorViewModel?
     let project = Project(projectID: "sample", userID: "sample", title: "Untitled Cut", state: "draft_ready",
                           latestJobID: nil, sourceCount: 1, updatedAt: nil, createdAt: "2026-10-13T08:00:00+00:00")
