@@ -2014,3 +2014,4 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - 27 dic (madrugada): programado Plan + Batch + Single + Week Plan + Share + las 6 pantallas (docs/design-audit/plan-batch). Los 2 fallos corregidos: Share marca Posted solo cuando el video ya está en Fotos; abrir el editor borra el archivo preparado de noche. Pruebas: 278, 0 fallos (run 52070433080). 20 fotos del simulador revisadas. NO probado en un iPhone: subir un Batch real (con clips unidos), el aviso Plan week, publicar en TikTok/Instagram, avisos.
   - Tools > "Batch and Plan" abre ahora Plan. Tocar Plan ya no abre ningún menú. Las pruebas de UI viejas (Build24UITests, Plan my week) quedaron desactualizadas; no corren en el CI de unidad.
   - Pedido TestFlight (OK de la PO 1:16 am).
+- 27 dic (2:36 am): build 173 VALID en TestFlight (run 52075114512). Falta que la PO lo pruebe en su iPhone. Fotos enviadas: App_Batch_y_Single, App_Plan.
