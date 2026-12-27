@@ -2359,7 +2359,7 @@ enum EditorTool: String, CaseIterable {
         case .sound: return [.voiceOver, .audio]
         case .selected(let row):
             switch row {
-            case .video: return row(.main, captions: captions, copies: copies)      // the same row works on the clip she taps
+            case .video: return Self.row(.main, captions: captions, copies: copies)      // the same row works on the clip she taps
             case .audio: return [.details, .volume, .mute, .split]
             case .photo: return [.details, .split, .front]
             case .videoOverlay: return [.details, .split, .volume, .mute, .front]
