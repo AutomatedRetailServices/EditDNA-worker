@@ -25,9 +25,11 @@ extension View {
 
     /// White card of this family.
     func planCard(_ radius: CGFloat = 24) -> some View {
-        background(.white, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(PlanLook.line, lineWidth: 1))
-            .shadow(color: Color(fixed: 0x0D1433, opacity: 0.06), radius: 8, y: 5)
+        background {
+            RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.white)
+                .shadow(color: Color(fixed: 0x0D1433, opacity: 0.06), radius: 8, y: 5)
+        }
+        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(PlanLook.line, lineWidth: 1))
     }
 }
 

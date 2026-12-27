@@ -388,14 +388,14 @@ struct PlanSwitchChip: View {
     let id: String
     var body: some View {
         Button { isOn.toggle() } label: {
-            HStack(spacing: 8) {
-                Image(systemName: icon).font(.system(size: 16, weight: .semibold))
-                Text(L10n.tr(title)).font(CS.jakarta(14, .bold)).lineLimit(1).minimumScaleFactor(0.7)
-                Spacer(minLength: 2)
+            HStack(spacing: 7) {
+                Image(systemName: icon).font(.system(size: 15, weight: .semibold))
+                Text(L10n.tr(title)).font(CS.jakarta(13, .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
                 Image(systemName: isOn ? "checkmark.circle.fill" : "circle").font(.system(size: 19, weight: .semibold))
             }
             .foregroundStyle(isOn ? PlanLook.blue : Color(fixed: 0x8B93A5))
-            .padding(.horizontal, 14).frame(maxWidth: .infinity).frame(height: 52)
+            .padding(.horizontal, 12).frame(maxWidth: .infinity).frame(height: 52)
             .planCard(20).contentShape(Rectangle())
         }
         .buttonStyle(BubblePress())
