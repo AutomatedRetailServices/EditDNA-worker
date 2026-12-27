@@ -2029,3 +2029,4 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - 27 dic (3:36 am), PO: "solo siento que te faltaba era poner la pantalla 1 de esto" = flujos de Batch y Plan aceptados, con la entrada de Plan de primera (tarjeta azul como en la app). Ya está en el código.
 - 27 dic: pruebas de la app en verde (279, 0 fallos, 1 omitida; run 52082149813) y 9 fotos del simulador de Plan/Batch revisadas. Falta: OK de la PO para el build y probar TikTok en iPhone real.
 - 27 dic (8:58 am), OK de la PO: build 174 en TestFlight (VALID, run 52119258642). 9:08 am PO: "falto una pantalla en batch": en las fotos faltaban el pop-up "Add to your batch", la galeria, Join clips, + Product y Selly; estan en el codigo. En el dibujo del flujo tampoco salia + Product. Fotos nuevas pedidas: run 52120544848.
+- 27 dic: fotos nuevas de las 9 pantallas de Batch revisadas (runs 52120544848 y 52126288850; la galeria salio vacia en la primera y bien al repetir).
