@@ -1,0 +1,5 @@
+editor_v4_base pid=38074 cpu:  54.6  15.2  41.9  41.0   0.7   0.0 
+editor_v4_heavy pid=43370 cpu:   0.0   0.0   0.0   0.0   0.0   0.0 
+editor_v4_video_overlay pid=47403 cpu:   0.0   0.0   0.0   0.0   0.0   0.0 
+editor_v4_vo_track pid=51375 cpu:   0.0   0.0   0.0   0.0   0.0   0.0 
+editor_v4_sel_video pid=54873 cpu:   0.0   0.0   0.0   0.0   0.0   0.0 
