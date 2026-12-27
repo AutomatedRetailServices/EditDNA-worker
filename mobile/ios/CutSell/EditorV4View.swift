@@ -2265,7 +2265,7 @@ final class EditorParts {
             try? await Task.sleep(nanoseconds: patience)
             guard let self else { return }
             self.check = nil
-            guard self.drawn < self.changes, !self.covered, UIApplication.shared.applicationState == .active else { return }
+            guard self.drawn < self.changes, !self.covered, UIApplication.shared.applicationState != .background else { return }
             CutSellDiagnostics.log("editor_not_redrawn", ["changes": String(self.changes - self.drawn)])
             self.onStuck()
         }

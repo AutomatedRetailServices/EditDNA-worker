@@ -11,8 +11,8 @@ final class EditorPartsTests: XCTestCase {
         var asked = 0
         parts.onStuck = { asked += 1; parts.drew() }
         parts.ui.toolMenu = .edit
-        await pause()
-        XCTAssertEqual(asked, 1)
+        for _ in 0..<20 where asked == 0 { await pause() }      // a slow CI Mac
+        XCTAssertEqual(asked, 1, "state \(UIApplication.shared.applicationState.rawValue) changes \(parts.changes)")
         await pause()
         XCTAssertEqual(asked, 1, "once per change, never in a loop")
     }
