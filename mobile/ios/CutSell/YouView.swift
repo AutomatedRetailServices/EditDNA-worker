@@ -150,7 +150,6 @@ struct YouView: View {
                         row("WIPlanUsage", "Plan & Usage", "Subscription, usage and history", .plan)
                         row("WIPrivacy", "Privacy & Data", "Permissions, consent and deletion", .privacy)
                         row("WIPrefs", "Preferences", "Language, camera and notifications", .preferences)
-                        row("WIConnections", "Connections", "TikTok · coming soon", .connections)
                         row("WIHelp", "Help & Legal", "Guides, support and policies", .help, divider: false)
                     }
                     .wiCard(shadow: false)

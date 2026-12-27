@@ -31,9 +31,9 @@ final class NavV2Tests: XCTestCase {
 
     func testAllToolsKeepsEveryFunction() {
         let modes = Set(AllToolsView.Tool.allCases.compactMap(\.mode))
-        XCTAssertEqual(modes, Set(CreateWithMode.allCases).subtracting([.salesMix, .clon]))   // Sales Mix is off (PO 24 Dec)
+        XCTAssertEqual(modes, Set(CreateWithMode.allCases).subtracting([.salesMix, .clon, .voiceover]))   // off: Sales Mix (PO 24 Dec), Voiceover (PO 27 Dec)
         XCTAssertEqual(AllToolsView.Tool.cleanCut.tag, "START HERE")
-        XCTAssertEqual(AllToolsView.Tool.voiceover.tag, "SOON")
+        XCTAssertFalse(AllToolsView.Tool.allCases.contains { $0.tag == "SOON" }, "nothing unfinished is shown (App Review 2.1)")
         XCTAssertTrue(AllToolsView.Tool.allCases.contains(.edits))
         XCTAssertTrue(AllToolsView.Tool.allCases.contains(.myKit))
     }

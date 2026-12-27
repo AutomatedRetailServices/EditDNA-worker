@@ -233,7 +233,7 @@ struct MyKitPage: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 rulesCard
-                stylesCard
+                if SellyPro.open { stylesCard }     // styles come from Selly AI PRO: hidden with it (27 Dec)
                 filesCard
             }
             .padding(.top, 18)

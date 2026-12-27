@@ -1635,7 +1635,7 @@ enum L10nES {
         "of editing time back in your day": "de edición que recuperas en tu día",
         "of {} ready video{}": "de {} video{} listo{2}",
         "reads that text to pick your best takes. It does not receive the video or the audio.": "lee ese texto para elegir tus mejores tomas. No recibe el video ni el audio.",
-        "reads that text to pick your best takes and, if you did not pick a product, to suggest one. It never receives the video, the audio or any picture from it.": "lee ese texto para elegir tus mejores tomas y, si no elegiste un producto, para sugerirte uno. Nunca recibe el video, el audio ni ninguna imagen del video.",
+        "reads that text to pick your best takes and, if you did not pick a product, to suggest one. It also sees a few still pictures: from your video to aim the zooms, from your B-roll to place it, and the screenshot you add in My idea. It never receives the whole video or the audio.": "lee ese texto para elegir tus mejores tomas y, si no elegiste un producto, para sugerirte uno. También ve unas pocas imágenes fijas: de tu video para apuntar los zooms, de tu B-roll para colocarlo, y la captura que agregas en My idea. Nunca recibe el video completo ni el audio.",
         "recorded clip": "clip grabado",
         "saved": "ahorradas",
         "server not reachable": "no se puede llegar al servidor",

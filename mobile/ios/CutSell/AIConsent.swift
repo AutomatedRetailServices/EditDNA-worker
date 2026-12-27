@@ -6,7 +6,8 @@ import UIKit
 @MainActor
 final class AIConsentCenter: ObservableObject {
     static let shared = AIConsentCenter()
-    static let key = "cutsell.aiConsent.v1"
+    /// v2 (27 Dec 2026): the first notice said no picture reached Claude; still pictures do. Everybody is asked again.
+    static let key = "cutsell.aiConsent.v2"
 
     @Published var asking = false
     private var waiting: [CheckedContinuation<Bool, Never>] = []
@@ -95,7 +96,7 @@ struct AIConsentSheet: View {
                 .font(CS.inter(15)).foregroundStyle(CS.textSecondaryF)
             VStack(alignment: .leading, spacing: 10) {
                 row("Deepgram", "turns the speech in your video's audio into text.")
-                row("Anthropic (Claude)", "reads that text to pick your best takes and, if you did not pick a product, to suggest one. It never receives the video, the audio or any picture from it.")
+                row("Anthropic (Claude)", "reads that text to pick your best takes and, if you did not pick a product, to suggest one. It also sees a few still pictures: from your video to aim the zooms, from your B-roll to place it, and the screenshot you add in My idea. It never receives the whole video or the audio.")
             }
             Text(L10n.tr("No other AI service receives your content. Cloudflare and Amazon Web Services store your videos, and Modal renders your cut."))
                 .font(CS.inter(13)).foregroundStyle(CS.textSecondaryF).fixedSize(horizontal: false, vertical: true)
@@ -125,7 +126,7 @@ struct AIConsentSheet: View {
     private func row(_ name: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Circle().fill(CS.cyan).frame(width: 6, height: 6).padding(.top, 7)
-            (Text(L10n.tr(name)).bold().foregroundColor(Color.ink) + Text(L10n.tr(" — \(text)")).foregroundColor(CS.textSecondaryF))
+            (Text(L10n.tr(name)).bold().foregroundColor(Color.ink) + Text(verbatim: " — " + L10n.tr(text)).foregroundColor(CS.textSecondaryF))
                 .font(CS.inter(14)).fixedSize(horizontal: false, vertical: true)
         }
     }

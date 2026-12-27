@@ -1,6 +1,6 @@
 # CutSell Privacy Policy
 
-DRAFT for review — last updated 15 October 2026.
+DRAFT for review — last updated 27 December 2026.
 
 CutSell ("we", "us") is an app that turns the videos you choose into short, edited cuts. This policy explains what we collect, why, who helps us process it, and the choices you have.
 
@@ -28,9 +28,9 @@ We use your data only to run CutSell:
 CutSell uses two AI services, and only these two:
 
 - **Deepgram:** speech to text. It receives the audio of your videos.
-- **Anthropic (Claude):** AI that helps choose the best takes, places captions and zooms, and, only when you did not pick a product yourself, suggests which product a video is about. It receives the transcript of your videos, not the video, the audio or any picture from it. When you pick the brand and product yourself, the AI is not asked.
+- **Anthropic (Claude):** AI that helps choose the best takes, places captions and zooms, and, only when you did not pick a product yourself, suggests which product a video is about. It receives the transcript of your videos. When you pick the brand and product yourself, it is not asked about the product. It also receives a few still pictures, only for these three things: small frames of your video at the moments of a zoom, to aim it; small frames of the B-roll videos and photos you add, to place them where they fit; and the screenshot you choose in Shop board → My idea, to read its layout. It never receives the whole video or the audio.
 
-No other AI service receives your content. No AI service receives your photos, the video picture or your voice-overs.
+No other AI service receives your content. No AI service receives your voice-overs, your music, or any photo or video picture other than the ones listed above.
 
 These providers store and run CutSell:
 

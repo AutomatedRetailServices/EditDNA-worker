@@ -268,12 +268,15 @@ struct HomeV3View: View {
             .accessibilityIdentifier("homeNewVideo")
             .padding(.top, HomeV3Layout.panelPad(layout.compact))
 
-            // 25 Dec (PO, option A): picture on the left, words beside it. Ask Selly keeps its words: PRO, Coming soon.
+            // 25 Dec (PO, option A): picture on the left, words beside it. Ask Selly: PRO.
             HStack(spacing: 12) {
                 card("Selly Editor", "Edit it your way", image: "HomeV3_edit", pro: false, id: "homeEditMyself", layout, action: onEditMyself)
                     .rotating(floating ? 3 : -3)
-                card("Ask Selly", SellyPro.open ? "Any change you want" : "Coming soon", image: "HomeV3_selly", pro: true, id: "homeAskSelly", layout, action: onAskSelly)
-                    .rotating(0)
+                // Hidden until it opens (PO 27 Dec: no "Coming soon" in the app; App Review 2.1).
+                if SellyPro.open {
+                    card("Ask Selly", "Any change you want", image: "HomeV3_selly", pro: true, id: "homeAskSelly", layout, action: onAskSelly)
+                        .rotating(0)
+                }
             }
             .padding(.top, 10)
             Spacer(minLength: 0)

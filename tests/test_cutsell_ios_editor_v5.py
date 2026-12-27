@@ -140,6 +140,10 @@ def test_ai_notice_and_policy_name_exactly_the_ai_services_in_use():
         assert "Deepgram" in text and "Anthropic (Claude)" in text
         for unused in ("OpenAI", "Gemini", "Google", "ChatGPT", "Whisper"):
             assert unused not in text, unused
+    # 27 Dec 2026: zoom_vision, broll_overlay and shop_idea_routes send still pictures to Claude; both texts must say so.
+    for text in (consent, policy):
+        assert "still pictures" in text and "zoom" in text and "B-roll" in text and "My idea" in text
+        assert "any picture from it" not in text
     assert "Cloudflare" in consent and "Cloudflare (R2)" in policy
     for doc in ("privacy_policy.md", "terms_of_use.md"):
         body = (IOS / "Legal" / doc).read_text()

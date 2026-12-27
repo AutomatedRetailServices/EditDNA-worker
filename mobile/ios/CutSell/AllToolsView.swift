@@ -11,6 +11,10 @@ enum SplitScreenFeature { static let visible = false }
 
 /// All tools (PO 13 Dec 2026, Figma Nav v2 3256:316): every function in cards, two per row, like ChatGPT's grid.
 /// Each card opens exactly what it opened before (the Create menu modes, Edits, My kit); the ⚙ opens Profile.
+/// The Voiceover tool is not built yet: hidden until it works (PO 27 Dec; App Review 2.1). Recording a voice inside
+/// the editor is another thing and stays.
+enum VoiceoverFeature { static let visible = false }
+
 struct AllToolsView: View {
     let selectTab: (MainTab) -> Void
     @ObservedObject private var menu = CreateMenuState.shared
@@ -21,7 +25,8 @@ struct AllToolsView: View {
     enum Tool: String, CaseIterable, Identifiable {
         case cleanCut, edits, broll, batchPlan, split, greenScreen, salesMix, shopBoard, myKit, voiceover
         static let allCases: [Tool] = [.cleanCut, .edits, .broll, .batchPlan, .split, .greenScreen, .salesMix, .shopBoard, .myKit, .voiceover]
-            .filter { ($0 != .salesMix || SalesMixFeature.visible) && ($0 != .split || SplitScreenFeature.visible) }
+            .filter { ($0 != .salesMix || SalesMixFeature.visible) && ($0 != .split || SplitScreenFeature.visible)
+                && ($0 != .voiceover || VoiceoverFeature.visible) }
         var id: String { rawValue }
 
         var mode: CreateWithMode? {
