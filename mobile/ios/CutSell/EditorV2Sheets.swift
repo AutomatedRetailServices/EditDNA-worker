@@ -270,7 +270,7 @@ struct VoiceOverRecordSheet: View {
         Button(action: action) {
             Label(L10n.tr(title), systemImage: icon)
                 .font(CS.inter(15, .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(CS.wiInk)
                 .frame(maxWidth: .infinity).frame(height: 46)
                 .background(Color(hex: 0x0B1020), in: RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(border, lineWidth: 1.5))

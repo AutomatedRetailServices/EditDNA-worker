@@ -285,6 +285,10 @@ struct DesignScreenshotRoot: View {
             SampleEditor(state: EditorPreviewState(selection: .overlay("m1", isText: false)), overlays: true)
         case "editor_v4_text_selected":
             SampleEditor(state: EditorPreviewState(selection: .overlay("t1", isText: true)), overlays: true)
+        case "editor_v4_toast":
+            SampleEditor(state: EditorPreviewState(toast: .message("Tap ◇ to keep this framing")))
+        case "editor_v4_toast_undo":
+            SampleEditor(state: EditorPreviewState(toast: .message("Clip duplicated · tap ↶ to undo", undo: true)), overlays: true)
         case "editor_v4_mic":
             SampleEditor(state: EditorPreviewState(panel: .micPermission), overlays: true)
         case "editor_v4_style":

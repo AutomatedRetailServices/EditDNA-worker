@@ -974,7 +974,7 @@ struct EditorV4View: View {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color(hex: 0xFFD60A))
                 Text(L10n.tr("A sound didn't download")).font(CS.inter(13, .medium)).foregroundStyle(.white)
                 Button(L10n.tr("Try again")) { sounds.retry() }
-                    .font(CS.inter(13, .semibold)).foregroundStyle(CS.cyan)
+                    .font(CS.inter(13, .semibold)).foregroundStyle(EditorHUD.action)
                     .accessibilityIdentifier("soundRetry")
             } else {
                 ProgressView().controlSize(.small).tint(.white)
@@ -982,7 +982,7 @@ struct EditorV4View: View {
             }
         }
         .padding(.horizontal, 14).frame(height: 36)
-        .background(Color(hex: 0x040812, opacity: 0.9), in: Capsule())
+        .background(EditorHUD.back, in: Capsule())
         .accessibilityIdentifier("soundDownloadPill")
     }
 
@@ -991,7 +991,7 @@ struct EditorV4View: View {
         HStack(spacing: 10) {
             if broll.failed {
                 Text(L10n.tr("The video wasn't added")).font(CS.inter(13, .medium)).foregroundStyle(.white)
-                Button(L10n.tr("Try again")) { model.retryBroll() }.font(CS.inter(13, .semibold)).foregroundStyle(CS.cyan)
+                Button(L10n.tr("Try again")) { model.retryBroll() }.font(CS.inter(13, .semibold)).foregroundStyle(EditorHUD.action)
                 Button { model.dismissFailedBroll() } label: { Image(systemName: "xmark").foregroundStyle(CS.textMutedF) }
                     .accessibilityLabel(L10n.tr("Dismiss"))
             } else {
@@ -1001,7 +1001,7 @@ struct EditorV4View: View {
             }
         }
         .padding(.horizontal, 14).frame(height: 36)
-        .background(Color(hex: 0x040812, opacity: 0.9), in: Capsule())
+        .background(EditorHUD.back, in: Capsule())
         .accessibilityIdentifier("brollUpload")
     }
 
@@ -1082,7 +1082,7 @@ struct EditorV4View: View {
             Text(L10n.tr("◇ Zoom \(percent)%"))
                 .font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
                 .padding(.horizontal, 8).padding(.vertical, 4)
-                .background(Color(hex: 0x040812, opacity: 0.85), in: RoundedRectangle(cornerRadius: 10))
+                .background(EditorHUD.back, in: RoundedRectangle(cornerRadius: 10))
                 .padding(.leading, 12).padding(.top, 12)
                 .accessibilityIdentifier("zoomBadge")
         }
@@ -2112,7 +2112,7 @@ struct EditorV4View: View {
             .font(CS.inter(11, .semibold))
             .foregroundStyle(.white)
             .padding(.horizontal, 14).frame(height: 26)
-            .background(Color(hex: 0x050814, opacity: 0.92), in: Capsule())
+            .background(EditorHUD.back, in: Capsule())
             .overlay(Capsule().stroke(Color(hex: 0x2A4A80), lineWidth: 1))
     }
 
@@ -2609,7 +2609,7 @@ struct SoundPanelV4: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(value > 0.001 ? "Mute" : "Sound on")
-            Text(L10n.tr(title)).font(CS.inter(11, .semibold)).foregroundStyle(.white).fixedSize()
+            Text(L10n.tr(title)).font(CS.inter(11, .semibold)).foregroundStyle(CS.wiInk).fixedSize()
             SoundSlider(value: $value, maximum: maximum, onCommit: onCommit)
                 .frame(height: 30)
             Text(SoundSlider.percentText(value))
@@ -2701,6 +2701,13 @@ struct SoundSlider: View {
     }
 }
 
+/// The messages over the video. PO 27 Dec: they could not be read -- white letters on a dark colour that White Indigo
+/// turned white. These two never change with the look.
+enum EditorHUD {
+    static let back = Color(fixed: 0x0A1020, opacity: 0.92)
+    static let action = Color(fixed: 0x9DBBFF)
+}
+
 private struct ToastPillV4: View {
     let toast: EditorToast
     let onUndo: () -> Void
@@ -2715,12 +2722,12 @@ private struct ToastPillV4: View {
                 Spacer()
                 Button(L10n.tr("Undo"), action: onUndo)
                     .font(CS.inter(13, .semibold))
-                    .foregroundStyle(CS.cyan)
+                    .foregroundStyle(EditorHUD.action)
             }
         }
         .padding(.horizontal, 16)
         .frame(minHeight: 40)
-        .background(Color(hex: 0x040812, opacity: 0.97), in: RoundedRectangle(cornerRadius: 12))
+        .background(EditorHUD.back, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0x1B46FA, opacity: 0.8), lineWidth: 1))
         .padding(.horizontal, 10)
         .accessibilityIdentifier("editorToast")

@@ -156,7 +156,7 @@ struct CopiesGestureLayer: View {
                     let p = (index == selected ? current : nil) ?? model.copyPerson(index)
                     outline(p, index: index, chosen: index == selected, in: size)
                 }
-                Text(L10n.tr("Drag · pinch · turn this copy")).font(CS.jakarta(11, .bold)).foregroundStyle(.white)
+                Text(L10n.tr("Drag · pinch · turn this copy")).font(CS.jakarta(11, .bold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
                     .padding(.horizontal, 12).frame(height: 24)
                     .background(Color(fixed: 0x0A1020, opacity: 0.75), in: Capsule())
                     .frame(maxHeight: .infinity, alignment: .top).padding(.top, 10)

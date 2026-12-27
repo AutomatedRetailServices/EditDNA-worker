@@ -507,7 +507,7 @@ struct GreenScreenGestureLayer: View {
                 // Figma: "▶ Your video plays in a loop" (a video behind her) / "Drag · pinch · turn yourself" (moving).
                 if current != nil || model.greenScreenKind == "video" {
                     Text(verbatim: current != nil ? L10n.tr("Drag · pinch · turn yourself") : "▶ " + L10n.tr("Your video plays in a loop"))
-                        .font(CS.jakarta(11, .bold)).foregroundStyle(.white)
+                        .font(CS.jakarta(11, .bold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
                         .padding(.horizontal, 12).frame(height: 24)
                         .background(Color(fixed: 0x0A1020, opacity: 0.75), in: Capsule())
                         .frame(maxHeight: .infinity, alignment: .top).padding(.top, 10)

@@ -283,7 +283,7 @@ private struct RestoreBanner: View {
             pill {
                 ProgressView().controlSize(.small).tint(.white)
                 Text(L10n.tr("Restoring video…")).font(CS.inter(13, .medium)).foregroundStyle(.white)
-                Text(verbatim: "\(Int((value * 100).rounded()))%").font(CS.inter(13, .semibold)).monospacedDigit().foregroundStyle(CS.cyan)
+                Text(verbatim: "\(Int((value * 100).rounded()))%").font(CS.inter(13, .semibold)).monospacedDigit().foregroundStyle(EditorHUD.action)
             }
             .accessibilityIdentifier("restoringVideo")
         } else if let problem = restore.problem[projectID] {
@@ -298,7 +298,7 @@ private struct RestoreBanner: View {
     private func pill<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         HStack(spacing: 8) { content() }
             .padding(.horizontal, 14).padding(.vertical, 9)
-            .background(Color(hex: 0x040812, opacity: 0.92), in: Capsule())
+            .background(EditorHUD.back, in: Capsule())
             .overlay(Capsule().stroke(CS.borderDefault, lineWidth: 1))
             .frame(maxHeight: .infinity, alignment: .top)
             .padding(.top, 64)
