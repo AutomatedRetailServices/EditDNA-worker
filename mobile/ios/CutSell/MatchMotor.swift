@@ -296,7 +296,8 @@ final class KitCaptionFonts: @unchecked Sendable {
         var error: Unmanaged<CFError>?
         if !CTFontManagerRegisterGraphicsFont(cg, &error) {
             let code = error.map { CFErrorGetCode($0.takeRetainedValue()) } ?? 0
-            guard code == CTFontManagerError.alreadyRegistered.rawValue else { return nil }
+            // The same face is already here (hers from before, or one of CutSell's own): that one is used.
+            guard code == CTFontManagerError.alreadyRegistered.rawValue || code == CTFontManagerError.duplicatedName.rawValue else { return nil }
         }
         let ct = CTFontCreateWithGraphicsFont(cg, 1000, nil, nil)
         let em = Double(CTFontGetUnitsPerEm(ct))
