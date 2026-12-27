@@ -2050,3 +2050,4 @@ Regla: después de CADA build nuevo, agregar su entrada al inicio de este archiv
 - 27 dic (5:29 pm): BUILD 176 en TestFlight (VALID, run 52180026883).
 - 27 dic (5:28 pm), PO, Voiceover: hay clips que corren mientras se cuenta algo que no nombra lo que se ve (caminar por la calle). Propuesta: tipo "accion" (frase con su momento) y tipo "ambiente" (corre seguido, en orden, sin cortes; en duda = ambiente). Espera su OK; nada programado.
 - 27 dic (5:36 pm), PO: el boton 1080p/4K del editor esta de mas porque ya esta en Export → quitado (la eleccion sigue en Export > Resolution, con la misma calidad por defecto). NO va en el 176; pendiente pruebas y OK para otro build.
+- 27 dic (6:00 pm), PO, Voiceover: opcion B (el gancho, primeros 3 s, puede enseñar el resultado; despues su orden) y "si" a dejar correr el video seguido cuando es ambiente. Imagen de 6 pantallas enviada (Voiceover_propuesta.png); espera OK, nada programado.
