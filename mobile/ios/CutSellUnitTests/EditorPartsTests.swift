@@ -1,0 +1,38 @@
+import XCTest
+@testable import CutSell
+
+/// 27 Dec: a tap whose change is not drawn puts the editor's screen in again; one that is drawn does not.
+@MainActor
+final class EditorPartsTests: XCTestCase {
+    private func pause() async { try? await Task.sleep(nanoseconds: 400_000_000) }
+
+    func testAChangeNotDrawnAsksForTheScreenAgain() async {
+        let parts = EditorParts(patience: 0.05)
+        var asked = 0
+        parts.onStuck = { asked += 1; parts.drew() }
+        parts.ui.toolMenu = .edit
+        await pause()
+        XCTAssertEqual(asked, 1)
+        await pause()
+        XCTAssertEqual(asked, 1, "once per change, never in a loop")
+    }
+
+    func testAChangeDrawnAsksForNothing() async {
+        let parts = EditorParts(patience: 0.05)
+        var asked = 0
+        parts.onStuck = { asked += 1 }
+        parts.ui.card = .background
+        parts.drew()
+        await pause()
+        XCTAssertEqual(asked, 0)
+    }
+
+    func testNothingWhileAnotherScreenIsOver() async {
+        let parts = EditorParts(patience: 0.05)
+        var asked = 0
+        parts.onStuck = { asked += 1 }
+        parts.ui.showExport = true
+        await pause()
+        XCTAssertEqual(asked, 0)
+    }
+}

@@ -1,3 +1,4 @@
+import Combine
 import AVFoundation
 import AVKit
 import SwiftUI
@@ -60,6 +61,7 @@ struct EditorV4View: View {
     /// 30 Oct (PO): which row the toolbar shows (main tools, or the Edit / Audio row).
     private var toolMenu: ToolMenu { get { ui.toolMenu } nonmutating set { ui.toolMenu = newValue } }
     @ObservedObject private var textSheet: TextSheetLayout
+    private let parts: EditorParts
     /// "Almost no voice" is shown once each time this editor opens on such a cut.
     private var littleSpeechShown: Bool { get { ui.littleSpeechShown } nonmutating set { ui.littleSpeechShown = newValue } }
     @AppStorage("cutsell.musicRightsNoticeShown") private var musicNoticeShown = false
@@ -83,6 +85,7 @@ struct EditorV4View: View {
         self.model = model
         self.project = project
         self.previewState = previewState
+        self.parts = parts
         ui = parts.ui
         playback = parts.playback
         recorder = parts.recorder
@@ -181,6 +184,7 @@ struct EditorV4View: View {
     /// The video, its controls, the timeline or an open menu, and the tool row.
     @ViewBuilder
     private func editorColumn(size: CGSize) -> some View {
+        let _ = parts.drew()
         // The video keeps its size whatever is open below it (Figma: 266 x 472 on a 390 x 844
         // iPhone); the timeline, a menu or the voice-over panel use the space under the controls.
         // Editor v6.1 (Figma 3308:123): the video is 409 pt high at most, with ‹ / Export beside it.
@@ -2228,6 +2232,49 @@ final class EditorParts {
     let recorder = VoiceRecorder()
     let export = DeviceExport()
     let textSheet = TextSheetLayout()
+
+    /// 27 Dec: on the PO's iPhone a tap changed the editor's state and the screen stayed as it was. If a change is still
+    /// not drawn a moment later, the owner puts the editor's screen in again: everything it shows lives here, so it comes
+    /// back as it should be.
+    var onStuck: () -> Void = {}
+    private(set) var changes = 0
+    private var drawn = 0
+    private var check: Task<Void, Never>?
+    private var watching: AnyCancellable?
+    private let patience: UInt64
+
+    init(patience: Double = 0.35) {
+        self.patience = UInt64(patience * 1_000_000_000)
+        watching = ui.objectWillChange.sink { [weak self] _ in MainActor.assumeIsolated { self?.changed() } }
+    }
+
+    /// Called while the editor draws.
+    func drew() {
+        #if DEBUG
+        // Probe: as if nothing were ever redrawn, so every tap puts the screen in again.
+        if ProcessInfo.processInfo.arguments.contains("-CutSellEditorStuck") { return }
+        #endif
+        drawn = changes
+    }
+
+    private func changed() {
+        changes += 1
+        guard check == nil else { return }
+        check = Task { @MainActor [weak self] in
+            guard let patience = self?.patience else { return }
+            try? await Task.sleep(nanoseconds: patience)
+            guard let self else { return }
+            self.check = nil
+            guard self.drawn < self.changes, !self.covered, UIApplication.shared.applicationState == .active else { return }
+            CutSellDiagnostics.log("editor_not_redrawn", ["changes": String(self.changes - self.drawn)])
+            self.onStuck()
+        }
+    }
+
+    /// Another screen is over the editor: iOS may leave what is behind for later.
+    private var covered: Bool {
+        ui.sheet != nil || ui.showExport || ui.fullScreen || ui.musicPicker || ui.musicNotice || ui.renaming || ui.confirmDiscardVoice
+    }
 }
 
 /// A part of the editor drawn on its own: it observes the editor's objects directly, so it redraws even when the

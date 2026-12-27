@@ -38,6 +38,7 @@ struct DraftEditorView: View {
             if let model = holder.model, !model.isLoading, model.snapshot != nil {
                 // Editor v4 (Figma 04_Editor "Editor v4", approved 13 Oct 2026).
                 EditorV4View(model: model, project: project, previewState: Self.probeState, parts: holder.parts)
+                    .id(holder.redraws)
             } else if let model = holder.model, !model.isLoading, model.snapshot == nil, model.errorMessage != nil {
                 VStack(spacing: 14) {
                     Text(L10n.tr("Couldn’t open this cut")).font(CS.inter(18, .semibold)).foregroundStyle(CS.wiInk)
@@ -257,7 +258,13 @@ private struct ReorderList: View {
 /// after the draft had loaded (the screen never heard that isLoading/snapshot changed).
 private final class Holder: ObservableObject {
     /// The editor's own objects live as long as its model.
-    lazy var parts = EditorParts()
+    lazy var parts: EditorParts = {
+        let parts = EditorParts()
+        parts.onStuck = { [weak self] in self?.redraws += 1 }
+        return parts
+    }()
+    /// The editor's screen was put in again this many times (see EditorParts).
+    @Published private(set) var redraws = 0
     @Published var model: DraftEditorViewModel? {
         didSet {
             forward = model?.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
