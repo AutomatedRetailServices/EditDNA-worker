@@ -41,7 +41,7 @@ struct CopiesScene: @unchecked Sendable {
     /// on it where she stood (identity) or where she moved them.
     func draw(speaking picture: CIImage, at time: Double, over room: CIImage?, box: CGRect,
               quality: VNGeneratePersonSegmentationRequest.QualityLevel, sharpEdge: Bool,
-              moving: (index: Int, person: PersonPlacement)?) -> CIImage {
+              moving: (index: Int, person: PersonPlacement)?, saved: [PersonPlacement] = []) -> CIImage {
         var canvas = room ?? picture
         let speaking = speaker(at: time)
         for (index, copy) in copies.enumerated() {
@@ -53,7 +53,7 @@ struct CopiesScene: @unchecked Sendable {
                 frame = copy.idle?.image(at: time).flatMap { GreenScreen.backdrop(photo: $0, colorHex: nil, box: box) }
             }
             guard let frame else { continue }
-            let placement = (moving?.index == index ? moving?.person : nil) ?? copy.person
+            let placement = (moving?.index == index ? moving?.person : nil) ?? (index < saved.count ? saved[index] : copy.person)
             canvas = GreenScreen.apply(frame, backdrop: canvas, box: box, quality: quality, person: placement,
                                        sharpEdge: sharpEdge)
         }
@@ -70,6 +70,13 @@ final class CopiesLive: @unchecked Sendable {
     var moving: (index: Int, person: PersonPlacement)? {
         get { lock.lock(); defer { lock.unlock() }; return value }
         set { lock.lock(); value = newValue; lock.unlock() }
+    }
+
+    private var kept: [PersonPlacement] = []
+    /// Where the draft has each copy now (see GreenScreenLive.saved).
+    var saved: [PersonPlacement] {
+        get { lock.lock(); defer { lock.unlock() }; return kept }
+        set { lock.lock(); kept = newValue; lock.unlock() }
     }
 }
 

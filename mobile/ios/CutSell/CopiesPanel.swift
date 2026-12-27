@@ -231,11 +231,13 @@ struct CopiesGestureLayer: View {
         guard let done = current else { start = nil; return }
         let index = selected
         start = nil; drag = .zero; pinch = 1; turn = .zero
-        Task {
-            await model.setCopyPerson(index, done)
-            current = nil
-            CopiesLive.editor.moving = nil
-            redraw()
-        }
+        // Shown there at once; the save goes on behind, so the next move can start right away.
+        var places = (0..<model.copiesCount).map { model.copyPerson($0) }
+        if places.indices.contains(index) { places[index] = done }
+        CopiesLive.editor.saved = places
+        CopiesLive.editor.moving = nil
+        current = nil
+        redraw()
+        Task { await model.setCopyPerson(index, done) }
     }
 }

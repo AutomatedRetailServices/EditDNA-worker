@@ -580,12 +580,12 @@ struct GreenScreenGestureLayer: View {
     private func finish() {
         guard let done = current else { start = nil; return }
         start = nil; drag = .zero; pinch = 1; turn = .zero
-        Task {
-            await model.setGreenScreenPerson(done)
-            current = nil
-            GreenScreenLive.editor.person = nil
-            redraw()
-        }
+        // Shown there at once; the save goes on behind, so the next move can start right away.
+        GreenScreenLive.editor.saved = done
+        GreenScreenLive.editor.person = nil
+        current = nil
+        redraw()
+        Task { await model.setGreenScreenPerson(done) }
     }
 }
 

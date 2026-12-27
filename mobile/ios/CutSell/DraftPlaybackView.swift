@@ -358,6 +358,7 @@ final class DraftPlaybackController: ObservableObject {
         if isReady, !isBuilding, signature == compositionSignature, let builtAt = compositionBuiltAt,
            Date().timeIntervalSince(builtAt) < compositionReuseSec {
             refreshCaptionCues(from: model)
+            showPlacements(from: model)
             return
         }
         buildGeneration += 1
@@ -550,6 +551,7 @@ final class DraftPlaybackController: ObservableObject {
             // Green screen v3 (8 Dec): her background (a photo, a colour or a video in a loop) and where she is.
             var look = (model.hasGreenScreen || model.hasCopies) ? await model.greenScreenLook() : nil
             look?.live = GreenScreenLive.editor
+            showPlacements(from: model)
             if superseded() { return }
             if let soundFile = model.greenScreenSoundFile,
                let track = await GreenScreenSound.insert(soundFile, into: composition, length: CMTimeGetSeconds(cutEnd)) {
@@ -802,6 +804,37 @@ final class DraftPlaybackController: ObservableObject {
         let target = max(0, min(duration, seconds))
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         currentTime = target
+    }
+
+    /// Where she (and each copy of her) is in the draft now: after a move, Undo or Reset.
+    private func showPlacements(from model: DraftEditorViewModel) {
+        let person = model.hasGreenScreen ? model.greenScreenPerson : nil
+        let copies = model.hasCopies ? (0..<model.copiesCount).map { model.copyPerson($0) } : []
+        guard GreenScreenLive.editor.saved != person || CopiesLive.editor.saved != copies else { return }
+        GreenScreenLive.editor.saved = person
+        CopiesLive.editor.saved = copies
+        redrawFrame()
+    }
+
+    private var redrawing: Task<Void, Never>?
+
+    /// Draws the paused frame again (27 Dec: going to the same moment does not, so nothing moved under her fingers).
+    /// At most 20 times a second; the last call always shows.
+    func redrawFrame() {
+        guard redrawing == nil else { return }
+        redrawing = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            guard let self else { return }
+            self.redrawing = nil
+            guard !self.isPlaying else { return }       // the next frame shows it
+            Self.drawAgain(self.player.currentItem)
+        }
+    }
+
+    /// The same composition, given again: the player asks its compositor for the current frame.
+    static func drawAgain(_ item: AVPlayerItem?) {
+        guard let item, let same = item.videoComposition?.mutableCopy() as? AVMutableVideoComposition else { return }
+        item.videoComposition = same
     }
 
     private func installTimeObserver() {

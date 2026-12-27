@@ -154,11 +154,12 @@ struct GreenScreenLook: @unchecked Sendable {
                quality: VNGeneratePersonSegmentationRequest.QualityLevel, live: LiveSegmentation? = nil) -> CIImage {
         if let copies {
             return copies.draw(speaking: picture, at: time, over: backdrop(at: time, box: box), box: box, quality: quality,
-                               sharpEdge: sharpEdge, moving: live == nil ? nil : CopiesLive.editor.moving)
+                               sharpEdge: sharpEdge, moving: self.live == nil ? nil : CopiesLive.editor.moving,
+                               saved: self.live == nil ? [] : CopiesLive.editor.saved)
         }
         guard let backdrop = backdrop(at: time, box: box) else { return picture }
         return GreenScreen.apply(picture, backdrop: backdrop, box: box, quality: quality,
-                                 person: self.live?.person ?? person, sharpEdge: sharpEdge, live: live)
+                                 person: self.live?.placement ?? person, sharpEdge: sharpEdge, live: live)
     }
 }
 
@@ -173,6 +174,15 @@ final class GreenScreenLive: @unchecked Sendable {
         get { lock.lock(); defer { lock.unlock() }; return value }
         set { lock.lock(); value = newValue; lock.unlock() }
     }
+
+    private var kept: PersonPlacement?
+    /// 27 Dec (PO: "no puedo mover"): where the draft has her now. The preview is not built again for a move, so without
+    /// this the picture went back to where she was when it was built.
+    var saved: PersonPlacement? {
+        get { lock.lock(); defer { lock.unlock() }; return kept }
+        set { lock.lock(); kept = newValue; lock.unlock() }
+    }
+    var placement: PersonPlacement? { lock.lock(); defer { lock.unlock() }; return value ?? kept }
 }
 
 /// Background videos on this iPhone (just picked, or downloaded once from the draft's signed link).

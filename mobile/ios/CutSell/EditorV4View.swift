@@ -913,12 +913,12 @@ struct EditorV4View: View {
             textsOnVideo(frame: size)
             if card == .copies, model.hasCopies {
                 // Duplícate con Selly (Figma 3234:219): touch a copy and move it with your fingers.
-                CopiesGestureLayer(model: model, selected: $ui.copySelected, redraw: { playback.seek(to: playback.currentTime) })
+                CopiesGestureLayer(model: model, selected: $ui.copySelected, redraw: { playback.redrawFrame() })
                     .frame(width: size.width, height: size.height)
             }
             if card == .background, model.hasGreenScreen {
                 // Green screen v3 (Figma 3223:2 / 3223:60): she moves herself with her fingers.
-                GreenScreenGestureLayer(model: model, redraw: { playback.seek(to: playback.currentTime) })
+                GreenScreenGestureLayer(model: model, redraw: { playback.redrawFrame() })
                     .frame(width: size.width, height: size.height)
             }
             if model.hasProgressBar, playback.duration > 0 {
