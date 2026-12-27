@@ -28,10 +28,11 @@ jobs:
           xcodebuild -project CutSell.xcodeproj -scheme CutSell -sdk iphonesimulator -configuration Debug -destination "id=$udid" -derivedDataPath build CODE_SIGNING_ALLOWED=NO SWIFT_OPTIMIZATION_LEVEL=-O build > $RUNNER_TEMP/b.log 2>&1; s=$?
           grep "error:" $RUNNER_TEMP/b.log | sort -u | head; exit $s
       - run: |
+          set +e
           out=$RUNNER_TEMP/out; mkdir -p $out; app="$(find mobile/ios/build/Build/Products -name CutSell.app | head -1)"
           bid="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
           xcrun simctl boot $UD; xcrun simctl bootstatus $UD -b >/dev/null; sleep 60; xcrun simctl install $UD "$app"
-          for s in editor_v4_heavy editor_v4_heavy editor_v4_heavy_pushed editor_v4_sel_video; do
+          for s in editor_v4_base editor_v4_heavy editor_v4_video_overlay editor_v4_vo_track editor_v4_sel_video; do
             xcrun simctl terminate $UD $bid 2>/dev/null; sleep 2
             pid=$(xcrun simctl launch $UD $bid -CutSellScreen $s | awk '{print $2}'); sleep 45
             echo "$s pid=$pid cpu: $(for i in 1 2 3 4 5 6; do ps -o %cpu= -p $pid; sleep 2; done | tr '\n' ' ')" | tee -a $out/cpu.txt
