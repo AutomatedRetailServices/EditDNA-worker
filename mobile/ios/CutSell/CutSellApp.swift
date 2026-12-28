@@ -119,6 +119,7 @@ struct RootView: View {
     /// 7 Dec (PO on build 135: "dura 1 seg y no se ve nada"): the splash stays until its animation has been seen
     /// (cart in, brake, dots: about 1.8 s), even when the app is ready sooner.
     @State private var splashSeen = false
+    @ObservedObject private var consent = AIConsentCenter.shared
 
     var body: some View {
         Group {
@@ -142,6 +143,8 @@ struct RootView: View {
                 }
             } else if appState.needsSignIn {
                 WelcomeView()
+            } else if consent.startPending {
+                AIConsentSheet(atStart: true)          // once, right after signing in (PO 27 Dec)
             } else {
                 MainTabView(initialTab: L10n.takeReopenTab() ?? .create)
             }

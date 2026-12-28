@@ -102,7 +102,7 @@ def test_no_audio_files_in_the_repository():
 
 def test_ai_notice_before_the_first_cut():
     consent = read("AIConsent.swift")
-    assert "Deepgram" in consent and "Anthropic (Claude)" in consent
+    assert "Deepgram" in consent and "Claude, by Anthropic" in consent
     assert 'PrimaryButton(title: "Agree"' in consent
     submit = read("CutSubmission.swift")
     assert "guard await AIConsentCenter.shared.ensure() else { throw AIConsentError.declined }" in submit
@@ -137,7 +137,7 @@ def test_ai_notice_and_policy_name_exactly_the_ai_services_in_use():
     consent = read("AIConsent.swift")
     policy = (IOS / "Legal" / "privacy_policy.md").read_text()
     for text in (consent, policy):
-        assert "Deepgram" in text and "Anthropic (Claude)" in text
+        assert "Deepgram" in text and "Claude" in text and "Anthropic" in text
         for unused in ("OpenAI", "Gemini", "Google", "ChatGPT", "Whisper"):
             assert unused not in text, unused
     # 27 Dec 2026: zoom_vision, broll_overlay and shop_idea_routes send still pictures to Claude; both texts must say so.

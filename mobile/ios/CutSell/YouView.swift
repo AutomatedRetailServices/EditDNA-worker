@@ -912,6 +912,7 @@ struct AccountPage: View {
 struct PrivacyPage: View {
     let back: () -> Void
     @State private var legal: LegalDocument?
+    @State private var aiDetails = false
     @State private var cleared = false
 
     var body: some View {
@@ -922,8 +923,7 @@ struct PrivacyPage: View {
                 YouRow(title: "Microphone", value: YouStyle.avStatus(.audio), divider: false) { YouStyle.openSettings() }
             }
             YouSection(label: "AI & CONTENT") {
-                YouRow(title: "Cloud & AI processing", value: AIConsentCenter.shared.agreed ? "Allowed" : "Not asked yet", chevron: false,
-                       divider: false)
+                YouRow(title: "Cloud & AI processing", value: AIConsentCenter.shared.agreed ? "Allowed" : "Not asked yet", divider: false) { aiDetails = true }
             }
             YouSection(label: "DATA & RETENTION") {
                 YouRow(title: "Clear local cache", value: cleared ? "Cleared" : "On this iPhone", divider: false) {
@@ -944,6 +944,7 @@ struct PrivacyPage: View {
             .padding(.top, 14)
             .accessibilityIdentifier("termsLink")
         }
+        .sheet(isPresented: $aiDetails) { AIDetailsView() }
         .sheet(item: $legal) { LegalView(document: $0) }
     }
 }

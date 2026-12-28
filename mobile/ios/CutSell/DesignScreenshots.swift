@@ -209,10 +209,9 @@ struct DesignScreenshotRoot: View {
             YouPagesView(start: ["you_account": YouPage.account, "you_prefs": .preferences, "you_plan": .plan,
                                  "you_help": .help][screen] ?? .account)
         case "ai_consent":
-            ZStack(alignment: .bottom) {
-                Color(fixed: 0x0B1020, opacity: 0.45).ignoresSafeArea()
-                AIConsentSheet().padding(20).background(CS.wiPage, in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28))
-            }
+            AIConsentSheet()
+        case "ai_details":
+            AIConsentSheet().sheet(isPresented: .constant(true)) { AIDetailsView() }
         case "welcome":
             WelcomeView()
         case "edits_products":

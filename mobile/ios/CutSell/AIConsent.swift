@@ -1,19 +1,36 @@
 import SwiftUI
 import UIKit
 
-/// Before the first cut is processed, CutSell says which AI services receive the video and asks
-/// for "Agree". Without it nothing is uploaded or processed (App Review 5.1.2).
+/// CutSell says which AI services receive the video and asks for "Agree". Without it nothing is uploaded or
+/// processed (App Review 5.1.2). PO 27 Dec: it is asked once, right after signing in; whoever taps "Not now" is asked
+/// again when they create a video.
 @MainActor
 final class AIConsentCenter: ObservableObject {
     static let shared = AIConsentCenter()
     /// v2 (27 Dec 2026): the first notice said no picture reached Claude; still pictures do. Everybody is asked again.
     static let key = "cutsell.aiConsent.v2"
 
+    /// The notice was already shown when entering the app (whatever the answer was).
+    static let startKey = "cutsell.aiConsent.v2.askedAtStart"
+
     @Published var asking = false
+    @Published private(set) var startPending = AIConsentCenter.asksAtStart(
+        agreed: UserDefaults.standard.bool(forKey: AIConsentCenter.key),
+        askedBefore: UserDefaults.standard.bool(forKey: AIConsentCenter.startKey),
+        environment: ProcessInfo.processInfo.environment)
+    /// The notice is on screen as the app's first page: a cut that asks meanwhile waits for that answer.
+    var startShowing = false
     private var waiting: [CheckedContinuation<Bool, Never>] = []
     private weak var presented: UIViewController?
 
     var agreed: Bool { UserDefaults.standard.bool(forKey: Self.key) }
+
+    /// Once per iPhone. UI probes (launched with CUTSELL_* settings) meet it before their first cut, as before.
+    nonisolated static func asksAtStart(agreed: Bool, askedBefore: Bool, environment: [String: String]) -> Bool {
+        if environment["CUTSELL_CONSENT_START"] == "1" { return true }
+        if environment.keys.contains(where: { $0.hasPrefix("CUTSELL_") }) { return false }
+        return !agreed && !askedBefore
+    }
 
     /// true when the creator agreed (now or before); false if they closed the notice.
     ///
@@ -28,7 +45,7 @@ final class AIConsentCenter: ObservableObject {
             waiting.append(continuation)
             guard !asking else { return }
             asking = true
-            present()
+            if !startShowing { present() }
         }
     }
 
@@ -61,6 +78,9 @@ final class AIConsentCenter: ObservableObject {
     func answer(_ agree: Bool) {
         if agree { UserDefaults.standard.set(true, forKey: Self.key) }
         CutSellDiagnostics.log(agree ? "consent_accepted" : "consent_declined", [:])
+        UserDefaults.standard.set(true, forKey: Self.startKey)
+        startShowing = false
+        if startPending { withAnimation(.easeOut(duration: 0.25)) { startPending = false } }
         asking = false
         presented?.dismiss(animated: true)
         presented = nil
@@ -84,50 +104,105 @@ enum AIConsentError: LocalizedError {
     var errorDescription: String? { "To make a cut, agree to the AI processing notice." }
 }
 
-/// The notice itself (shown once, before the first cut).
+/// The notice (approved by the PO, 27 Dec: Aviso_de_IA_al_principio.png): short, with the whole explanation behind
+/// "See details".
 struct AIConsentSheet: View {
+    var atStart = false
     @ObservedObject var center = AIConsentCenter.shared
-    @State private var legal: LegalDocument?
+    @State private var details = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(L10n.tr("Before your first cut")).font(CS.inter(22, .bold)).foregroundStyle(Color.ink)
-            Text(L10n.tr("To make your cut, CutSell uses these two AI services:"))
-                .font(CS.inter(15)).foregroundStyle(CS.textSecondaryF)
-            VStack(alignment: .leading, spacing: 10) {
-                row("Deepgram", "turns the speech in your video's audio into text.")
-                row("Anthropic (Claude)", "reads that text to pick your best takes and, if you did not pick a product, to suggest one. It also sees a few still pictures: from your video to aim the zooms, from your B-roll to place it, and the screenshot you add in My idea. It never receives the whole video or the audio.")
+        ZStack {
+            ScreenBackground()
+            VStack(alignment: .leading, spacing: 0) {
+                Text(L10n.tr("Selly uses AI to edit your videos"))
+                    .font(CS.inter(31, .bold)).foregroundStyle(CS.wiInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 64).padding(.bottom, 28)
+                VStack(spacing: 12) {
+                    card("mic", "Deepgram", "Turns your voice into text.")
+                    card("text.alignleft", "Claude, by Anthropic", "Reads that text and sees a few still pictures, never the whole video.")
+                }
+                Button(L10n.tr("See details")) { details = true }
+                    .font(CS.inter(15, .bold)).foregroundStyle(CS.cyan)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .padding(.top, 12)
+                    .accessibilityIdentifier("aiConsentDetails")
+                Spacer(minLength: 12)
+                PrimaryButton(title: "Agree", height: 56, cornerRadius: 28, fontSize: 17) { center.answer(true) }
+                    .accessibilityIdentifier("aiConsentAgree")
+                Button(L10n.tr("Not now")) { center.answer(false) }
+                    .font(CS.inter(15, .semibold)).foregroundStyle(CS.wiSecondary)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .padding(.top, 8)
+                    .accessibilityIdentifier("aiConsentNotNow")
             }
-            Text(L10n.tr("No other AI service receives your content. Cloudflare and Amazon Web Services store your videos, and Modal renders your cut."))
-                .font(CS.inter(13)).foregroundStyle(CS.textSecondaryF).fixedSize(horizontal: false, vertical: true)
-            Text(L10n.tr("They receive it only so CutSell can make your cut. CutSell never sells your content. You can delete your cuts or your account at any time."))
-                .font(CS.inter(13)).foregroundStyle(CS.textSecondaryF).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 16) {
-                Button(L10n.tr("Privacy Policy")) { legal = .privacy }.font(CS.inter(13, .semibold)).foregroundStyle(CS.cyan)
-                Button(L10n.tr("Terms of Use")) { legal = .terms }.font(CS.inter(13, .semibold)).foregroundStyle(CS.cyan)
-            }
-            Spacer(minLength: 0)
-            PrimaryButton(title: "Agree", height: 52, cornerRadius: 16, fontSize: 16) { center.answer(true) }
-                .accessibilityIdentifier("aiConsentAgree")
-            Button(L10n.tr("Not now")) { center.answer(false) }
-                .font(CS.inter(14, .semibold)).foregroundStyle(CS.textMutedF)
-                .frame(maxWidth: .infinity)
-                .accessibilityIdentifier("aiConsentNotNow")
+            .padding(.horizontal, 24).padding(.bottom, 16)
         }
-        .padding(24)
-        .background(Color(hex: 0x0A1326).ignoresSafeArea())
         .presentationDetents([.large])
         .interactiveDismissDisabled()
         .appColorScheme()
-        .sheet(item: $legal) { LegalView(document: $0) }
+        .sheet(isPresented: $details) { AIDetailsView() }
+        .onAppear { if atStart { center.startShowing = true; CutSellDiagnostics.log("consent_shown", ["where": "start"]) } }
         .accessibilityIdentifier("aiConsentSheet")
     }
 
-    private func row(_ name: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Circle().fill(CS.cyan).frame(width: 6, height: 6).padding(.top, 7)
-            (Text(L10n.tr(name)).bold().foregroundColor(Color.ink) + Text(verbatim: " — " + L10n.tr(text)).foregroundColor(CS.textSecondaryF))
-                .font(CS.inter(14)).fixedSize(horizontal: false, vertical: true)
+    private func card(_ icon: String, _ name: String, _ text: String) -> some View {
+        HStack(alignment: .center, spacing: 16) {
+            Image(systemName: icon).font(.system(size: 22, weight: .regular)).foregroundStyle(CS.cyan).frame(width: 28)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L10n.tr(name)).font(CS.inter(16, .bold)).foregroundStyle(CS.wiInk)
+                Text(L10n.tr(text)).font(CS.inter(14)).foregroundStyle(CS.wiSecondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, minHeight: 86)
+        .background(CS.wiPage, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .shadow(color: Color(fixed: 0x1A2650, opacity: 0.07), radius: 7, y: 4)
+    }
+}
+
+/// The whole explanation: from the notice and from Profile → Privacy & Data.
+struct AIDetailsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var legal: LegalDocument?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(L10n.tr("How we use AI")).font(CS.inter(23, .bold)).foregroundStyle(CS.wiInk)
+                    part("Deepgram", "Turns the speech in your video into text.")
+                    part("Claude, by Anthropic", "Reads that text to pick your best takes and to suggest a product if you did not pick one. It sees a few still pictures: from your video to aim the zooms, from your B-roll to place it, and the screenshot you add in My idea. It never receives the whole video or the audio.")
+                    part("Where your videos are", "Cloudflare and Amazon Web Services store them. Modal renders your cut. No other AI service receives your content.")
+                    part("Your content is yours", "We never sell it. You can delete your cuts or your account at any time.")
+                    HStack(spacing: 20) {
+                        Button(L10n.tr("Privacy Policy")) { legal = .privacy }
+                        Button(L10n.tr("Terms of Use")) { legal = .terms }
+                    }
+                    .font(CS.inter(14, .bold)).foregroundStyle(CS.cyan)
+                    .padding(.top, 4)
+                }
+                .padding(24).padding(.top, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            PrimaryButton(title: "Done", height: 56, cornerRadius: 28, fontSize: 17) { dismiss() }
+                .padding(.horizontal, 20).padding(.vertical, 12)
+                .accessibilityIdentifier("aiDetailsDone")
+        }
+        .background(CS.wiPage.ignoresSafeArea())
+        .presentationDetents([.fraction(0.8), .large])
+        .presentationDragIndicator(.visible)
+        .appColorScheme()
+        .sheet(item: $legal) { LegalView(document: $0) }
+        .accessibilityIdentifier("aiDetails")
+    }
+
+    private func part(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(L10n.tr(title)).font(CS.inter(15, .bold)).foregroundStyle(CS.wiInk)
+            Text(L10n.tr(text)).font(CS.inter(14)).foregroundStyle(CS.wiSecondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

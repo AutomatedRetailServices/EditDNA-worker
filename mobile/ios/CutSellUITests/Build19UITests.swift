@@ -134,7 +134,7 @@ final class Build19UITests: XCTestCase {
                 break
             }
             if element("readyReviewButton").exists { ready = true; break }
-            if app.buttons["Agree"].exists && app.staticTexts["Before your first cut"].exists {
+            if app.buttons["Agree"].exists && app.staticTexts["Selly uses AI to edit your videos"].exists {
                 log("\(name): AI notice appeared late; Agree")
                 app.buttons["Agree"].tap()
             }
