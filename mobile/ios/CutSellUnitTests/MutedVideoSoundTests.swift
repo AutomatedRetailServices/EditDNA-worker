@@ -6,6 +6,11 @@ import XCTest
 /// really mix: a voice, a music file and nothing else, with the video's own sound on, off, and off clip by clip.
 @MainActor
 final class MutedVideoSoundTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        executionTimeAllowance = 240            // GitHub's slow Macs take 20 s just to make the test video
+    }
+
     private func tone(_ seconds: Double) throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("added-\(UUID().uuidString).m4a")
         let settings: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100.0, AVNumberOfChannelsKey: 1]
