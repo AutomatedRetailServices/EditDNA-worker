@@ -26,6 +26,8 @@ struct CreateFlowView: View {
     @State private var newVideo: NewVideoKind?
     /// Home v3 · "Edit it myself": the gallery picks one video that goes to the editor as it is (free).
     @State private var editMyself = false
+    /// Voiceover (28 Dec): several clips straight to the editor, where she records her voice.
+    @State private var voiceover = false
     /// Selly Editor: the video tapped in the gallery, already open in the editor (over the same screen).
     @State private var quickProject: Project?
     /// Upload on the camera with "+ B-roll" on: the gallery offers photos too.
@@ -82,6 +84,7 @@ struct CreateFlowView: View {
                 onGreenScreen: { upload in greenScreenCamera = GreenScreenLaunch(upload: upload) },
                 onNewVideo: openNewVideo,
                 onEditMyself: { newVideo = nil; editMyself = true; galleryMode = .single; showingGallery = true },
+                onVoiceover: { newVideo = nil; editMyself = false; galleryPhotos = false; voiceover = true; galleryMode = .combine; showingGallery = true },
                 onSplit: { ask(.record) { CreateMenuState.shared.cloneNext = true; newVideo = nil; editMyself = false; galleryMode = .single; showingCamera = true } }
             )
             .onChange(of: router.pending) { _, destination in openFromGuide(destination) }
@@ -224,10 +227,11 @@ struct CreateFlowView: View {
         // Build 24: the gallery is presented from an item that carries the mode, so the Bulk / Combine chip
         // that opened it always wins (with isPresented the cover could read a stale galleryMode → Single).
         .fullScreenCover(item: Binding(
-            get: { showingGallery ? GalleryRoute(mode: galleryMode, kind: newVideo, editMyself: editMyself, photos: galleryPhotos) : nil },
+            get: { showingGallery ? GalleryRoute(mode: galleryMode, kind: newVideo, editMyself: editMyself, photos: galleryPhotos, voiceover: voiceover) : nil },
             set: { if $0 == nil { showingGallery = false } }
         ), onDismiss: {
             quickProject = nil
+            voiceover = false
             if let next = jobAfterGallery { jobAfterGallery = nil; launch(next) } else { leaveTool() }
         }) { route in
             galleryCover(route)
@@ -344,6 +348,12 @@ struct CreateFlowView: View {
             NavigationStack { DraftEditorView(project: quickProject) }
                 .environmentObject(appState)
                 .transition(.opacity)
+        } else if route.voiceover {
+            GalleryPickerView(
+                onCancel: { showingGallery = false }, onCreate: { _, _, _, _ in }, initialMode: .combine,
+                pickTitle: VoiceoverMath.nextTitle, pickLimit: CreateLimits.maxClips, allowedModes: [.combine],
+                onOpenMany: { assets, say in await openForVoice(assets, say: say) }, heading: "Voiceover"
+            )
         } else if route.editMyself {
             GalleryPickerView(
                 onCancel: { showingGallery = false }, onCreate: { _, _, _, _ in },
@@ -382,8 +392,16 @@ struct CreateFlowView: View {
 
     /// Selly Editor: one tap on a video opens it in the editor; it uploads behind (LocalFirst).
     private func openInEditor(_ asset: PHAsset, say: @escaping @MainActor (String) -> Void) async -> GalleryQuickResult {
+        await openEditor { try await LocalFirst.shared.open(asset, appState: appState, say: say) }
+    }
+
+    private func openForVoice(_ assets: [PHAsset], say: @escaping @MainActor (String) -> Void) async -> GalleryQuickResult {
+        await openEditor { try await LocalFirst.shared.open(assets, voiceover: true, appState: appState, say: say) }
+    }
+
+    private func openEditor(_ make: () async throws -> Project) async -> GalleryQuickResult {
         do {
-            let project = try await LocalFirst.shared.open(asset, appState: appState, say: say)
+            let project = try await make()
             if showingGallery { withAnimation(.easeOut(duration: 0.2)) { quickProject = project } }
             return .opened
         } catch GalleryExport.Failure.unsupported {
@@ -961,7 +979,8 @@ struct GalleryRoute: Identifiable {
     var editMyself = false
     /// B-roll: photos too.
     var photos = false
+    var voiceover = false
     /// The create-video flow (v6). Not Bulk (separate videos) or "Edit it myself".
-    var isFlow: Bool { !editMyself && mode != .bulk }
-    var id: String { mode.rawValue + (kind?.rawValue ?? "") + (editMyself ? "-edit" : "") + (photos ? "-photos" : "") }
+    var isFlow: Bool { !editMyself && !voiceover && mode != .bulk }
+    var id: String { mode.rawValue + (kind?.rawValue ?? "") + (editMyself ? "-edit" : "") + (photos ? "-photos" : "") + (voiceover ? "-voice" : "") }
 }

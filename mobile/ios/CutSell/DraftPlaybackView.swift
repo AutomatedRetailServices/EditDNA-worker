@@ -765,6 +765,23 @@ final class DraftPlaybackController: ObservableObject {
         }
     }
 
+    /// Voiceover: the video runs without sound while she records, so the microphone hears only her. It does not touch
+    /// the audio session (that one belongs to the recording).
+    func playSilently(from seconds: Double) {
+        guard isReady else { return }
+        player.isMuted = true
+        guard seconds < duration - 0.05 else { return }      // more voice than video: the last picture stays
+        seek(to: seconds)
+        player.play()
+        isPlaying = true
+    }
+
+    func stopSilentPlay() {
+        guard player.isMuted else { return }
+        if isPlaying { pause() }
+        player.isMuted = false
+    }
+
     func pause() {
         player.pause()
         isPlaying = false

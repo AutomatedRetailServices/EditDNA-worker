@@ -948,6 +948,9 @@ struct TimelineV4: View {
                         .offset(x: label.x, y: 5)
                 }
             }
+            if model.needsFirstVoice {
+                RecordYourVoicePill(action: onAddVoice).offset(x: max(Self.cursorX + 4, x(0) + 4))
+            }
             // "+" only when the row already has a voice: right after the last one and its label.
             if let lastEnd {
                 let labelEnd = labels.map { $0.x + $0.width }.max() ?? 0

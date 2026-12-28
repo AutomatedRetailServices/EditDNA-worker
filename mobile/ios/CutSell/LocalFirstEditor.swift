@@ -38,6 +38,21 @@ enum LocalDraft {
         ])])
     }
 
+    /// Voiceover: her other clips after the first one, each its own source (`broll_sources`, the same way "Add a video"
+    /// puts one in the editor), all with their sound off so only her voice is heard.
+    @MainActor
+    static func adding(_ clips: [(id: String, uri: String, name: String, duration: Double)], to base: DraftSnapshot) -> DraftSnapshot {
+        guard var object = base.draft.objectValue else { return base }
+        for clip in clips {
+            DraftEditorViewModel.insertBroll(&object, id: clip.id, source: [
+                "source_asset_id": .string("src_\(clip.id)"), "original_name": .string(clip.name),
+                "uri": .string(clip.uri), "duration_sec": .number(clip.duration),
+            ], length: clip.duration, at: .infinity)
+        }
+        object["video_volume"] = .number(0)
+        return DraftSnapshot(projectID: base.projectID, userID: base.userID, revision: base.revision, draft: .object(object), sources: base.sources)
+    }
+
     /// Her edits (`local`, made from `base`) on top of the server's draft: only what she changed; everything else is
     /// the server's. The clips never run past the length the server measured.
     static func merge(local: JSONValue, base: JSONValue, server: JSONValue) -> JSONValue {
@@ -72,8 +87,13 @@ final class LocalFirst: ObservableObject {
     }
 
     private struct Entry {
+        /// What the server will make (one clip): her edits are compared with it.
         let base: DraftSnapshot
+        /// What the editor opens (Voiceover: with all her clips).
+        let opened: DraftSnapshot
         let file: URL
+        /// Voiceover: the clips after the first one.
+        var others: [URL] = []
         let duration: Double
         let session: CutSellSession
         /// Kept while there is something to save, also when she leaves the editor.
@@ -83,37 +103,55 @@ final class LocalFirst: ObservableObject {
     @Published private(set) var statuses: [String: Status] = [:]
     private var entries: [String: Entry] = [:]
 
-    func snapshot(_ projectID: String) -> DraftSnapshot? { entries[projectID]?.base }
+    func snapshot(_ projectID: String) -> DraftSnapshot? { entries[projectID]?.opened }
     func model(_ projectID: String) -> DraftEditorViewModel? { entries[projectID]?.model }
     func isOpen(_ projectID: String) -> Bool { entries[projectID] != nil }
     func attach(_ model: DraftEditorViewModel) { entries[model.project.projectID]?.model = model }
 
     /// The video from Photos, its project, and the editor can open. Only this waits (a moment; longer if it is in iCloud).
     func open(_ asset: PHAsset, appState: AppState, say: @escaping @MainActor (String) -> Void) async throws -> Project {
+        try await open([asset], voiceover: false, appState: appState, say: say)
+    }
+
+    /// Voiceover: several clips, in her order.
+    func open(_ assets: [PHAsset], voiceover: Bool, appState: AppState, say: @escaping @MainActor (String) -> Void) async throws -> Project {
         guard let session = appState.session else { throw UploadFlowError.notSignedIn }
         guard await AIConsentCenter.shared.ensure() else { throw AIConsentError.declined }
         let began = Date()
-        let video = try await GalleryExport.export(asset, name: nil, progress: { part in
-            Task { @MainActor in say("Downloading from iCloud · \(Int(part * 100)) %") }
-        })
-        say("Opening the editor…")
-        let measured = (try? await AVURLAsset(url: video.url).load(.duration).seconds) ?? 0
-        let duration = ((measured.isFinite && measured > 0 ? measured : video.duration) * 1000).rounded() / 1000
-        let project = try await Retry.run("project") { try await appState.createProject(title: CreateFlowView.cutTitle([video])) }
+        var videos: [(video: LocalVideo, duration: Double)] = []
+        for asset in assets {
+            let video = try await GalleryExport.export(asset, name: nil, progress: { part in
+                Task { @MainActor in say("Downloading from iCloud · \(Int(part * 100)) %") }
+            })
+            say("Opening the editor…")
+            let measured = (try? await AVURLAsset(url: video.url).load(.duration).seconds) ?? 0
+            videos.append((video, ((measured.isFinite && measured > 0 ? measured : video.duration) * 1000).rounded() / 1000))
+        }
+        guard let (video, duration) = videos.first else { throw UploadFlowError.notSignedIn }
+        let project = try await Retry.run("project") { try await appState.createProject(title: CreateFlowView.cutTitle(videos.map(\.video))) }
         let id = project.projectID
         ActiveUploads.shared.insert(id)
         let start: MultipartStartResponse
+        var others: [(id: String, uri: String, name: String, duration: Double)] = []
         do {
             start = try await MultipartUploadManager.shared.begin(fileURL: video.url, projectID: id, session: session, contentType: "video/quicktime")
+            for (other, length) in videos.dropFirst() {
+                let begun = try await MultipartUploadManager.shared.begin(fileURL: other.url, projectID: id, session: session, contentType: "video/quicktime")
+                await SourceVideoCache.shared.store(fileURL: other.url, uri: begun.sourceURI)
+                others.append(("broll_\(UUID().uuidString.prefix(8).lowercased())", begun.sourceURI, other.url.lastPathComponent, length))
+            }
         } catch {
             ActiveUploads.shared.remove(id)
             throw error
         }
         await SourceVideoCache.shared.store(fileURL: video.url, uri: start.sourceURI)
-        entries[id] = Entry(base: LocalDraft.snapshot(projectID: id, userID: session.userID, uri: start.sourceURI, file: video.url, duration: duration),
-                            file: video.url, duration: duration, session: session)
+        let base = LocalDraft.snapshot(projectID: id, userID: session.userID, uri: start.sourceURI, file: video.url, duration: duration)
+        if voiceover { VoiceoverProjects.add(id) }
+        entries[id] = Entry(base: base, opened: voiceover ? LocalDraft.adding(others, to: base) : base,
+                            file: video.url, others: videos.dropFirst().map(\.video.url), duration: duration, session: session)
         statuses[id] = Status()
-        CutSellDiagnostics.log("local_editor_open", ["seconds": String(format: "%.1f", Date().timeIntervalSince(began))])
+        CutSellDiagnostics.log("local_editor_open", ["seconds": String(format: "%.1f", Date().timeIntervalSince(began)),
+                                                     "clips": String(videos.count), "voiceover": voiceover ? "yes" : "no"])
         Task { if let image = await CutTracker.firstFrame(of: video.url) { ThumbnailStore.shared.save(image, for: id) } }
         Task { await send(id) }
         return project
@@ -132,10 +170,16 @@ final class LocalFirst: ObservableObject {
         time.begin()
         defer { time.end() }
         do {
-            let uri = try await persist(id) {
-                try await MultipartUploadManager.shared.upload(
-                    fileURL: entry.file, projectID: id, session: entry.session, contentType: "video/quicktime",
-                    progress: { part in Task { @MainActor in LocalFirst.shared.uploaded(id, part) } }).sourceURI
+            let files = [entry.file] + entry.others
+            let sizes = files.map { Double(((try? FileManager.default.attributesOfItem(atPath: $0.path))?[.size] as? NSNumber)?.int64Value ?? 1) }
+            var uri = ""
+            for (index, file) in files.enumerated() {
+                let sent = try await persist(id) {
+                    try await MultipartUploadManager.shared.upload(
+                        fileURL: file, projectID: id, session: entry.session, contentType: "video/quicktime",
+                        progress: { part in Task { @MainActor in LocalFirst.shared.uploaded(id, Self.whole(sizes, sent: index, part: part)) } }).sourceURI
+                }
+                if index == 0 { uri = sent }
             }
             let body = CutSubmitter.CloneJobBody(
                 project_id: id, user_id: entry.session.userID,
@@ -153,7 +197,7 @@ final class LocalFirst: ObservableObject {
             entries[id] = nil
             statuses[id] = nil
             ActiveUploads.shared.remove(id)
-            await MultipartUploadManager.shared.finished(fileURL: entry.file, projectID: id)
+            for file in files { await MultipartUploadManager.shared.finished(fileURL: file, projectID: id) }
             AppStateBridge.markReady?(id)
             try? await AppStateBridge.refreshProjects?()
             CutSellDiagnostics.log("local_editor_saved", [:])
@@ -163,6 +207,13 @@ final class LocalFirst: ObservableObject {
             statuses[id]?.waiting = false
             statuses[id]?.failed = true
         }
+    }
+
+    /// How much of all her clips is up: `sent` whole files and a part of the next one.
+    nonisolated static func whole(_ sizes: [Double], sent: Int, part: Double) -> Double {
+        let total = sizes.reduce(0, +)
+        guard total > 0, sizes.indices.contains(sent) else { return 0 }
+        return min(1, (sizes.prefix(sent).reduce(0, +) + sizes[sent] * max(0, min(1, part))) / total)
     }
 
     private func uploaded(_ id: String, _ part: Double) {

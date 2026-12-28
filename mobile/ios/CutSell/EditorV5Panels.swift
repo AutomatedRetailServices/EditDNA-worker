@@ -861,9 +861,13 @@ struct VoiceOverSheetV5: View {
     /// "Record again": the voice-over this take replaces.
     let replacing: String?
     @Binding var countdown: Int?
+    /// Voiceover: the video follows the recording (play from here; nil = stop).
+    var onFollow: ((Double?) -> Void)? = nil
     let onDone: (DraftEditorViewModel.RecordedVoiceOverOutcome) -> Void
     let onCancel: () -> Void
 
+    /// Where this voice goes: the cursor when the first take began (the video moves it while she records).
+    @State private var startedAt: Double?
     @StateObject private var listener = TakePlayer()
     @State private var step: VoiceSheetStep = .record
     @State private var samples: [Float] = []
@@ -895,7 +899,16 @@ struct VoiceOverSheetV5: View {
             if let url = takeURL { samples = await Waveform.samples(url: url, count: 60) } else { samples = [] }
         }
         .onAppear { if recorder.recordedURL != nil { step = .review } }
-        .onDisappear { listener.stop() }
+        .onChange(of: isRecording && !recorder.isPaused) { _, running in
+            if running {
+                let from = startedAt ?? replacing.flatMap { id in model.voiceClips.first { $0.id == id }?.start } ?? start
+                startedAt = from
+                onFollow?(from + recorder.elapsed)
+            } else {
+                onFollow?(nil)
+            }
+        }
+        .onDisappear { listener.stop(); onFollow?(nil) }
         .accessibilityElement(children: .contain)       // its buttons keep their own names (VoiceOver, UI tests)
         .accessibilityIdentifier(step == .record ? "voiceRecordSheet" : "voiceReviewSheet")
     }
@@ -1101,7 +1114,7 @@ struct VoiceOverSheetV5: View {
         saving = true
         var upload = url
         if enhance, let better = await VoiceEnhancer.enhance(url) { upload = better }
-        let outcome = await model.addRecordedVoiceOver(fileURL: upload, at: start, enhanced: enhance, replacing: replacing)
+        let outcome = await model.addRecordedVoiceOver(fileURL: upload, at: startedAt ?? start, enhanced: enhance, replacing: replacing)
         saving = false
         if upload != url { try? FileManager.default.removeItem(at: upload) }
         if outcome != .failed {

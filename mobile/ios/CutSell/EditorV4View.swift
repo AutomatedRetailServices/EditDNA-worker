@@ -226,7 +226,10 @@ struct EditorV4View: View {
                     .onTapGesture { requestCloseVoiceSheet() }
                     .accessibilityIdentifier("voiceSheetOutside")
                 VoiceOverSheetV5(model: model, recorder: recorder, start: playback.currentTime, replacing: recordAgainID,
-                                 countdown: $ui.countdown) { outcome in
+                                 countdown: $ui.countdown,
+                                 onFollow: model.isVoiceover ? { from in
+                                     if let from { playback.playSilently(from: from) } else { playback.stopSilentPlay() }
+                                 } : nil) { outcome in
                     panel = .none
                     let replaced = recordAgainID != nil
                     recordAgainID = nil
@@ -1596,7 +1599,10 @@ struct EditorV4View: View {
                         model: model, playback: playback, selection: $ui.selection,
                         pixelsPerSecond: $ui.pixelsPerSecond,
                         onAddVideo: { playback.pause(); sheet = .brollGallery },
-                        onAddVoice: { openVoiceOver() },
+                        onAddVoice: {
+                            if model.needsFirstVoice { playback.seek(to: 0) }     // the whole video from its start
+                            openVoiceOver()
+                        },
                         onAddOverlay: { openOverlayPanel() },
                         onToggleVideoSound: { toggleVideoSound() },
                         compact: card != nil
@@ -1605,7 +1611,16 @@ struct EditorV4View: View {
                     // Under the timeline, above the toolbar (never over the rows).
                     // Its own redraw, like the timeline: it opens even if the column around it does not redraw.
                     live {
-                        if let card { cardView(card).padding(.vertical, 8) }
+                        if let card {
+                            cardView(card).padding(.vertical, 8)
+                        } else if let missing = model.voiceoverMissing {
+                            VoiceoverMissingBar(seconds: missing) {
+                                playback.pause()
+                                playback.seek(to: model.timelineDuration)
+                                sheet = .brollGallery
+                            }
+                            .padding(.vertical, 8)
+                        }
                     }
                 }
                 if case .style = panel {} else { Spacer(minLength: 0) }

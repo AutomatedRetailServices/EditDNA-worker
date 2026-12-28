@@ -15,7 +15,6 @@ struct AllToolsView: View {
     let selectTab: (MainTab) -> Void
     @ObservedObject private var menu = CreateMenuState.shared
     @State private var showKit = false
-    @State private var voiceOverSoon = false
     @State private var newVideoMenu = false
 
     enum Tool: String, CaseIterable, Identifiable {
@@ -97,7 +96,7 @@ struct AllToolsView: View {
                     .padding(.top, 6).padding(.bottom, 16)
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 18), GridItem(.flexible(), spacing: 18)], spacing: 18) {
                         ForEach(Self.matching(search)) { tool in
-                            ToolCard(title: tool.title, icon: tool.icon, night: night, soon: tool == .voiceover) { open(tool) }
+                            ToolCard(title: tool.title, icon: tool.icon, night: night) { open(tool) }
                                 .accessibilityIdentifier("tool_\(tool.rawValue)")
                         }
                     }
@@ -135,11 +134,6 @@ struct AllToolsView: View {
             }
         }
         .fullScreenCover(isPresented: $showKit) { MyKitPage(back: { showKit = false }) }
-        .alert(L10n.tr("Voiceover"), isPresented: $voiceOverSoon) {
-            Button(L10n.tr("OK"), role: .cancel) {}
-        } message: {
-            Text(L10n.tr("Coming soon. For now you can record a voice over inside the editor of any cut."))
-        }
     }
 
     private func open(_ tool: Tool) {
@@ -147,7 +141,7 @@ struct AllToolsView: View {
         switch tool {
         case .edits: selectTab(.edits)
         case .myKit: showKit = true
-        case .voiceover: voiceOverSoon = true
+        case .voiceover: launch(.voiceover)
         case .batchPlan: searching = false; selectTab(.batch)
         case .cleanCut: searching = false; newVideoMenu = true        // the same "New video" sheet as Home
         case .broll: launch(.newVideo(.broll))                        // the product, then the camera

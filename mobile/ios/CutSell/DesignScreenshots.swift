@@ -259,6 +259,12 @@ struct DesignScreenshotRoot: View {
             PerfProbeScreen()
         case "editor_v4_base":
             SampleEditor(state: EditorPreviewState())
+        case "voiceover_gallery":
+            GalleryPickerView(onCancel: {}, onCreate: { _, _, _, _ in }, preview: GalleryPreview(durations: Self.durations, mode: .combine, selected: [0, 2, 4, 7]),
+                              pickTitle: VoiceoverMath.nextTitle, allowedModes: [.combine], onOpenMany: { _, _ in .opened }, heading: "Voiceover")
+        case "voiceover_editor", "voiceover_short":
+            let _ = (VoiceoverProjects.sample = true)
+            SampleEditor(state: EditorPreviewState(), voiceSeconds: screen == "voiceover_short" ? 45.6 : nil)
         case "editor_v4_caption_edit":
             SampleEditor(state: EditorPreviewState(panel: .captions("c1")), preset: "highlight_green")
         case "editor_v4_vo_record":
@@ -713,6 +719,8 @@ private struct SampleEditor: View {
     var videoOverlay = false
     var heavy = false
     var pushed = false
+    /// Voiceover: a voice this long from 0:00 (nil = none).
+    var voiceSeconds: Double? = nil
     @StateObject private var holder = SampleEditorHolder()
     @State private var path: [String] = []
 
@@ -743,7 +751,7 @@ private struct SampleEditor: View {
 
     private func build() {
         holder.build(preset: preset, font: font, overlays: overlays, voice: voice,
-                     pictureURL: videoOverlay || heavy ? Self.samplePicture() : nil, heavy: heavy)
+                     pictureURL: videoOverlay || heavy ? Self.samplePicture() : nil, heavy: heavy, voiceSeconds: voiceSeconds)
     }
 
     /// A drawn picture (no user media) written to a file, used as the overlay's picture on the timeline.
@@ -776,7 +784,7 @@ private final class SampleEditorHolder: ObservableObject {
     let project = Project(projectID: "sample", userID: "sample", title: "Untitled Cut", state: "draft_ready",
                           latestJobID: nil, sourceCount: 1, updatedAt: nil, createdAt: "2026-10-13T08:00:00+00:00")
 
-    func build(preset: String, font: String, overlays: Bool, voice: Bool = false, pictureURL: URL? = nil, heavy: Bool = false) {
+    func build(preset: String, font: String, overlays: Bool, voice: Bool = false, pictureURL: URL? = nil, heavy: Bool = false, voiceSeconds: Double? = nil) {
         guard model == nil else { return }
         let model = DraftEditorViewModel(project: project, session: CutSellSession(userID: "sample", accessToken: "sample"))
         let clips: [JSONValue] = [
@@ -812,6 +820,10 @@ private final class SampleEditorHolder: ObservableObject {
         if voice {
             object["audio_clips"] = .array([.object(["audio_id": .string("vo1"), "kind": .string("voice"), "asset_id": .string("a1"),
                                                      "start": .number(0.4), "source_in": .number(0), "source_out": .number(8)])])
+        }
+        if let voiceSeconds {
+            object["audio_clips"] = .array([.object(["audio_id": .string("vo1"), "kind": .string("voice"), "asset_id": .string("a1"),
+                                                     "start": .number(0), "source_in": .number(0), "source_out": .number(voiceSeconds)])])
         }
         if heavy {
             func key(_ i: Int, _ t: Double, _ scale: Double, ai: Bool) -> JSONValue {

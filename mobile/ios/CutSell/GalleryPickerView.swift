@@ -342,6 +342,11 @@ struct GalleryPickerView: View {
     /// Selly Editor: one tap on a video opens it, no button.
     var onQuick: ((PHAsset, @escaping @MainActor (String) -> Void) async -> GalleryQuickResult)? = nil
 
+    /// Voiceover: "Next" opens every picked clip in the editor, in her order.
+    var onOpenMany: (([PHAsset], @escaping @MainActor (String) -> Void) async -> GalleryQuickResult)? = nil
+    /// Another title than "Recents" (Voiceover).
+    var heading = "Recents"
+
     @StateObject private var library = GalleryLibrary()
     @State private var mode: CreateMode = .single
     @State private var selection: [String] = []
@@ -445,7 +450,7 @@ struct GalleryPickerView: View {
     private var grid: some View {
         VStack(spacing: 0) {
             ZStack {
-                Text(L10n.tr("Recents"))
+                Text(L10n.tr(heading))
                     .font(CS.inter(22, .semibold))
                     .foregroundStyle(Color.ink)
                 HStack {
@@ -505,6 +510,9 @@ struct GalleryPickerView: View {
 
             if onQuick != nil { quickPanel } else if isFlow { flowPanel } else { bottomPanel }
         }
+        .alert(L10n.tr("CutSell"), isPresented: Binding(get: { quickMessage != nil }, set: { if !$0 { quickMessage = nil } })) {
+            Button(L10n.tr("OK"), role: .cancel) {}
+        } message: { Text(L10n.tr(quickMessage ?? "")) }
     }
 
     private var quickPanel: some View {
@@ -518,9 +526,6 @@ struct GalleryPickerView: View {
             Rectangle().fill(.white).shadow(color: Color(fixed: 0x0B1020, opacity: 0.08), radius: 11, y: -8).ignoresSafeArea(edges: .bottom)
         }
         .accessibilityIdentifier("galleryQuick")
-        .alert(L10n.tr("CutSell"), isPresented: Binding(get: { quickMessage != nil }, set: { if !$0 { quickMessage = nil } })) {
-            Button(L10n.tr("OK"), role: .cancel) {}
-        } message: { Text(L10n.tr(quickMessage ?? "")) }
     }
 
     private func openQuick(_ asset: PHAsset, _ open: @escaping (PHAsset, @escaping @MainActor (String) -> Void) async -> GalleryQuickResult) {
@@ -534,6 +539,20 @@ struct GalleryPickerView: View {
             case .opened: break
             case .problem(let value): problem = value; selection = []
             case .message(let text): quickMessage = text; selection = []
+            }
+        }
+    }
+
+    private func openMany(_ clips: [PHAsset]) {
+        guard quickText == nil, let onOpenMany, !clips.isEmpty else { return }
+        quickText = "Opening the editor…"
+        Task { @MainActor in
+            let result = await onOpenMany(clips, { quickText = $0 })
+            quickText = nil
+            switch result {                                  // what she picked stays picked
+            case .opened: break
+            case .problem(let value): problem = value
+            case .message(let text): quickMessage = text
             }
         }
     }
@@ -611,7 +630,7 @@ struct GalleryPickerView: View {
 
     private var bottomPanel: some View {
         VStack(spacing: 0) {
-            Text(L10n.tr(mode.selectedText(selection.count)))
+            Text(L10n.tr(onOpenMany != nil ? "Tap your clips in the order you want." : mode.selectedText(selection.count)))
                 .font(CS.inter(14))
                 .foregroundStyle(CS.textCaption)
                 .padding(.top, 16)
@@ -626,9 +645,11 @@ struct GalleryPickerView: View {
                     .foregroundStyle(CS.textSecondary)
                     .padding(.top, allowedModes.count > 1 ? 14 : 4)
             }
-            PrimaryButton(title: pickTitle?(selection.count) ?? mode.ctaTitle(max(selection.count, mode == .single ? 1 : selection.count)),
-                          isEnabled: selection.count >= max(1, minPick)) {
-                if pickTitle != nil {
+            PrimaryButton(title: quickText ?? pickTitle?(selection.count) ?? mode.ctaTitle(max(selection.count, mode == .single ? 1 : selection.count)),
+                          isEnabled: quickText == nil && selection.count >= max(1, minPick)) {
+                if onOpenMany != nil {
+                    openMany(chosen)
+                } else if pickTitle != nil {
                     let chosen = selection.compactMap { id in library.assets.first { $0.localIdentifier == id } }
                     onCreate(mode, chosen, StyleChoice(), [])
                 } else {
@@ -686,6 +707,7 @@ struct GalleryPickerView: View {
 
     private func toggle(_ asset: PHAsset) {
         if let onQuick { openQuick(asset, onQuick); return }
+        guard quickText == nil else { return }               // Voiceover: opening
         let id = asset.localIdentifier
         if let index = selection.firstIndex(of: id) {
             selection.remove(at: index)

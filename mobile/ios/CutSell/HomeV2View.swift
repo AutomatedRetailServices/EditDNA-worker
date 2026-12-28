@@ -728,9 +728,8 @@ enum CreateWithMode: String, CaseIterable, Identifiable {
 
     var tag: String? {
         switch self {
-        // v9 (3 Dec, ADHD review): only two tags that mean something -- NEW and BETA; Voiceover says SOON (dimmed card).
+        // v9 (3 Dec, ADHD review): only two tags that mean something -- NEW and BETA; Voiceover works since 28 Dec.
         case .salesMix, .greenScreen: return "NEW"
-        case .voiceover: return "SOON"
         case .clon: return "NEW"
         default: return nil
         }
@@ -815,7 +814,7 @@ final class CreateMenuState: ObservableObject {
     /// 24 Dec (PO): a tool opens straight away from Tools (no second home in between); leaving it goes back to Tools.
     @Published var toolPick: ToolLaunch?
     var cameFromTools = false
-    enum ToolLaunch: Equatable { case newVideo(NewVideoKind), greenScreen, split }
+    enum ToolLaunch: Equatable { case newVideo(NewVideoKind), greenScreen, split, voiceover }
 
     /// A job made in Batch (or Plan): Home shows its start screen behind Selly and uploads it.
     func start(_ job: CreateJob) {
@@ -849,6 +848,7 @@ struct HomeV2View: View {
     /// Home v3 (PO 22 Dec): the "New video" sheet's three cards, and "Edit it myself" (free, nothing cut).
     var onNewVideo: (NewVideoKind) -> Void = { _ in }
     var onEditMyself: () -> Void = {}
+    var onVoiceover: () -> Void = {}
     var onSplit: () -> Void = {}
     /// Design screenshots: the sheet already open.
     var newVideoOpen = false
@@ -857,7 +857,6 @@ struct HomeV2View: View {
     @ObservedObject private var menu = CreateMenuState.shared
     @ObservedObject private var account = AccountProfile.shared
     @EnvironmentObject private var appState: AppState
-    @State private var voiceOverSoon = false
     private var modeChosen: Bool { menu.modeChosen }
     /// 2 Dec (PO): while no mode is picked, Home plays a little show (see `runIdleShow`).
     @State private var idle: IdleStep = .sellyIntro
@@ -880,7 +879,7 @@ struct HomeV2View: View {
     /// The modes started from the + (Camera / Photos); the others keep their own start button.
     private var usesPlus: Bool {
         guard modeChosen else { return true }
-        return [.create, .broll, .greenScreen, .clon, .voiceover].contains(menu.mode)
+        return [.create, .broll, .greenScreen, .clon].contains(menu.mode)
     }
     /// The cart's bubble ("Hey <name>!" / "What are we selling today?") while no mode is picked.
     private var showsCart: Bool { cartURLs != nil && !modeChosen }
@@ -962,6 +961,7 @@ struct HomeV2View: View {
                 case .newVideo(let kind): menu.mode = kind == .broll ? .broll : .create; onNewVideo(kind)
                 case .greenScreen: menu.mode = .greenScreen; onGreenScreen(false)
                 case .split: menu.mode = .clon; onSplit()
+                case .voiceover: menu.mode = .voiceover; onVoiceover()
                 }
             }
         }
@@ -979,11 +979,6 @@ struct HomeV2View: View {
             }
             .presentationDetents([.large])              // 7 Dec (PO): back to the cards
             .presentationDragIndicator(.visible)
-        }
-        .alert(L10n.tr("Voiceover"), isPresented: $voiceOverSoon) {
-            Button(L10n.tr("OK"), role: .cancel) {}
-        } message: {
-            Text(L10n.tr("Coming soon. For now you can record a voice over inside the editor of any cut."))
         }
     }
 
@@ -1228,7 +1223,7 @@ struct HomeV2View: View {
         case .shopBoard:
             startButton("Make a board", id: "homeMakeBoard", action: onShopBoard)
         case .voiceover:
-            cameraButtons(record: { voiceOverSoon = true }, upload: { voiceOverSoon = true })
+            startButton("Choose your clips", id: "homeVoiceover", action: onVoiceover)
         case .greenScreen:
             // v3 (PO 8 Dec): the background is chosen in its own camera (free, no product question, no Clean Cut).
             cameraButtons(record: { onGreenScreen(false) }, upload: { onGreenScreen(true) })
@@ -1466,7 +1461,7 @@ struct CreateWithMenu: View {
                     .foregroundStyle(Color(fixed: night ? 0xAAAAB4 : 0x6B7385))
                 LazyVGrid(columns: grid, spacing: 18) {
                     ForEach(Self.order) { mode in
-                        ToolCard(title: mode.title, icon: mode.toolIcon, night: night, soon: mode == .voiceover,
+                        ToolCard(title: mode.title, icon: mode.toolIcon, night: night,
                                  selected: mode == selected) { onPick(mode) }
                             .accessibilityIdentifier("createWith_\(mode.rawValue)")
                     }
@@ -1553,8 +1548,6 @@ struct CreateWithMenu: View {
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(outline(mode, hero: false))
             .shadow(color: Color(fixed: 0x0E1F6B, opacity: 0.15), radius: 8, y: 3)
-            // Voiceover is not ready yet: dimmed (it still opens and says "soon").
-            .opacity(mode == .voiceover ? 0.6 : 1)
         }
         .buttonStyle(BubblePress())
         .accessibilityIdentifier("createWith_\(mode.rawValue)")
