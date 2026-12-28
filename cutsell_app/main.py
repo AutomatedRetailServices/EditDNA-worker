@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 
 from copy import deepcopy
 from typing import Any, Optional
@@ -482,7 +483,32 @@ def capabilities():
     """What this server can do (the app checks before using a newer flow; an older server answers 404)."""
     return {"audio_first": True, "video_ready": True, "idempotent_multipart_complete": True, "mix": True,
             "plan_week": True, "clone_layers": True, "match": True, "match_reference": True,
-            "motion_graphics": True, "kit": True}
+            "motion_graphics": True, "kit": True, "voiceover_match": voiceover_match_on()}
+
+
+def voiceover_match_on() -> bool:
+    """Off until CUTSELL_VOICEOVER_MATCH=1: the app hides "Match with Selly" while this is false."""
+    return os.environ.get("CUTSELL_VOICEOVER_MATCH", "").strip() == "1"
+
+
+class VoiceoverMatchRequest(BaseModel):
+    project_id: str = Field(min_length=1, max_length=200)
+    user_id: str = Field(min_length=1, max_length=200)
+    language_hint: Optional[str] = Field(default=None, max_length=8)
+
+
+@app.post("/v1/voiceover/match", status_code=status.HTTP_202_ACCEPTED)
+def submit_voiceover_match(payload: VoiceoverMatchRequest):
+    """Voiceover (PO 28 Dec 2026): fit this project's saved clips to its saved voice. The new cut is the job result
+    (GET /v1/jobs/{job_id}); the phone applies it as one edit."""
+    if not voiceover_match_on():
+        raise HTTPException(status_code=404, detail="voiceover_match_off")
+    from cutsell_worker.queueing import enqueue_voiceover
+    try:
+        submission = enqueue_voiceover(payload.model_dump())
+    except ProcessingLimitError:
+        raise HTTPException(status_code=429, detail="voiceover_hourly_limit", headers={"Retry-After": "300"})
+    return {"job_id": submission.job_id, "queue": submission.queue_name}
 
 
 class CloneFile(BaseModel):

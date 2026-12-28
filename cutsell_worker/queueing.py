@@ -167,6 +167,24 @@ def enqueue_match(payload: dict, *, queue=None, kind: str | None = "match", time
     return QueueSubmission(job_id=str(job.id), queue_name=str(getattr(target, "name", "cutsell")))
 
 
+def enqueue_voiceover(payload: dict, *, queue=None, kind: str | None = "voiceover", timeout: int = 900) -> QueueSubmission:
+    """Voiceover "Match with Selly" (PO 28 Dec 2026): her voice heard and her clips looked at
+    (cutsell_worker.voiceover_match). The answer is the job's result; the draft is not written."""
+    guard(str(payload.get("user_id") or ""), kind)
+    target = queue or get_queue()
+    job = target.enqueue(
+        "cutsell_worker.voiceover_match.run_voiceover_job",
+        payload,
+        job_timeout=timeout,
+        result_ttl=86400,
+        failure_ttl=86400,
+        meta={"user_id": str(payload.get("user_id") or ""), "project_id": str(payload.get("project_id") or ""),
+              "voiceover": True},
+    )
+    threading.Thread(target=wake_worker, name="wake-worker", daemon=True).start()
+    return QueueSubmission(job_id=str(job.id), queue_name=str(getattr(target, "name", "cutsell")))
+
+
 def enqueue_captions(payload: dict, *, queue=None, timeout: int = 900) -> QueueSubmission:
     """Plan my week: posting captions for planned videos that do not have one yet (written once)."""
     target = queue or get_queue()
