@@ -1259,9 +1259,16 @@ struct EditorV4View: View {
                         .position(x: at(133), y: 18)
                 }
                 Button { playback.togglePlayback() } label: {
+                    // Blue and raised (PO 28 Dec, picture Botones_debajo_del_video.png: only Play changes).
                     Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 24, weight: .regular))
-                        .foregroundStyle(Color(fixed: 0x1A1F36))
+                        .font(.system(size: 17, weight: .regular))
+                        .foregroundStyle(Color(fixed: 0xFFFFFF))
+                        .offset(x: playback.isPlaying ? 0 : 1)
+                        .frame(width: 36, height: 34)
+                        .background(LinearGradient(colors: [Color(fixed: 0x4D8CFF), Color(fixed: 0x1B46FA)], startPoint: .top, endPoint: .bottom),
+                                    in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                        .background(Color(fixed: 0x0F2FC4), in: RoundedRectangle(cornerRadius: 15, style: .continuous).offset(y: 2))
+                        .shadow(color: Color(fixed: 0x1B46FA, opacity: 0.28), radius: 4, y: 3)
                         .frame(width: 44, height: 36)
                         .contentShape(Rectangle())
                 }
