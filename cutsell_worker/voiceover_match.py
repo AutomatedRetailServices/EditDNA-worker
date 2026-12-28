@@ -219,3 +219,41 @@ def run_voiceover_match(payload: Mapping, *, fetch: Optional[Callable] = None, t
                         "end": round(float(clips[p.clip]["start"]) + p.end, 3)} for p in result.pieces],
             "missing_sec": round(result.missing_sec, 3), "unused": [lengths[i][0] for i in result.unused],
             "matched": result.matched, "clips": {c.clip_id: c.kind for c in cleaned}, "looked": looked}
+
+
+# ------------------------------------------------------------------ from a saved project (the queue's job)
+
+def request_from_draft(draft: Mapping, sources: Sequence[Mapping], asset_uri: Callable[[str], Optional[str]]) -> dict:
+    """What run_voiceover_match needs, read from her SAVED draft: the clips in her order (the project's own sources and
+    the ones added in the editor, `broll_sources`) and every recorded voice that is not muted."""
+    uris = {str(s.get("source_asset_id")): str(s.get("uri") or "") for s in [*sources, *(draft.get("broll_sources") or [])]}
+    clips = []
+    for clip in draft.get("selected") or []:
+        uri = uris.get(str(clip.get("source_asset_id")))
+        if not uri:
+            raise ValueError("a clip has no video")
+        clips.append({"clip_id": str(clip["clip_id"]), "uri": uri, "start": float(clip["start"]), "end": float(clip["end"])})
+    voice = []
+    for item in draft.get("audio_clips") or []:
+        if item.get("kind") != "voice" or item.get("muted"):
+            continue
+        uri = asset_uri(str(item.get("asset_id") or ""))
+        if not uri:
+            raise ValueError("a voice has no sound")
+        voice.append({"uri": uri, "start": float(item["start"]), "source_in": float(item["source_in"]), "source_out": float(item["source_out"])})
+    return {"clips": clips, "voice": voice}
+
+
+def run_voiceover_job(payload: Mapping, *, store=None, asset_uri: Optional[Callable] = None, **deps) -> dict:
+    """payload: user_id, project_id, language_hint. The job's result is the answer; the draft is not touched."""
+    user_id, project_id = str(payload["user_id"]), str(payload["project_id"])
+    if store is None:
+        from . import draft_store as store
+    if asset_uri is None:
+        def asset_uri(asset_id: str) -> Optional[str]:
+            from .timeline_asset_registry_store import get_timeline_asset
+            asset = get_timeline_asset(user_id=user_id, project_id=project_id, asset_id=asset_id)
+            return asset.storage_reference if asset is not None else None
+    snapshot = store.get_draft_snapshot(user_id=user_id, project_id=project_id)
+    request = request_from_draft(snapshot["draft"], snapshot.get("sources") or [], asset_uri)
+    return run_voiceover_match({**request, "language_hint": payload.get("language_hint")}, **deps)

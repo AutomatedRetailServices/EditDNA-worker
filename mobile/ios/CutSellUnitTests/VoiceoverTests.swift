@@ -31,6 +31,28 @@ final class VoiceoverTests: XCTestCase {
         XCTAssertEqual(out["video_volume"]?.doubleValue, 0)
     }
 
+    func testSellysAnswerKeepsWhatSheDidToEachClip() {
+        let selected: [JSONValue] = [
+            .object(["clip_id": .string("a"), "start": .number(0), "end": .number(20), "mirror": .bool(true), "speed": .number(2)]),
+            .object(["clip_id": .string("b"), "start": .number(1), "end": .number(9)]),
+        ]
+        let answer = JSONValue.object(["pieces": .array([
+            .object(["clip_id": .string("b"), "start": .number(5), "end": .number(8)]),
+            .object(["clip_id": .string("a"), "start": .number(1), "end": .number(4)]),
+            .object(["clip_id": .string("a"), "start": .number(9), "end": .number(12)]),
+            .object(["clip_id": .string("a"), "start": .number(9), "end": .number(9)]),      // empty: ignored
+        ])])
+        let pieces = VoiceoverPiece.list(answer)
+        XCTAssertEqual(pieces.count, 3)
+        let out = VoiceoverPiece.apply(pieces, to: selected)!.compactMap(\.objectValue)
+        XCTAssertEqual(out.map { $0["clip_id"]!.stringValue! }, ["b", "a", "a_vo2"])
+        XCTAssertEqual(out.map { $0["start"]!.doubleValue! }, [5, 1, 9])
+        XCTAssertEqual(out[2]["mirror"]?.boolValue, true)
+        XCTAssertNil(out[1]["speed"])
+        XCTAssertNil(VoiceoverPiece.apply([VoiceoverPiece(clipID: "gone", start: 0, end: 1)], to: selected))
+        XCTAssertNil(VoiceoverPiece.apply([], to: selected))
+    }
+
     func testMissingVideo() {
         XCTAssertEqual(VoiceoverMath.missing(voiceEnd: 54, cut: 46), 8)
         XCTAssertEqual(VoiceoverMath.missing(voiceEnd: 46.6, cut: 46), 1)

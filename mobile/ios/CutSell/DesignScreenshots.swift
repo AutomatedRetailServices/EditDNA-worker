@@ -262,9 +262,10 @@ struct DesignScreenshotRoot: View {
         case "voiceover_gallery":
             GalleryPickerView(onCancel: {}, onCreate: { _, _, _, _ in }, preview: GalleryPreview(durations: Self.durations, mode: .combine, selected: [0, 2, 4, 7]),
                               pickTitle: VoiceoverMath.nextTitle, allowedModes: [.combine], onOpenMany: { _, _ in .opened }, heading: "Voiceover")
-        case "voiceover_editor", "voiceover_short":
+        case "voiceover_editor", "voiceover_short", "voiceover_match", "voiceover_matching":
             let _ = (VoiceoverProjects.sample = true)
-            SampleEditor(state: EditorPreviewState(), voiceSeconds: screen == "voiceover_short" ? 45.6 : nil)
+            let _ = VoiceoverMatcher.shared.sample(available: screen != "voiceover_editor", working: screen == "voiceover_matching")
+            SampleEditor(state: EditorPreviewState(), voiceSeconds: ["voiceover_short": 45.6, "voiceover_match": 30, "voiceover_matching": 30][screen])
         case "editor_v4_caption_edit":
             SampleEditor(state: EditorPreviewState(panel: .captions("c1")), preset: "highlight_green")
         case "editor_v4_vo_record":

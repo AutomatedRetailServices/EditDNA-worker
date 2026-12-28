@@ -940,6 +940,7 @@ struct EditorV4View: View {
                 TrimFrameOverlay(scrub: scrub, url: model.previewVideoURL(forSource: scrub.sourceID))
                     .frame(width: size.width, height: size.height)
             }
+            SellyMatchingCover(projectID: model.project.projectID)
             if let countdown {
                 CountdownOverlayV5(value: countdown).frame(width: size.width, height: size.height)
             }
@@ -1620,13 +1621,15 @@ struct EditorV4View: View {
                     live {
                         if let card {
                             cardView(card).padding(.vertical, 8)
-                        } else if let missing = model.voiceoverMissing {
-                            VoiceoverMissingBar(seconds: missing) {
+                        } else if model.isVoiceover {
+                            VoiceoverBar(model: model, onAddClip: {
                                 playback.pause()
                                 playback.seek(to: model.timelineDuration)
                                 sheet = .brollGallery
-                            }
-                            .padding(.vertical, 8)
+                            }, onMatch: {
+                                playback.pause()
+                                VoiceoverMatcher.shared.start(model) { show(.message($0)) }
+                            })
                         }
                     }
                 }

@@ -86,3 +86,30 @@ def test_real_pictures(tmp_path):
     got = vm.sample_frames(str(video), 1.0, vm.frame_times(3.0))
     assert len(got) == 3 and all(len(f["jpeg_b64"]) > 1000 for f in got)
     assert vm.sample_frames(str(tmp_path / "none.mp4"), 0, [1]) == []
+
+
+def test_the_job_reads_her_saved_project_and_does_not_write_it():
+    draft = {"selected": [{"clip_id": "clone-001", "source_asset_id": "s1", "start": 0, "end": 8},
+                          {"clip_id": "broll_b", "source_asset_id": "src_b", "start": 1, "end": 9}],
+             "broll_sources": [{"source_asset_id": "src_b", "uri": "s3://b/b.mov"}],
+             "audio_clips": [{"kind": "voice", "asset_id": "v1", "start": 0, "source_in": 0, "source_out": 12},
+                             {"kind": "voice", "asset_id": "old", "start": 0, "source_in": 0, "source_out": 99, "muted": True},
+                             {"kind": "music", "asset_id": "m", "start": 0, "source_in": 0, "source_out": 99}]}
+
+    class Store:                                           # only a reader: a write would fail
+        @staticmethod
+        def get_draft_snapshot(user_id, project_id):
+            return {"draft": draft, "sources": [{"source_asset_id": "s1", "uri": "s3://b/a.mov"}]}
+
+    asked = []
+    out = vm.run_voiceover_job({"user_id": "u", "project_id": "p"}, store=Store,
+                               asset_uri=lambda a: asked.append(a) or "s3://b/v.m4a", fetch=lambda uri, path: path,
+                               transcribe=lambda path, language_hint=None: {"words": SAID},
+                               frames=lambda path, start, times: [], ask=lambda content: ("{}", {}))
+    assert asked == ["v1"] and total(out) == pytest.approx(12)
+    assert [p["clip_id"] for p in out["pieces"]] == ["clone-001", "broll_b"] and out["pieces"][1]["start"] == 1
+
+
+def test_a_clip_without_video_is_an_error():
+    with pytest.raises(ValueError):
+        vm.request_from_draft({"selected": [{"clip_id": "x", "source_asset_id": "gone", "start": 0, "end": 1}]}, [], lambda a: None)

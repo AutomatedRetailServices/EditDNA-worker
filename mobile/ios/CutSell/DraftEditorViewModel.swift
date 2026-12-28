@@ -2051,6 +2051,18 @@ final class DraftEditorViewModel: ObservableObject {
         return false
     }
 
+    /// Voiceover: the server has the project and her voice is saved.
+    var canMatchVoice: Bool {
+        isVoiceover && !localStage && !voiceClips.isEmpty && !pendingVoiceOvers.contains { !$0.isMusic }
+    }
+
+    /// Voiceover: her clips as Selly's answer says, in one step (one Undo).
+    func applyVoiceover(_ pieces: [VoiceoverPiece]) async -> Bool {
+        guard let selected = snapshot?.draft["selected"]?.arrayValue,
+              let clips = VoiceoverPiece.apply(pieces, to: selected) else { return false }
+        return await saveChange { $0["selected"] = .array(clips) }
+    }
+
     /// A server edit route (`/v1/draft-edits/...`, `/v1/overlays/...`) applied to the latest draft, then saved.
     @discardableResult
     private func editAndSave(_ path: String, _ fields: [String: JSONValue]) async -> Bool {
