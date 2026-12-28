@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import CutSell
 
@@ -79,8 +80,49 @@ final class VoiceoverTests: XCTestCase {
     func testTexts() {
         XCTAssertEqual(VoiceoverMath.nextTitle(0), "Next")
         XCTAssertEqual(VoiceoverMath.nextTitle(4), "Next · 4 clips")
-        for text in ["Record your voice", "Add a clip", "Tap your clips in the order you want.", "You need {} more seconds", "Choose your clips"] {
+        for text in ["Add your voice", "Tap a video to use its sound", "Taking its sound…", "Use only audio you own or have rights to.", VoiceFromVideo.failed, "Add a clip", "Tap your clips in the order you want.", "You need {} more seconds", "Choose your clips"] {
             XCTAssertNotNil(L10nES.table[text], text)
+        }
+    }
+
+    // MARK: Her voice from a video or a file
+
+    /// Two seconds of a 220 Hz tone (or of silence).
+    private func sound(_ level: Float, name: String) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(name)-\(UUID().uuidString).wav")
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 88_200))
+        buffer.frameLength = 88_200
+        for i in 0..<88_200 { buffer.floatChannelData![0][i] = level * sinf(Float(i) * 2 * .pi * 220 / 44_100) }
+        let file = try AVAudioFile(forWriting: url, settings: format.settings)
+        try file.write(from: buffer)
+        return url
+    }
+
+    func testTheSoundIsTakenAndASilentVideoSaysSo() async throws {
+        let voice = try await VoiceFromVideo.sound(of: sound(0.5, name: "tone"))
+        XCTAssertEqual(voice.pathExtension, "m4a")
+        let seconds = await PendingVoiceOverStore.duration(of: voice)
+        XCTAssertEqual(seconds, 2, accuracy: 0.15)
+        do {
+            _ = try await VoiceFromVideo.sound(of: sound(0, name: "silence"))
+            XCTFail("a silent video gave a voice")
+        } catch VoiceFromVideo.Failure.noSound {}
+    }
+
+    func testAnAudioFileBecomesAnM4a() async throws {
+        let made = await MusicImport.m4a(from: try sound(0.5, name: "file"))
+        let voice = try XCTUnwrap(made)
+        XCTAssertEqual(voice.pathExtension, "m4a")
+        let seconds = await PendingVoiceOverStore.duration(of: voice)
+        XCTAssertEqual(seconds, 2, accuracy: 0.15)
+    }
+
+    func testTheThreePlacesHaveSpanish() {
+        XCTAssertEqual(VoiceSource.allCases.map(\.title), ["Record now", "From a video", "Audio file"])
+        for source in VoiceSource.allCases {
+            XCTAssertNotNil(L10nES.table[source.title], source.title)
+            XCTAssertNotNil(L10nES.table[source.detail], source.detail)
         }
     }
 }

@@ -346,6 +346,9 @@ struct GalleryPickerView: View {
     var onOpenMany: (([PHAsset], @escaping @MainActor (String) -> Void) async -> GalleryQuickResult)? = nil
     /// Another title than "Recents" (Voiceover).
     var heading = "Recents"
+    /// The line under the grid with one-tap galleries, and what it says right after the tap.
+    var quickHint = "Tap a video to open it in Selly Editor"
+    var quickStart = "Opening the editor…"
 
     @StateObject private var library = GalleryLibrary()
     @State private var mode: CreateMode = .single
@@ -518,7 +521,7 @@ struct GalleryPickerView: View {
     private var quickPanel: some View {
         HStack(spacing: 10) {
             if quickText != nil { ProgressView().tint(Color(fixed: 0x1B46FA)) }
-            Text(L10n.tr(quickText ?? "Tap a video to open it in Selly Editor")).font(CS.jakarta(15.5, .bold))
+            Text(L10n.tr(quickText ?? quickHint)).font(CS.jakarta(15.5, .bold))
                 .foregroundStyle(Color(fixed: 0x0B1020)).monospacedDigit()
         }
         .frame(maxWidth: .infinity).frame(height: 64)
@@ -531,7 +534,7 @@ struct GalleryPickerView: View {
     private func openQuick(_ asset: PHAsset, _ open: @escaping (PHAsset, @escaping @MainActor (String) -> Void) async -> GalleryQuickResult) {
         guard quickText == nil else { return }
         selection = [asset.localIdentifier]
-        quickText = "Opening the editor…"
+        quickText = quickStart
         Task { @MainActor in
             let result = await open(asset, { quickText = $0 })
             quickText = nil

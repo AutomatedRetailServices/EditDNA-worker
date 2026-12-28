@@ -266,6 +266,9 @@ struct DesignScreenshotRoot: View {
             let _ = (VoiceoverProjects.sample = true)
             let _ = VoiceoverMatcher.shared.sample(available: screen != "voiceover_editor", working: screen == "voiceover_matching")
             SampleEditor(state: EditorPreviewState(), voiceSeconds: ["voiceover_short": 45.6, "voiceover_match": 30, "voiceover_matching": 30][screen])
+        case "voiceover_source":
+            let _ = (VoiceoverProjects.sample = true)
+            SampleEditor(state: EditorPreviewState(sheet: .voiceSource))
         case "editor_v4_caption_edit":
             SampleEditor(state: EditorPreviewState(panel: .captions("c1")), preset: "highlight_green")
         case "editor_v4_vo_record":

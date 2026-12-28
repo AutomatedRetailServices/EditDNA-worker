@@ -1,6 +1,7 @@
 import Combine
 import AVFoundation
 import AVKit
+import Photos
 import SwiftUI
 
 /// Editor v4 (Figma 04_Editor "Editor v4" 1-11, approved by Swanny on 13 Oct 2026).
@@ -65,6 +66,7 @@ struct EditorV4View: View {
     /// "Almost no voice" is shown once each time this editor opens on such a cut.
     private var littleSpeechShown: Bool { get { ui.littleSpeechShown } nonmutating set { ui.littleSpeechShown = newValue } }
     @AppStorage("cutsell.musicRightsNoticeShown") private var musicNoticeShown = false
+    @AppStorage("cutsell.voiceRightsNoticeShown") private var voiceRightsShown = false
     /// Build 17: the preview rebuilds when a sound finishes downloading or a clean copy is ready.
     @ObservedObject private var sounds = SfxLibrary.shared
     @ObservedObject private var cleaning = CleanAudioCenter.shared
@@ -398,9 +400,19 @@ struct EditorV4View: View {
                 }
             }
             .fileImporter(isPresented: $ui.musicPicker, allowedContentTypes: MusicImport.types) { result in
+                let asVoice = ui.voiceFile
+                ui.voiceFile = false
                 guard case .success(let url) = result else { return }
                 let at = playback.currentTime
                 Task {
+                    if asVoice {
+                        guard let voice = await MusicImport.m4a(from: url) else {
+                            model.errorMessage = "That audio couldn't be read. Please pick another file."
+                            return
+                        }
+                        _ = await placeVoice(voice)
+                        return
+                    }
                     guard let song = await MusicImport.m4a(from: url) else {
                         model.errorMessage = "That song couldn't be read. Please pick another file."
                         return
@@ -416,6 +428,10 @@ struct EditorV4View: View {
             } message: {
                 Text(L10n.tr("Use only music you own or have rights to."))
             }
+            .modifier(VoiceRightsAlert(source: $ui.voiceRights) { source in
+                voiceRightsShown = true
+                openVoiceSource(source)
+            })
             .onAppear {
                 ExportTracker.shared.visibleProjectID = project.projectID
                 appeared()
@@ -520,7 +536,7 @@ struct EditorV4View: View {
 
     private func presentations<V: View>(_ view: V) -> some View {
         view
-            .sheet(item: $ui.sheet) { which in sheetView(which) }
+            .sheet(item: $ui.sheet, onDismiss: { voiceSourceChosen() }) { which in sheetView(which) }
             .fullScreenCover(isPresented: $ui.fullScreen) { fullScreenPlayer }
             .fullScreenCover(isPresented: $ui.showExport) {
                 ExportSettingsView(model: model, exporter: deviceExport, settings: $ui.exportSettings, projectID: project.projectID,
@@ -1260,7 +1276,7 @@ struct EditorV4View: View {
                         .position(x: at(133), y: 18)
                 }
                 Button { playback.togglePlayback() } label: {
-                    // Blue and raised (PO 28 Dec, picture Botones_debajo_del_video.png: only Play changes).
+                    // Blue and raised; the others white and raised (PO 28 Dec, picture Botones_debajo_del_video.png).
                     Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 17, weight: .regular))
                         .foregroundStyle(Color(fixed: 0xFFFFFF))
@@ -1280,20 +1296,27 @@ struct EditorV4View: View {
                 keyframeControl
                     .accessibilityIdentifier("editorKeyframe")
                     .position(x: at(260), y: 18)
-                lineControl("arrow.uturn.backward", "Undo", id: "editorUndo") { Task { await model.undo() } }
-                    .position(x: at(311), y: 18)
-                lineControl("arrow.uturn.forward", "Redo", id: "editorRedo") { Task { await model.redo() } }
-                    .position(x: at(361), y: 18)
+                // Undo and redo together, a thin line between them.
+                HStack(spacing: 0) {
+                    lineControl("arrow.uturn.backward", "Undo", id: "editorUndo", raised: false) { Task { await model.undo() } }
+                    lineControl("arrow.uturn.forward", "Redo", id: "editorRedo", raised: false) { Task { await model.redo() } }
+                }
+                .frame(width: 88, height: 34)
+                .overlay { Rectangle().fill(Color(fixed: 0xD9DFEC)).frame(width: 1, height: 16) }
+                .softPuff(.white, in: Capsule())
+                .position(x: at(337), y: 18)
             }
         }
         .frame(height: 36)
     }
 
-    private func lineControl(_ symbol: String, _ label: String, id: String, action: @escaping () -> Void) -> some View {
+    private func lineControl(_ symbol: String, _ label: String, id: String, raised: Bool = true, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 20, weight: .regular))
+                .font(.system(size: 17, weight: .regular))
                 .foregroundStyle(Color(fixed: 0x1A1F36))
+                .frame(width: 36, height: 34)
+                .background { if raised { Self.raisedFace } }
                 .frame(width: 44, height: 36)
                 .contentShape(Rectangle())
         }
@@ -1302,19 +1325,25 @@ struct EditorV4View: View {
         .accessibilityIdentifier(id)
     }
 
+    private static var raisedFace: some View {
+        Color.clear.frame(width: 36, height: 34).softPuff(.white, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+    }
+
     /// ◇: outline = add a keyframe here; filled = the cursor is on one (tap deletes it).
     private var keyframeControl: some View {
         let onKey = keyframeUnderCursor != nil
         return Button { addKeyframe() } label: {
             Group {
                 if onKey {
-                    ZoomDiamond(isSelected: true).scaleEffect(1.5)
+                    ZoomDiamond(isSelected: true).scaleEffect(1.3)
                 } else {
-                    Image(systemName: "diamond").font(.system(size: 21, weight: .regular))
+                    Image(systemName: "diamond").font(.system(size: 18, weight: .regular))
                         .foregroundStyle(Color(fixed: 0x1A1F36))
                 }
             }
-            .frame(width: 36, height: 36)
+            .frame(width: 36, height: 34)
+            .background { Self.raisedFace }
+            .frame(width: 44, height: 36)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1609,7 +1638,13 @@ struct EditorV4View: View {
                         onAddVideo: { playback.pause(); sheet = .brollGallery },
                         onAddVoice: {
                             if model.needsFirstVoice { playback.seek(to: 0) }     // the whole video from its start
-                            openVoiceOver()
+                            // Voiceover (PO 28 Dec): recorded now, from another video or from a file.
+                            if model.isVoiceover {
+                                playback.pause()
+                                sheet = .voiceSource
+                            } else {
+                                openVoiceOver()
+                            }
                         },
                         onAddOverlay: { openOverlayPanel() },
                         onToggleVideoSound: { toggleVideoSound() },
@@ -1699,6 +1734,7 @@ struct EditorV4View: View {
                 show(.message("\(name) added · tap ↶ to undo", undo: true))
             }, onMusic: {
                 playback.pause()
+                ui.voiceFile = false
                 if musicNoticeShown { musicPicker = true } else { musicNotice = true }
             }, onClose: { closeCard() })
         }
@@ -1834,7 +1870,64 @@ struct EditorV4View: View {
             AddCaptionsSheet(model: model, playhead: playback.currentTime)
         case .voiceOver:
             EmptyView()
+        case .voiceSource:
+            VoiceSourceSheet { source in
+                ui.voiceSource = source          // opened once this sheet is gone (voiceSourceChosen)
+                sheet = nil
+            }
+            .presentationDetents([.height(VoiceSourceSheet.height)])
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(36)
+            .presentationBackground(Color(fixed: 0xFFFFFF))
+        case .voiceFromVideo:
+            GalleryPickerView(
+                onCancel: { sheet = nil }, onCreate: { _, _, _, _ in },
+                pickTitle: { _ in "" }, pickLimit: 1, allowedModes: [.single],
+                onQuick: { asset, say in await addVoice(from: asset, say: say) },
+                heading: "From a video", quickHint: "Tap a video to use its sound", quickStart: "Taking its sound…"
+            )
         }
+    }
+
+    // MARK: Voiceover: where the voice comes from (PO 28 Dec)
+
+    private func voiceSourceChosen() {
+        guard let source = ui.voiceSource else { return }
+        ui.voiceSource = nil
+        switch source {
+        case .record: openVoiceOver()
+        case .video, .file:
+            if voiceRightsShown { openVoiceSource(source) } else { ui.voiceRights = source }
+        }
+    }
+
+    private func openVoiceSource(_ source: VoiceSource) {
+        if source == .video { sheet = .voiceFromVideo } else { ui.voiceFile = true; ui.musicPicker = true }
+    }
+
+    /// Only the sound of a gallery video, as her voice. That video is not added to the edit.
+    private func addVoice(from asset: PHAsset, say: @escaping @MainActor (String) -> Void) async -> GalleryQuickResult {
+        do {
+            let sound = try await VoiceFromVideo.sound(of: asset)
+            defer { try? FileManager.default.removeItem(at: sound) }
+            guard await placeVoice(sound) else { return .message(model.errorMessage ?? VoiceFromVideo.failed) }
+            sheet = nil
+            return .opened
+        } catch GalleryExport.Failure.unsupported {
+            return .problem(.unsupportedMedia)
+        } catch VoiceFromVideo.Failure.noSound {
+            return .message("That video has no sound. Pick another one.")
+        } catch {
+            return .message(VoiceFromVideo.failed)
+        }
+    }
+
+    /// On the mic row like a recorded one: the first at 0:00, the next ones at the line (or right after the last).
+    private func placeVoice(_ file: URL) async -> Bool {
+        let at = model.needsFirstVoice ? 0 : playback.currentTime
+        guard await model.addRecordedVoiceOver(fileURL: file, at: at) != .failed else { return false }
+        show(.message("Voice added · tap ↶ to undo", undo: true))
+        return true
     }
 
     // MARK: Actions
@@ -2235,6 +2328,10 @@ final class EditorUIState: ObservableObject {
     @Published var recordAgainID: String?
     @Published var musicPicker: Bool = false
     @Published var musicNotice: Bool = false
+    /// Voiceover: what she tapped in "Add your voice", its rights notice, and "the file picked is her voice".
+    @Published var voiceSource: VoiceSource?
+    @Published var voiceRights: VoiceSource?
+    @Published var voiceFile: Bool = false
     @Published var toolMenu: ToolMenu = .main
     @Published var littleSpeechShown: Bool = false
     @Published var keyPending: TransformValue?
@@ -2302,7 +2399,7 @@ final class EditorParts {
 
     /// Another screen is over the editor: iOS may leave what is behind for later.
     private var covered: Bool {
-        ui.sheet != nil || ui.showExport || ui.fullScreen || ui.musicPicker || ui.musicNotice || ui.renaming || ui.confirmDiscardVoice
+        ui.sheet != nil || ui.showExport || ui.fullScreen || ui.musicPicker || ui.musicNotice || ui.voiceRights != nil || ui.renaming || ui.confirmDiscardVoice
     }
 }
 

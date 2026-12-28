@@ -277,6 +277,8 @@ struct EditorV2View: View {
             BrollView(model: model, initialPlacementID: nil)
         case .export:
             ExportSheet(model: model)
+        case .voiceSource, .voiceFromVideo:
+            EmptyView()                 // Voiceover: only in EditorV4View
         }
     }
 
@@ -864,6 +866,8 @@ enum EditorSheet: String, Identifiable {
     /// Build 18: the Overlay panel's Photo button (the choice travels with the sheet; a separate
     /// @State was read stale on the first presentation and Photo opened videos only).
     case overlayPhoto
+    /// Voiceover (PO 28 Dec): where the voice comes from, and the gallery to take it from a video.
+    case voiceSource, voiceFromVideo
     var id: String { rawValue }
 }
 
