@@ -108,7 +108,8 @@ struct VoiceoverBar: View {
     let onMatch: () -> Void
 
     var body: some View {
-        Group {
+        // A VStack, not a Group: with nothing to show a Group is empty and `.task` never ran.
+        VStack(spacing: 0) {
             if matcher.projectID == model.project.projectID {
                 EmptyView()
             } else if let missing = model.voiceoverMissing {
