@@ -201,7 +201,7 @@ enum L10nES {
         "See details": "Ver detalles",
         "How we use AI": "Cómo usamos la IA",
         "Turns the speech in your video into text.": "Convierte lo que dices en tu video en texto.",
-        "Reads that text to pick your best takes and to suggest a product if you did not pick one. It sees a few still pictures: from your video to aim the zooms, from your B-roll to place it, and the screenshot you add in My idea. It never receives the whole video or the audio.": "Lee ese texto para elegir tus mejores tomas y sugerirte un producto si no elegiste uno. Ve unas pocas imágenes fijas: de tu video para apuntar los zooms, de tu B-roll para colocarlo, y la captura que agregas en My idea. Nunca recibe el video completo ni el audio.",
+        "Reads that text to pick your best takes and to suggest a product if you did not pick one. It sees a few still pictures: from your video to aim the zooms, from your B-roll to place it, from your Voiceover clips to match them to your voice, and the screenshot you add in My idea. It never receives the whole video or the audio.": "Lee ese texto para elegir tus mejores tomas y sugerirte un producto si no elegiste uno. Ve unas pocas imágenes fijas: de tu video para apuntar los zooms, de tu B-roll para colocarlo, de tus clips de Voiceover para unirlos a tu voz, y la captura que agregas en My idea. Nunca recibe el video completo ni el audio.",
         "Where your videos are": "Dónde están tus videos",
         "Cloudflare and Amazon Web Services store them. Modal renders your cut. No other AI service receives your content.": "Cloudflare y Amazon Web Services los guardan. Modal arma tu corte. Ningún otro servicio de IA recibe tu contenido.",
         "Your content is yours": "Tu contenido es tuyo",

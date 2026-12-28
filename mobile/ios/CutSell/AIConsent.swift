@@ -174,7 +174,7 @@ struct AIDetailsView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(L10n.tr("How we use AI")).font(CS.inter(23, .bold)).foregroundStyle(CS.wiInk)
                     part("Deepgram", "Turns the speech in your video into text.")
-                    part("Claude, by Anthropic", "Reads that text to pick your best takes and to suggest a product if you did not pick one. It sees a few still pictures: from your video to aim the zooms, from your B-roll to place it, and the screenshot you add in My idea. It never receives the whole video or the audio.")
+                    part("Claude, by Anthropic", "Reads that text to pick your best takes and to suggest a product if you did not pick one. It sees a few still pictures: from your video to aim the zooms, from your B-roll to place it, from your Voiceover clips to match them to your voice, and the screenshot you add in My idea. It never receives the whole video or the audio.")
                     part("Where your videos are", "Cloudflare and Amazon Web Services store them. Modal renders your cut. No other AI service receives your content.")
                     part("Your content is yours", "We never sell it. You can delete your cuts or your account at any time.")
                     HStack(spacing: 20) {

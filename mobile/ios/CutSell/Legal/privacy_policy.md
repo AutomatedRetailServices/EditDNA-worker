@@ -28,7 +28,7 @@ We use your data only to run CutSell:
 CutSell uses two AI services, and only these two:
 
 - **Deepgram:** speech to text. It receives the audio of your videos.
-- **Anthropic (Claude):** AI that helps choose the best takes, places captions and zooms, and, only when you did not pick a product yourself, suggests which product a video is about. It receives the transcript of your videos. When you pick the brand and product yourself, it is not asked about the product. It also receives a few still pictures, only for these three things: small frames of your video at the moments of a zoom, to aim it; small frames of the B-roll videos and photos you add, to place them where they fit; and the screenshot you choose in Shop board → My idea, to read its layout. It never receives the whole video or the audio.
+- **Anthropic (Claude):** AI that helps choose the best takes, places captions and zooms, and, only when you did not pick a product yourself, suggests which product a video is about. It receives the transcript of your videos. When you pick the brand and product yourself, it is not asked about the product. It also receives a few still pictures, only for these four things: small frames of your video at the moments of a zoom, to aim it; small frames of the B-roll videos and photos you add, to place them where they fit; small frames of the clips of a Voiceover video when you tap "Match with Selly", to fit them to what you say; and the screenshot you choose in Shop board → My idea, to read its layout. It never receives the whole video or the audio.
 
 No other AI service receives your content. No AI service receives your voice-overs, your music, or any photo or video picture other than the ones listed above.
 
