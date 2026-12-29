@@ -49,6 +49,18 @@ final class MutedVideoSoundTests: XCTestCase {
         return model
     }
 
+    /// The same volumes without the meter taps: reading a mix with a tap offline never finishes on the simulator. What goes
+    /// through the taps is checked by really playing (PlaybackMeter).
+    private func volumesOnly(_ mix: AVAudioMix?) -> AVAudioMix? {
+        guard let copy = mix?.mutableCopy() as? AVMutableAudioMix else { return nil }
+        copy.inputParameters = copy.inputParameters.map { input in
+            guard let plain = input.mutableCopy() as? AVMutableAudioMixInputParameters else { return input }
+            plain.audioTapProcessor = nil
+            return plain
+        }
+        return copy
+    }
+
     func testAddedAudioIsHeardWithTheVideoMuted() async throws {
         let video = try await SyntheticVideo.make(seconds: 4)
         for (kind, volume, clipsMuted, seconds) in [("voice", 1.0, false, 3.0), ("voice", 0, false, 3), ("voice", 0, false, 9),
@@ -59,7 +71,7 @@ final class MutedVideoSoundTests: XCTestCase {
             let playback = DraftPlaybackController()
             await playback.rebuild(from: model)
             let item = try XCTUnwrap(playback.player.currentItem, name)
-            let heard = await MixSelfTest.loudness(of: item.asset, mix: item.audioMix)
+            let heard = await MixSelfTest.loudness(of: item.asset, mix: volumesOnly(item.audioMix))
             XCTAssertGreaterThanOrEqual(heard.count, 3, name)
             XCTAssertGreaterThan(heard.dropFirst().first ?? -120, -30, "preview: \(name) \(heard)")
             if volume == 0 || clipsMuted, seconds < 4 { XCTAssertLessThan(heard[3], -60, "the video is off: \(name) \(heard)") }
@@ -74,6 +86,7 @@ final class MutedVideoSoundTests: XCTestCase {
             try await Task.sleep(nanoseconds: 1_500_000_000)
             playback.pause()
             let played = PlaybackMeter.shared.heard()
+            print("MUTED-TEST \(name) preview=\(heard) export=\(exported) playing=\(played)")
             if let level = played["a1"] { XCTAssertGreaterThan(level, -30, "playing: \(name)") }
         }
     }
@@ -89,7 +102,7 @@ final class MutedVideoSoundTests: XCTestCase {
             XCTAssertEqual(model.previewVoices.first?.volume, 1)
             await playback.rebuild(from: model)
             let item = try XCTUnwrap(playback.player.currentItem)
-            let heard = await MixSelfTest.loudness(of: item.asset, mix: item.audioMix)
+            let heard = await MixSelfTest.loudness(of: item.asset, mix: volumesOnly(item.audioMix))
             XCTAssertGreaterThan(heard.dropFirst().first ?? -120, -30, "off=\(off) \(heard)")
         }
     }
