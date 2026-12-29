@@ -2057,10 +2057,11 @@ final class DraftEditorViewModel: ObservableObject {
     }
 
     /// Voiceover: her clips as Selly's answer says, in one step (one Undo).
-    func applyVoiceover(_ pieces: [VoiceoverPiece]) async -> Bool {
+    func applyVoiceover(_ pieces: [VoiceoverPiece]) async -> VoiceoverOutcome {
         guard let selected = snapshot?.draft["selected"]?.arrayValue,
-              let clips = VoiceoverPiece.apply(pieces, to: selected) else { return false }
-        return await saveChange { $0["selected"] = .array(clips) }
+              let clips = VoiceoverPiece.apply(pieces, to: selected) else { return .failed }
+        if VoiceoverPiece.same(clips, selected) { return .unchanged }
+        return await saveChange { $0["selected"] = .array(clips) } ? .changed : .failed
     }
 
     /// A server edit route (`/v1/draft-edits/...`, `/v1/overlays/...`) applied to the latest draft, then saved.

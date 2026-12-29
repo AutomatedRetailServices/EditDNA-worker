@@ -2221,6 +2221,7 @@ enum L10nES {
         "Match with Selly": "Unir con Selly",
         "Selly is matching your clips": "Selly está uniendo tus clips",
         "Your clips follow your voice now": "Tus clips ya siguen tu voz",
+        "Your clips already fit your voice. Nothing to cut.": "Tus clips ya van con tu voz. No hubo nada que cortar.",
         "Selly couldn't match your clips. Nothing changed.": "Selly no pudo unir tus clips. Nada cambió.",
         "Your clips changed. Tap Match with Selly again.": "Tus clips cambiaron. Toca Unir con Selly otra vez.",
         "Add a clip": "Agregar clip",

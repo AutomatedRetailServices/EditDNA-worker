@@ -37,6 +37,28 @@ struct VoiceoverPiece: Equatable {
         }
         return out.isEmpty ? nil : out
     }
+
+    /// The same parts in the same order (to a hundredth of a second): there was nothing to cut.
+    static func same(_ a: [JSONValue], _ b: [JSONValue]) -> Bool {
+        a.count == b.count && zip(a, b).allSatisfy { x, y in
+            x["clip_id"]?.stringValue == y["clip_id"]?.stringValue
+                && abs((x["start"]?.doubleValue ?? 0) - (y["start"]?.doubleValue ?? 0)) < 0.011
+                && abs((x["end"]?.doubleValue ?? 0) - (y["end"]?.doubleValue ?? 0)) < 0.011
+                && (y["speed"]?.doubleValue ?? 1) == 1
+        }
+    }
+}
+
+enum VoiceoverOutcome {
+    case changed, unchanged, failed
+
+    var message: String {
+        switch self {
+        case .changed: return "Your clips follow your voice now"
+        case .unchanged: return "Your clips already fit your voice. Nothing to cut."
+        case .failed: return "Selly couldn't match your clips. Nothing changed."
+        }
+    }
 }
 
 extension ServerCapabilities {
@@ -82,7 +104,8 @@ final class VoiceoverMatcher: ObservableObject {
                     if job.state == "finished", let result = job.result {
                         guard model.selectedClips == before else { say("Your clips changed. Tap Match with Selly again."); return }
                         let done = await model.applyVoiceover(VoiceoverPiece.list(result))
-                        say(done ? "Your clips follow your voice now" : "Selly couldn't match your clips. Nothing changed.")
+                        CutSellDiagnostics.log("voiceover_match", ["outcome": "\(done)", "pieces": String(VoiceoverPiece.list(result).count)])
+                        say(done.message)
                         return
                     }
                     if ["failed", "canceled", "stopped"].contains(job.state) { break }

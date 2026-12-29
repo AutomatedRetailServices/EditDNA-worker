@@ -54,6 +54,16 @@ final class VoiceoverTests: XCTestCase {
         XCTAssertNil(VoiceoverPiece.apply([], to: selected))
     }
 
+    func testSellySaysWhenThereWasNothingToCut() {
+        let selected: [JSONValue] = [.object(["clip_id": .string("a"), "start": .number(0), "end": .number(4)]),
+                                     .object(["clip_id": .string("b"), "start": .number(1), "end": .number(6)])]
+        let whole = [VoiceoverPiece(clipID: "a", start: 0, end: 4), VoiceoverPiece(clipID: "b", start: 1, end: 6.004)]
+        XCTAssertTrue(VoiceoverPiece.same(VoiceoverPiece.apply(whole, to: selected)!, selected))
+        let shorter = [VoiceoverPiece(clipID: "a", start: 0, end: 4), VoiceoverPiece(clipID: "b", start: 1, end: 5)]
+        XCTAssertFalse(VoiceoverPiece.same(VoiceoverPiece.apply(shorter, to: selected)!, selected))
+        XCTAssertNotNil(L10nES.table[VoiceoverOutcome.unchanged.message])
+    }
+
     func testMissingVideo() {
         XCTAssertEqual(VoiceoverMath.missing(voiceEnd: 54, cut: 46), 8)
         XCTAssertEqual(VoiceoverMath.missing(voiceEnd: 46.6, cut: 46), 1)
