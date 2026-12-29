@@ -53,3 +53,14 @@ def test_the_hourly_limit_answers_429(client, monkeypatch):
     monkeypatch.setenv("CUTSELL_VOICEOVER_MATCH", "1")
     monkeypatch.setattr(queueing, "guard", full)
     assert client.post("/v1/voiceover/match", json=BODY).status_code == 429
+
+
+def test_the_outcome_line_has_only_numbers(caplog):
+    result = {"pieces": [{"clip_id": "secret", "start": 1.0, "end": 3.5}], "matched": 1, "looked": True, "unused": [],
+              "missing_sec": 0.0, "clips": {"secret": "action"}}
+    main.log_voiceover_outcome(SimpleNamespace(result=result))
+    assert "clips=1 ambient=0 action=1 pieces=[2.5] matched=1" in caplog.text and "secret" not in caplog.text
+    caplog.clear()
+    main.log_voiceover_outcome(SimpleNamespace(result={"revision": 3}))
+    main.log_voiceover_outcome(SimpleNamespace(result=None))
+    assert not caplog.text

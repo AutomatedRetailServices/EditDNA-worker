@@ -826,7 +826,21 @@ def get_job(job_id: str, request: Request):
         raise HTTPException(status_code=404, detail="job not found") from None
     except PermissionError:
         raise HTTPException(status_code=403, detail="job does not belong to this user") from None
+    log_voiceover_outcome(snapshot)
     return JobStatusResponse(**snapshot.__dict__)
+
+
+def log_voiceover_outcome(snapshot) -> None:
+    """One line with what "Match with Selly" did (only numbers: no words, names, ids or links)."""
+    result = snapshot.result
+    if not isinstance(result, dict) or not {"pieces", "matched", "looked"} <= set(result):
+        return
+    kinds = list((result.get("clips") or {}).values())
+    pieces = [round(float(p["end"]) - float(p["start"]), 1) for p in result["pieces"]]
+    logging.getLogger("cutsell.voiceover").warning(
+        "voiceover_outcome clips=%d ambient=%d action=%d pieces=%s matched=%d unused=%d missing=%s looked=%s",
+        len(kinds), kinds.count("ambient"), kinds.count("action"), pieces, result["matched"],
+        len(result.get("unused") or ()), result.get("missing_sec"), result["looked"])
 
 
 @app.post("/v1/jobs/{job_id}/cancel", response_model=JobStatusResponse)
