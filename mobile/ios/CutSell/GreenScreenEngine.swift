@@ -191,7 +191,11 @@ final class BackdropVideoStore: @unchecked Sendable {
     private let lock = NSLock()
     private var files: [String: URL] = [:]
 
-    func file(for uri: String) -> URL? { lock.lock(); defer { lock.unlock() }; return files[uri] }
+    func file(for uri: String) -> URL? {
+        if let file = LocalEdits.url(forURI: uri) { return file }            // Selly Editor: the video is on this iPhone
+        lock.lock(); defer { lock.unlock() }
+        return files[uri]
+    }
 
     func put(uri: String, file: URL) { lock.lock(); files[uri] = file; lock.unlock() }
 

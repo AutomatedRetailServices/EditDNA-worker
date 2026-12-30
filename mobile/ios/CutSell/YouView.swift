@@ -554,6 +554,7 @@ enum StorageUsage {
                 Part(id: "sources", title: "Videos you uploaded", bytes: size(LocalCaches.folder("Sources")), freeable: true),
                 Part(id: "previews", title: "Previews", bytes: size(LocalCaches.folder("Preview720")) + size(LocalCaches.folder("BrollPicks")),
                      freeable: true),
+                Part(id: "edits", title: "Videos you are editing", bytes: size(support.appendingPathComponent("LocalEdits")), freeable: false),
                 Part(id: "uploads", title: "Copies being uploaded",
                      bytes: size(support.appendingPathComponent("Imports")) + size(support.appendingPathComponent("PreparedUploads")),
                      freeable: false),

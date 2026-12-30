@@ -203,13 +203,17 @@ extension DraftEditorViewModel {
         var uri: String?
         if pick.kind == "photo" || pick.kind == "video" {
             guard let local = pick.localURL else { return false }
-            do {
+            if onPhone {
+                uri = LocalEdits.keep(local, projectID: project.projectID,
+                                      name: "background_\(UUID().uuidString.prefix(8)).\(local.pathExtension.lowercased())")
+                guard uri != nil else { return false }
+            } else { do {
                 uri = try await OverlayUploadManager.shared.upload(fileURL: local, projectID: project.projectID,
                                                                    session: session).uri
             } catch {
                 CutSellDiagnostics.log("greenscreen_upload_failed", Retry.fields(error, ["kind": pick.kind]))
                 return false
-            }
+            } }
             if let uri {
                 if pick.kind == "video" {
                     BackdropVideoStore.shared.put(uri: uri, file: local)      // the preview plays it right away

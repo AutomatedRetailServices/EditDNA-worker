@@ -763,7 +763,10 @@ extension DraftEditorViewModel {
         case .audio(let id): updateAudioClip(id: id) { $0.clean = on }
         case .overlay: return
         }
-        if on { for key in cleanKeys(for: target) { CleanAudioCenter.shared.request(key, project: project) } }
+        guard on else { return }
+        // Made on the server: this video goes up now, and the cleaned copy is asked for when it is there (load()).
+        if onPhone { LocalFirst.shared.goOnline(project.projectID); return }
+        for key in cleanKeys(for: target) { CleanAudioCenter.shared.request(key, project: project) }
     }
 
     /// The editor opened: fetch (or ask for) every cleaned copy the draft already uses.

@@ -232,14 +232,19 @@ final class DraftEditorViewModel: ObservableObject {
     }
 
     private func finishPendingOverlay(_ item: PendingOverlay) async -> Bool {
-        let uploaded: OverlayPresignResponse
-        do {
-            uploaded = try await OverlayUploadManager.shared.upload(
-                fileURL: item.fileURL, projectID: project.projectID, session: session
-            ) { [weak self] value in Task { @MainActor in self?.setOverlayProgress(item.id, value) } }
-        } catch {
-            CutSellDiagnostics.log("overlay_upload_retry", ["attempt": "\(item.attempts)"])
-            return false
+        let uploaded: (uri: String, kind: String)
+        if onPhone {
+            uploaded = (LocalEdits.uri(project.projectID, "overlay_\(item.fileName)"), item.kind.rawValue)
+        } else {
+            do {
+                let sent = try await OverlayUploadManager.shared.upload(
+                    fileURL: item.fileURL, projectID: project.projectID, session: session
+                ) { [weak self] value in Task { @MainActor in self?.setOverlayProgress(item.id, value) } }
+                uploaded = (sent.uri, sent.kind)
+            } catch {
+                CutSellDiagnostics.log("overlay_upload_retry", ["attempt": "\(item.attempts)"])
+                return false
+            }
         }
         OverlayMediaStore.link(uri: uploaded.uri, fileName: item.fileName)
         CutSellDiagnostics.log("overlay_uploaded", ["kind": uploaded.kind])
@@ -357,7 +362,9 @@ final class DraftEditorViewModel: ObservableObject {
             errorMessage = "There isn't enough space on this iPhone for that video."
             return
         }
-        pendingBroll = PendingBroll(id: id, progress: 0)
+        // Selly Editor: the clip is in at once, from this iPhone; nothing is uploaded (PO 30 Dec).
+        let staysHere = onPhone
+        if !staysHere { pendingBroll = PendingBroll(id: id, progress: 0) }
         Task { @MainActor [weak self] in
             guard let self else { return }
             let length = await EditorMediaInfo.duration(of: local)
@@ -367,6 +374,14 @@ final class DraftEditorViewModel: ObservableObject {
                 return
             }
             var uri: String?
+            if staysHere {
+                OriginalLinks.carry(from: fileURL, to: local)
+                uri = LocalEdits.keep(local, projectID: self.project.projectID, name: "clip_\(local.lastPathComponent)", move: true)
+                guard uri != nil else {
+                    self.errorMessage = "There isn't enough space on this iPhone for that video."
+                    return
+                }
+            }
             for attempt in 0..<PendingVoiceOverStore.attemptsPerRound where uri == nil {
                 let wait = PendingVoiceOverStore.retryDelay(afterAttempt: attempt)
                 if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
@@ -392,7 +407,7 @@ final class DraftEditorViewModel: ObservableObject {
                 self.brollRetry = (fileURL: local, time: time)
                 return
             }
-            await SourceVideoCache.shared.store(fileURL: local, uri: uri)
+            if !staysHere { await SourceVideoCache.shared.store(fileURL: local, uri: uri) }
             let source: [String: JSONValue] = [
                 "source_asset_id": .string("src_\(id)"), "original_name": .string(local.lastPathComponent),
                 "uri": .string(uri), "duration_sec": .number((length * 1000).rounded() / 1000),
@@ -582,14 +597,17 @@ final class DraftEditorViewModel: ObservableObject {
 
     /// The server has the project: her edits go on top of its draft (after the ones still on their way).
     /// false = no connection; nothing is lost, it is called again.
-    func goLive(base: JSONValue) async -> Bool {
+    /// `online`: where each file that was only on this iPhone is now (LocalEdits).
+    func goLive(base: JSONValue, online: [String: String] = [:]) async -> Bool {
         let result = ResultBox()
-        await perform(predict: nil) { [weak self] in result.value = await self?.goLiveNow(base: base) ?? true }.value
+        await perform(predict: nil) { [weak self] in result.value = await self?.goLiveNow(base: base, online: online) ?? true }.value
         return result.value
     }
 
-    private func goLiveNow(base: JSONValue) async -> Bool {
-        guard localStage, let mine = snapshot?.draft else { return true }
+    private func goLiveNow(base: JSONValue, online: [String: String]) async -> Bool {
+        guard localStage, let edited = snapshot?.draft else { return true }
+        let mine = LocalEdits.replacing(online, in: edited)
+        guard LocalEdits.refs(in: mine).isEmpty else { return false }      // she added something meanwhile: it goes up first
         guard let fresh: DraftSnapshot = try? await api.request(
             "/v1/projects/\(project.projectID)/draft",
             query: [URLQueryItem(name: "user_id", value: session.userID)]) else { return false }
@@ -606,7 +624,8 @@ final class DraftEditorViewModel: ObservableObject {
                 errorMessage = Self.friendly(error)
             }
         }
-        localHistory = confirmedHistory.map { LocalDraft.merge(local: $0, base: base, server: fresh.draft) }
+        localHistory = confirmedHistory.map { LocalEdits.replacing(online, in: $0) }.filter { LocalEdits.refs(in: $0).isEmpty }
+            .map { LocalDraft.merge(local: $0, base: base, server: fresh.draft) }
         confirmedHistory = []
         localRedo = []
         localStage = false
@@ -871,6 +890,7 @@ final class DraftEditorViewModel: ObservableObject {
         if let local = LocalFirst.shared.snapshot(project.projectID) {
             LocalFirst.shared.attach(self)
             if snapshot == nil { localStage = true; snapshot = local }
+            if onPhone { resumePendingVoiceOvers() }
             await measureSourceDurations()
             Task { await SfxLibrary.shared.ensure() }
             return
@@ -1109,19 +1129,25 @@ final class DraftEditorViewModel: ObservableObject {
     /// or kept in the library when the cut can't take placements yet).
     private func finishPendingVoiceOver(_ item: PendingVoiceOver) async -> Bool {
         let file = PendingVoiceOverStore.fileURL(item)
-        let asset: TimelineMediaAsset
-        do {
-            asset = try await VoiceOverImportManager.shared.importAudio(
-                fileURL: file, projectID: project.projectID, session: session, api: api
-            )
-        } catch {
-            CutSellDiagnostics.log("voice_over_upload_retry", ["attempt": "\(item.attempts)"])
-            return false
+        let asset: (assetID: String, durationSec: Double)
+        let staysHere = onPhone
+        if staysHere {
+            asset = (LocalEdits.uri(project.projectID, "voice_\(item.fileName)"), item.duration)
+        } else {
+            do {
+                let sent = try await VoiceOverImportManager.shared.importAudio(
+                    fileURL: file, projectID: project.projectID, session: session, api: api
+                )
+                asset = (sent.assetID, sent.durationSec)
+            } catch {
+                CutSellDiagnostics.log("voice_over_upload_retry", ["attempt": "\(item.attempts)"])
+                return false
+            }
         }
         // Kept on this iPhone so the preview plays it on its own track.
         VoiceOverStore.save(file, assetID: asset.assetID)
         CutSellDiagnostics.log("voice_over_uploaded", ["seconds": String(format: "%.2f", asset.durationSec)])
-        await refreshTimelineAssetLibrary()
+        if !staysHere { await refreshTimelineAssetLibrary() }
         let length = asset.durationSec > 0 ? asset.durationSec : item.duration
         audioFileDurations[asset.assetID] = length
         // On the draft like every clip: one save (Undo removes it), the export mixes it in.
@@ -1848,6 +1874,7 @@ final class DraftEditorViewModel: ObservableObject {
         }
         // Build 23 (audio first): the export needs the full video; it may still be uploading in the
         // background. Wait for it (the editor already plays the iPhone's own copy).
+        if onPhone { LocalFirst.shared.goOnline(project.projectID) }      // the server's export needs the video there
         while localStage {
             exportPreparing = LocalFirst.shared.statuses[project.projectID].map(LocalFirstBanner.text) ?? "Uploading your video…"
             try? await Task.sleep(nanoseconds: 500_000_000)
@@ -1940,6 +1967,7 @@ final class DraftEditorViewModel: ObservableObject {
     }
 
     static func friendly(_ error: Error) -> String {
+        if case UploadFlowError.phoneIsFull = error { return "There isn't enough space on this iPhone for that video." }
         if isConflict(error) {
             return "This cut was changed somewhere else. We reloaded it — please try your change again."
         }
@@ -2026,6 +2054,7 @@ final class DraftEditorViewModel: ObservableObject {
                 undoSteps.append(.draft)
                 redoSteps.removeAll()
                 localRedo = []
+                LocalEdits.update(base.projectID, draft: edited)
                 return true
             }
             isSaving = true
@@ -2091,6 +2120,7 @@ final class DraftEditorViewModel: ObservableObject {
             guard let base = snapshot, let target = action == "undo" ? confirmedHistory.last : localRedo.popLast() else { return false }
             if action == "undo" { localRedo.append(base.draft) } else { confirmedHistory.append(base.draft) }
             snapshot = DraftSnapshot(projectID: base.projectID, userID: base.userID, revision: base.revision, draft: target, sources: base.sources)
+            LocalEdits.update(base.projectID, draft: target)
             return true
         }
         for attempt in 0..<2 {

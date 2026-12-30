@@ -75,7 +75,9 @@ extension DraftEditorViewModel {
         // Never another video's link for a clip whose own source is not known here.
         let source = sources.first { $0["source_asset_id"]?.stringValue == sourceID }
             ?? (sourceID == nil ? sources.first : nil)
+        // A video added in the editor has no link in the draft: its copy on this iPhone.
         return source?["playback_url"]?.stringValue.flatMap(URL.init(string:))
+            ?? source?["uri"]?.stringValue.flatMap { SourceVideoCache.localURL(forURI: $0) }
     }
 
     /// The video's own name (instead of "Untitled Cut"), without the extension.

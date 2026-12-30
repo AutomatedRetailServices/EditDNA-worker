@@ -42,6 +42,7 @@ actor SourceVideoCache {
 
     /// The local copy, if this iPhone has it (also marks it as recently used).
     nonisolated static func localURL(forURI uri: String) -> URL? {
+        if LocalEdits.isPhone(uri) { return LocalEdits.url(forURI: uri) }      // Selly Editor: her own file
         let url = file(forURI: uri)
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)

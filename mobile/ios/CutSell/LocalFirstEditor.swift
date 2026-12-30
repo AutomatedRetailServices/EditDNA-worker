@@ -103,14 +103,146 @@ final class LocalFirst: ObservableObject {
     @Published private(set) var statuses: [String: Status] = [:]
     private var entries: [String: Entry] = [:]
 
-    func snapshot(_ projectID: String) -> DraftSnapshot? { entries[projectID]?.opened }
-    func model(_ projectID: String) -> DraftEditorViewModel? { entries[projectID]?.model }
-    func isOpen(_ projectID: String) -> Bool { entries[projectID] != nil }
-    func attach(_ model: DraftEditorViewModel) { entries[model.project.projectID]?.model = model }
+    /// Selly Editor (LocalEdits): the editor open now, if any.
+    private let phoneModels = NSMapTable<NSString, DraftEditorViewModel>.strongToWeakObjects()
+    private var goingOnline: Set<String> = []
 
-    /// The video from Photos, its project, and the editor can open. Only this waits (a moment; longer if it is in iCloud).
+    func snapshot(_ projectID: String) -> DraftSnapshot? { entries[projectID]?.opened ?? LocalEdits.snapshot(projectID) }
+    func model(_ projectID: String) -> DraftEditorViewModel? {
+        entries[projectID]?.model ?? phoneModels.object(forKey: projectID as NSString)
+    }
+    func isOpen(_ projectID: String) -> Bool { entries[projectID] != nil || LocalEdits.has(projectID) }
+    func attach(_ model: DraftEditorViewModel) {
+        if entries[model.project.projectID] != nil { entries[model.project.projectID]?.model = model; return }
+        phoneModels.setObject(model, forKey: model.project.projectID as NSString)
+    }
+
+    /// Selly Editor: the video from Photos stays on this iPhone. The server only gets the project's name (so it is in
+    /// Edits); no video is uploaded and the engine does nothing (PO 30 Dec).
     func open(_ asset: PHAsset, appState: AppState, say: @escaping @MainActor (String) -> Void) async throws -> Project {
-        try await open([asset], voiceover: false, appState: appState, say: say)
+        guard let session = appState.session else { throw UploadFlowError.notSignedIn }
+        let began = Date()
+        let video = try await GalleryExport.export(asset, name: nil, progress: { part in
+            Task { @MainActor in say("Downloading from iCloud · \(Int(part * 100)) %") }
+        })
+        say("Opening the editor…")
+        let measured = (try? await AVURLAsset(url: video.url).load(.duration).seconds) ?? 0
+        let duration = ((measured.isFinite && measured > 0 ? measured : video.duration) * 1000).rounded() / 1000
+        let project: Project
+        do {
+            project = try await Retry.run("project") { try await appState.createProject(title: CreateFlowView.cutTitle([video])) }
+        } catch {
+            try? FileManager.default.removeItem(at: video.url)
+            throw error
+        }
+        let id = project.projectID
+        let suffix = video.url.pathExtension.isEmpty ? "mov" : video.url.pathExtension.lowercased()
+        guard let uri = LocalEdits.keep(video.url, projectID: id, name: "video.\(suffix)", move: true),
+              let file = LocalEdits.url(forURI: uri) else {
+            try? FileManager.default.removeItem(at: video.url)
+            try? await appState.deleteProject(project)
+            throw UploadFlowError.phoneIsFull
+        }
+        let base = LocalDraft.snapshot(projectID: id, userID: session.userID, uri: uri, file: file, duration: duration)
+        guard LocalEdits.save(.init(projectID: id, userID: session.userID, uri: uri, duration: duration, draft: base.draft)) else {
+            LocalEdits.remove(id)
+            try? await appState.deleteProject(project)
+            throw UploadFlowError.phoneIsFull
+        }
+        CutSellDiagnostics.log("phone_editor_open", ["seconds": String(format: "%.1f", Date().timeIntervalSince(began))])
+        Task { if let image = await CutTracker.firstFrame(of: file) { ThumbnailStore.shared.save(image, for: id) } }
+        return project
+    }
+
+    // MARK: A video of this iPhone goes online, only when she asks for something made on the server
+
+    func goOnline(_ projectID: String) {
+        guard LocalEdits.has(projectID), !goingOnline.contains(projectID), let model = model(projectID) else { return }
+        goingOnline.insert(projectID)
+        statuses[projectID] = Status()
+        Task {
+            defer { goingOnline.remove(projectID) }
+            guard await AIConsentCenter.shared.ensure() else { statuses[projectID] = nil; return }
+            await publish(projectID, model: model)
+        }
+    }
+
+    private func publish(_ id: String, model: DraftEditorViewModel) async {
+        guard let record = LocalEdits.load(id), let main = LocalEdits.url(forURI: record.uri) else { statuses[id]?.failed = true; return }
+        let session = model.session
+        let time = BackgroundTime("cutsell-phone-editor")
+        time.begin()
+        ActiveUploads.shared.insert(id)
+        defer { time.end(); ActiveUploads.shared.remove(id) }
+        var online: [String: String] = [:]
+        do {
+            let clips = LocalEdits.refs(in: model.snapshot?.draft ?? .null).compactMap { SourceVideoCache.localURL(forURI: $0) }
+            let sizes = ([main] + clips).map { Double(((try? FileManager.default.attributesOfItem(atPath: $0.path))?[.size] as? NSNumber)?.int64Value ?? 1) }
+            online[record.uri] = try await send(record.uri, id: id, session: session) { part in
+                Task { @MainActor in LocalFirst.shared.uploaded(id, Self.whole(sizes, sent: 0, part: part)) }
+            }
+            let body = CutSubmitter.CloneJobBody(
+                project_id: id, user_id: session.userID,
+                background: .init(uri: online[record.uri] ?? "", original_name: LocalDraft.name, duration_sec: record.duration), clones: [], captions: false)
+            struct Answer: Decodable { let job_id: String }
+            let job = try await persist(id) {
+                let answer: Answer = try await APIClient.shared.request("/v1/clones/jobs", method: "POST", body: body, timeout: 30)
+                return answer.job_id
+            }
+            try await waitForDraft(id, job: job, session: session)
+            let base = LocalDraft.snapshot(projectID: id, userID: session.userID, uri: record.uri, file: main, duration: record.duration)
+            // What she adds meanwhile goes up too: again until nothing in the draft is only on this iPhone.
+            var sent = 1
+            while true {
+                for uri in LocalEdits.refs(in: model.snapshot?.draft ?? .null).sorted() where online[uri] == nil {
+                    let index = min(sent, sizes.count - 1)
+                    online[uri] = try await send(uri, id: id, session: session) { part in
+                        Task { @MainActor in LocalFirst.shared.uploaded(id, Self.whole(sizes, sent: index, part: part)) }
+                    }
+                    sent += 1
+                }
+                if await model.goLive(base: base.draft, online: online) { break }
+                try await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+            for (phone, uri) in online {
+                if let file = LocalEdits.url(forURI: phone) { await SourceVideoCache.shared.store(fileURL: file, uri: uri) }
+            }
+            LocalEdits.remove(id)
+            statuses[id] = nil
+            AppStateBridge.markReady?(id)
+            try? await AppStateBridge.refreshProjects?()
+            CutSellDiagnostics.log("phone_editor_online", ["files": String(online.count)])
+            await model.load()
+        } catch {
+            CutSellDiagnostics.log("phone_editor_online_failed", Retry.fields(error))
+            statuses[id]?.waiting = false
+            statuses[id]?.failed = true
+        }
+    }
+
+    /// One file of the draft to the server, by what it is (its name says it); returns its address there.
+    private func send(_ uri: String, id: String, session: CutSellSession, progress: @escaping @Sendable (Double) -> Void) async throws -> String {
+        let name = LocalEdits.name(ofURI: uri)
+        if name.hasPrefix("voice_") {
+            guard let file = VoiceOverStore.url(for: uri) else { throw UploadError.emptyFile }
+            let asset = try await persist(id) { try await VoiceOverImportManager.shared.importAudio(fileURL: file, projectID: id, session: session) }
+            VoiceOverStore.save(file, assetID: asset.assetID)
+            return asset.assetID
+        }
+        if name.hasPrefix("overlay_") || name.hasPrefix("background_") {
+            let kept = OverlayMediaStore.localURL(forURI: uri)
+            guard let file = kept ?? LocalEdits.url(forURI: uri) else { throw UploadError.emptyFile }
+            let sent = try await persist(id) { try await OverlayUploadManager.shared.upload(fileURL: file, projectID: id, session: session) }
+            if let kept { OverlayMediaStore.link(uri: sent.uri, fileName: kept.lastPathComponent) }
+            return sent.uri
+        }
+        guard let file = LocalEdits.url(forURI: uri) else { throw UploadError.emptyFile }
+        let answer = try await persist(id) {
+            try await MultipartUploadManager.shared.upload(fileURL: file, projectID: id, session: session,
+                                                           contentType: EditorMediaInfo.contentType(for: file), progress: progress)
+        }
+        await MultipartUploadManager.shared.finished(fileURL: file, projectID: id)
+        return answer.sourceURI
     }
 
     /// Voiceover: several clips, in her order.
@@ -159,6 +291,7 @@ final class LocalFirst: ObservableObject {
 
     func retry(_ projectID: String) {
         guard statuses[projectID]?.failed == true else { return }
+        if LocalEdits.has(projectID) { goOnline(projectID); return }
         statuses[projectID] = Status()
         Task { await send(projectID) }
     }
@@ -232,7 +365,8 @@ final class LocalFirst: ObservableObject {
                 statuses[id]?.waiting = false
                 return value
             } catch {
-                guard Retry.retriable(error), !(error is CancellationError), let file = entries[id]?.file,
+                let kept = entries[id]?.file ?? LocalEdits.load(id).flatMap { LocalEdits.url(forURI: $0.uri) }
+                guard Retry.retriable(error), !(error is CancellationError), let file = kept,
                       FileManager.default.fileExists(atPath: file.path) else { throw error }
                 statuses[id]?.waiting = true
                 try await Task.sleep(nanoseconds: wait * 1_000_000_000)

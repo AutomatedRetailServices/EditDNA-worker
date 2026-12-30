@@ -1242,6 +1242,17 @@ struct ZoomDiamond: View {
     }
 }
 
+/// The frames along a clip. There were never more than 16 (672 points), so the rest of a long clip was blank (PO 30 Dec).
+enum ClipTiles {
+    static let most = 60
+
+    /// How many frames and how wide each one is: always the whole clip. 42 points, wider only in a very long clip.
+    static func layout(width: CGFloat) -> (count: Int, width: CGFloat) {
+        let count = max(1, min(most, Int((width / 42).rounded(.up))))
+        return (count, max(42, width / CGFloat(count)))
+    }
+}
+
 /// One clip of the video track (Figma: 50 high, white 1 pt border, 42-wide frames, the caption on
 /// top and the clip's audio at the bottom).
 private struct ClipBlockV4: View {
@@ -1256,12 +1267,12 @@ private struct ClipBlockV4: View {
     let isSelected: Bool
 
     var body: some View {
-        let tiles = max(1, min(16, Int((width / 42).rounded(.up))))
+        let (tiles, tileWidth) = ClipTiles.layout(width: width)
         ZStack(alignment: .topLeading) {
             HStack(spacing: 0) {
                 ForEach(0..<tiles, id: \.self) { index in
                     ClipFrameImage(url: url, seconds: sourceStart + 0.2 + length * Double(index) / Double(tiles))
-                        .frame(width: 42, height: 50)
+                        .frame(width: tileWidth, height: 50)
                         .clipped()
                 }
             }

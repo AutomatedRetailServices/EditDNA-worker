@@ -382,6 +382,7 @@ enum L10nES {
         "Continue without an account": "Seguir sin cuenta",
         "Control access, storage and consent": "Controla el acceso, el almacenamiento y el consentimiento",
         "Copies being uploaded": "Copias que se están subiendo",
+        "Videos you are editing": "Videos que estás editando",
         "Copy": "Copiar",
         "Couldn't clean the voice. Tap to try again.": "No se pudo limpiar la voz. Toca para intentarlo otra vez.",
         "Couldn't sign in right now. Please try again.": "No se pudo iniciar sesión ahora. Vuelve a intentarlo.",

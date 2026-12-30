@@ -162,6 +162,7 @@ final class AppState: ObservableObject {
             body: Body(user_id: session.userID, confirmation: "DELETE")
         )
         projects.removeAll { $0.id == project.id }
+        LocalEdits.remove(project.projectID)
     }
 
     func deleteAccount() async throws {
@@ -173,6 +174,7 @@ final class AppState: ObservableObject {
             method: "DELETE",
             body: Body(user_id: session.userID, confirmation: "DELETE MY ACCOUNT")
         )
+        LocalEdits.removeAll()
         // Clear in order (not via clearSession's detached task), then show the welcome screen:
         // the person chooses to sign in with Apple or continue without an account.
         KeychainStore.clear()

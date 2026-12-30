@@ -88,10 +88,13 @@ enum Retry {
 /// Build 22: failures of the upload flow itself, in plain words.
 enum UploadFlowError: LocalizedError {
     case notSignedIn
+    /// Selly Editor: the video could not be kept on this iPhone.
+    case phoneIsFull
 
     var errorDescription: String? {
         switch self {
         case .notSignedIn: return "CutSell is not signed in yet (no session)"
+        case .phoneIsFull: return "There isn't enough space on this iPhone for that video."
         }
     }
 }

@@ -414,7 +414,13 @@ final class BackgroundStore: @unchecked Sendable {
     private let lock = NSLock()
     private var images: [String: CIImage] = [:]
 
-    func image(for uri: String) -> CIImage? { lock.lock(); defer { lock.unlock() }; return images[uri] }
+    func image(for uri: String) -> CIImage? {
+        lock.lock(); defer { lock.unlock() }
+        if images[uri] == nil, let file = LocalEdits.url(forURI: uri) {      // Selly Editor: the photo is on this iPhone
+            images[uri] = CIImage(contentsOf: file, options: [.applyOrientationProperty: true])
+        }
+        return images[uri]
+    }
 
     /// Her photo already on this iPhone (just picked in Green screen): no download needed.
     func put(uri: String, image: CIImage) { lock.lock(); images[uri] = image; lock.unlock() }

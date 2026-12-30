@@ -122,10 +122,12 @@ struct ExportSettingsView: View {
                 if destination == .plan {
                     // 27 Dec: the day and time right here; then Week Plan opens with this video on its day (before, Week Plan
                     // opened without it).
-                    PlanWhichDayPop(projectIDs: [projectID]) { _ in
-                        exporter.reset()
-                        dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { AppRouter.shared.pending = .thisWeek }
+                    PlanNeedsVideo(projectID: projectID) {
+                        PlanWhichDayPop(projectIDs: [projectID]) { _ in
+                            exporter.reset()
+                            dismiss()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { AppRouter.shared.pending = .thisWeek }
+                        }
                     }
                 } else {
                     done(url)
@@ -449,6 +451,40 @@ struct ExportFailedView: View {
         .padding(.horizontal, 10)
         .frame(height: 44)
         .background(failed ? Color(fixed: 0xFDEBEC) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+/// Week Plan posts from the server's copy of the cut: a video edited only on this iPhone goes up first (only then).
+struct PlanNeedsVideo<Content: View>: View {
+    let projectID: String
+    @ViewBuilder let content: () -> Content
+    @ObservedObject private var local = LocalFirst.shared
+    @State private var waiting: Bool?
+
+    var body: some View {
+        Group {
+            if waiting == false || (waiting == nil && !LocalEdits.has(projectID)) {
+                content()
+            } else {
+                Button { local.retry(projectID) } label: {
+                    Text(L10n.tr(local.statuses[projectID].map(LocalFirstBanner.text) ?? "Saving your video · 0 %"))
+                        .font(CS.inter(15, .semibold)).foregroundStyle(CS.wiInk).monospacedDigit()
+                        .multilineTextAlignment(.center).frame(maxWidth: .infinity).frame(height: 90)
+                }
+                .buttonStyle(.plain)
+                .disabled(local.statuses[projectID]?.failed != true)
+                .accessibilityIdentifier("planSavingVideo")
+            }
+        }
+        .task {
+            guard LocalEdits.has(projectID) else { waiting = false; return }
+            waiting = true
+            local.goOnline(projectID)
+            while LocalEdits.has(projectID) {
+                do { try await Task.sleep(nanoseconds: 500_000_000) } catch { return }
+            }
+            waiting = false
+        }
     }
 }
 
