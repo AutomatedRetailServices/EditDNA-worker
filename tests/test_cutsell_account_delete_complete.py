@@ -7,7 +7,7 @@ import fakeredis
 import pytest
 
 import cutsell_worker.account_lifecycle as lifecycle
-from cutsell_worker import mix_store, post_plan, product_catalog
+from cutsell_worker import kit_store, mix_store, post_plan, product_catalog, share_links
 from cutsell_worker.project_store import project_index_key, project_key
 from cutsell_worker.render_versions import render_versions_key
 
@@ -33,6 +33,8 @@ def _seed(r, user, n):
         r.set(render_versions_key(user_id=user, project_id=pid), "[]")
     r.set(product_catalog.catalog_key(user), "{}")
     r.set(post_plan.plan_key(user), "{}")
+    r.set(kit_store.kit_key(user), "{}")
+    r.set(share_links.share_key(user), "{}")
     r.zadd(mix_store.index_key(user), {"mix_1": 1})
     r.set(mix_store.mix_key(user, "mix_1"), "{}")
 
@@ -49,7 +51,7 @@ def test_every_project_and_every_account_record_is_deleted(r):
         assert project_key(user_id="usr_other", project_id=f"prj_{i}").encode() in left
     assert product_catalog.catalog_key("usr_other").encode() in left
     assert mix_store.mix_key("usr_other", "mix_1").encode() in left
-    assert len(left) == 2 * 2 + 5 and before_other   # her 2 projects + 2 render lists + index, catalog, plan, mix index, mix
+    assert len(left) == 2 * 2 + 7 and before_other   # her 2 projects + 2 render lists + index, catalog, plan, kit, links, mix index, mix
 
 
 def test_a_failed_project_keeps_the_account_and_says_partial(r, monkeypatch):

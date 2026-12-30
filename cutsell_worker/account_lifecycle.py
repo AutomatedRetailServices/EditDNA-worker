@@ -83,6 +83,8 @@ def _user_keys(user_id: str) -> list[str]:
     from .mix_store import index_key as mix_index_key
     from .post_plan import plan_key, prints_key
     from .product_catalog import catalog_key
+    from .kit_store import kit_key
+    from .share_links import share_key
     return [
         project_index_key(user_id=user_id),
         notification_key(user_id),
@@ -90,6 +92,8 @@ def _user_keys(user_id: str) -> list[str]:
         prints_key(user_id),
         plan_key(user_id),
         catalog_key(user_id),
+        kit_key(user_id),     # 30 Dec: her rules, styles and file list were left behind
+        share_key(user_id),
         mix_index_key(user_id),
         "cutsell:v1:account_name:" + hashlib.sha256(user_id.encode()).hexdigest()[:24],
     ]
