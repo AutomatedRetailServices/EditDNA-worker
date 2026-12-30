@@ -417,7 +417,14 @@ final class DraftEditorViewModel: ObservableObject {
             }
             self.pendingBroll = nil
             self.brollRetry = nil
-            await self.perform(predict: change) { [weak self] in _ = await self?.saveChange(change) }.value
+            var wentOnline = false
+            await self.perform(predict: change) { [weak self] in
+                guard let self else { return }
+                // The video went online just now: this clip has to be there too.
+                if staysHere, !self.onPhone { wentOnline = true; return }
+                _ = await self.saveChange(change)
+            }.value
+            if wentOnline { self.addBrollClip(fileURL: fileURL, at: time) }
         }
     }
 

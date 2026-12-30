@@ -24,7 +24,8 @@ final class MutedVideoSoundTests: XCTestCase {
         return url
     }
 
-    private func model(video: URL, voice: URL, kind: String, volume: Double, clipsMuted: Bool, voiceSeconds: Double) -> DraftEditorViewModel {
+    private func model(video: URL, voice: URL, kind: String, volume: Double, clipsMuted: Bool, voiceSeconds: Double,
+                       user: String = "u") -> DraftEditorViewModel {
         let id = "mute-\(UUID().uuidString.prefix(8))"
         let assetID = "asset-\(id)"
         VoiceOverStore.save(voice, assetID: assetID)
@@ -44,7 +45,7 @@ final class MutedVideoSoundTests: XCTestCase {
         ])])
         let model = DraftEditorViewModel(project: Project(projectID: id, userID: "u", title: "t", state: "draft_ready", latestJobID: nil,
                                                           sourceCount: 1, updatedAt: nil),
-                                         session: CutSellSession(userID: "u", accessToken: "none"))
+                                         session: CutSellSession(userID: user, accessToken: "none"))
         model.snapshot = DraftSnapshot(projectID: id, userID: "u", revision: 1, draft: .object(draft), sources: base.sources)
         return model
     }
@@ -94,7 +95,8 @@ final class MutedVideoSoundTests: XCTestCase {
     /// The tap she makes: added first, then the video's sound off and on with the speaker button.
     func testTheSpeakerButtonOnlyTouchesTheVideo() async throws {
         let video = try await SyntheticVideo.make(seconds: 4)
-        let model = model(video: video, voice: try tone(3), kind: "voice", volume: 1, clipsMuted: false, voiceSeconds: 3)
+        // "sample": the edit stays (with no server the save fails and the tap is taken back; a slow Mac saw that).
+        let model = model(video: video, voice: try tone(3), kind: "voice", volume: 1, clipsMuted: false, voiceSeconds: 3, user: "sample")
         let playback = DraftPlaybackController()
         await playback.rebuild(from: model)
         for off in [true, false, true] {

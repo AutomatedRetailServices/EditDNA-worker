@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import CutSell
 
@@ -64,6 +65,43 @@ final class LocalEditsTests: XCTestCase {
             XCTAssertLessThanOrEqual(tiles.count, ClipTiles.most)
         }
         XCTAssertEqual(ClipTiles.layout(width: 1_100).width, 42)
+    }
+
+    /// The whole path with no server: open, add a video with "+", undo and redo, close, come back, and the Export's timeline.
+    @MainActor
+    func testAddingAVideoNeedsNoServer() async throws {
+        executionTimeAllowance = 240
+        let main = try await SyntheticVideo.make(seconds: 4), extra = try await SyntheticVideo.make(seconds: 2)
+        let uri = try XCTUnwrap(LocalEdits.keep(main, projectID: id, name: "video.mov"))
+        let base = LocalDraft.snapshot(projectID: id, userID: "u", uri: uri, file: LocalEdits.url(forURI: uri)!, duration: 4)
+        XCTAssertTrue(LocalEdits.save(.init(projectID: id, userID: "u", uri: uri, duration: 4, draft: base.draft)))
+        func editor() -> DraftEditorViewModel {
+            DraftEditorViewModel(project: Project(projectID: id, userID: "u", title: "t", state: "created", latestJobID: nil, sourceCount: 0, updatedAt: nil),
+                                 session: CutSellSession(userID: "u", accessToken: "none"))
+        }
+        let model = editor()
+        await model.load()
+        XCTAssertTrue(model.onPhone)
+        model.addBrollClip(fileURL: extra, at: 4)
+        XCTAssertNil(model.pendingBroll, "nothing is going up")
+        for _ in 0..<100 where model.selectedClips.count < 2 { try await Task.sleep(nanoseconds: 200_000_000) }
+        XCTAssertEqual(model.selectedClips.count, 2)
+        XCTAssertNil(model.errorMessage)
+        for _ in 0..<50 where LocalEdits.load(id)?.draft["selected"]?.arrayValue?.count != 2 { try await Task.sleep(nanoseconds: 100_000_000) }
+
+        let back = editor()                          // CutSell was closed
+        await back.load()
+        XCTAssertEqual(back.selectedClips.count, 2)
+        let sources = DeviceExport.neededSources(back)
+        XCTAssertEqual(sources.count, 2)
+        var assets: [String: AVAsset] = [:]
+        for source in sources {
+            let address = try XCTUnwrap(DeviceExport.uri(of: source, in: back))
+            XCTAssertTrue(LocalEdits.isPhone(address))
+            assets[source] = AVURLAsset(url: try XCTUnwrap(DeviceExport.localFile(forURI: address)))
+        }
+        let export = try await ExportTimeline.build(model: back, assets: assets)
+        XCTAssertEqual(export.duration, 6, accuracy: 0.3)
     }
 
     func testSpanish() {

@@ -794,7 +794,7 @@ struct EditorV4View: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("editorTitle")
-                if !model.localStage {
+                if !model.localStage || model.onPhone {      // the product goes with the project, not with the video
                     EditorProductChip(projectID: project.projectID) { displayTitle = $0 }
                 }
             }
