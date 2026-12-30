@@ -84,7 +84,6 @@ def _user_keys(user_id: str) -> list[str]:
     from .post_plan import plan_key, prints_key
     from .product_catalog import catalog_key
     from .kit_store import kit_key
-    from .share_links import share_key
     return [
         project_index_key(user_id=user_id),
         notification_key(user_id),
@@ -93,7 +92,6 @@ def _user_keys(user_id: str) -> list[str]:
         plan_key(user_id),
         catalog_key(user_id),
         kit_key(user_id),     # 30 Dec: her rules, styles and file list were left behind
-        share_key(user_id),
         mix_index_key(user_id),
         "cutsell:v1:account_name:" + hashlib.sha256(user_id.encode()).hexdigest()[:24],
     ]
@@ -281,11 +279,16 @@ def delete_account_data(*, user_id: str, redis_client=None, s3_client=None,
     mix_ids = [raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
                for raw in _members(redis_client, mix_index_key(user_id))]
 
+    from .share_links import account_keys
+    share_keys = account_keys(user_id, client=redis_client)   # links, short codes, taps; read before the session ends
+
     apple_revoke = revoke_apple_token(user_id=user_id, client=redis_client)
     sessions = revoke_all_sessions(user_id=user_id, client=redis_client)
     apple_binding_removed = delete_apple_binding(user_id=user_id, client=redis_client)
     pipe = redis_client.pipeline()
     for key in _user_keys(user_id):
+        pipe.delete(key)
+    for key in share_keys:
         pipe.delete(key)
     for mix_id in mix_ids:
         pipe.delete(mix_key(user_id, mix_id))

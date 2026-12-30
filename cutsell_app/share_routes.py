@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from cutsell_worker import product_catalog, share_links
@@ -104,3 +105,15 @@ def preview(user_id: str, product_id: str, version: int = 0, name: str = "Ana"):
     message = _guard(lambda: share_links.build_message(share_links.load(user_id), product_id,
                                                        product_name=product_name, commenter=name, version=version))
     return {"message": message}
+
+
+public_router = APIRouter(tags=["share"], dependencies=[Depends(_require_on)])
+
+
+@public_router.get("/l/{code}")
+def open_short_link(code: str):
+    """What a person opens from the message. No session; never cached, so a corrected product is followed at once."""
+    url = _guard(lambda: share_links.follow(code))
+    if not url:
+        raise HTTPException(status_code=404, detail="This link is no longer available.")
+    return RedirectResponse(url, status_code=302, headers={"Cache-Control": "no-store"})

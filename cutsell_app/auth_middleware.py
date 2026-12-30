@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import os
 from urllib.parse import parse_qs
 
@@ -10,6 +11,8 @@ from cutsell_worker.jobs import fetch_job_snapshot
 from cutsell_worker.usage_limits import check_processing_allowance
 
 PUBLIC_PATHS = {"/v1/healthz", "/v1/auth/session", "/v1/auth/apple", "/v1/auth/probe-session"}
+#: Short links people open from a message: no session, GET only, and only this exact shape.
+PUBLIC_SHORT_LINK = re.compile(r"/l/[A-Za-z0-9_-]{8,16}")
 MAX_JSON_BODY = 8 * 1024 * 1024
 
 # D-269 Stage 1: the ONE explicit, unambiguously-named way to disable auth
@@ -69,6 +72,9 @@ class AuthScopeMiddleware:
         path = str(scope.get("path") or "")
         required = _auth_required()
         if not required or path in PUBLIC_PATHS or scope.get("method") == "OPTIONS":
+            return await self.app(scope, receive, send)
+
+        if scope.get("method") == "GET" and PUBLIC_SHORT_LINK.fullmatch(path):
             return await self.app(scope, receive, send)
 
         headers = {bytes(k).lower(): bytes(v) for k, v in scope.get("headers") or ()}

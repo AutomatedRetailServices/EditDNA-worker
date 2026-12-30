@@ -22,7 +22,7 @@ from cutsell_app.account_me_routes import router as account_me_router
 from cutsell_app.script_routes import router as script_split_router
 from cutsell_app.shop_idea_routes import router as shop_idea_router
 from cutsell_app.kit_routes import router as kit_router
-from cutsell_app.share_routes import router as share_router, share_on
+from cutsell_app.share_routes import public_router as short_link_router, router as share_router, share_on
 from cutsell_app.feedback_routes import router as feedback_router
 from cutsell_app.job_retry_routes import router as job_retry_router
 from cutsell_app.multipart_routes import router as multipart_router
@@ -102,6 +102,7 @@ app.include_router(script_split_router)
 app.include_router(shop_idea_router)
 app.include_router(kit_router)
 app.include_router(share_router)
+app.include_router(short_link_router)
 
 
 class UploadPresignRequest(BaseModel):

@@ -17,6 +17,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import secrets
+from datetime import datetime, timezone
 from typing import Any, Callable
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -219,15 +221,81 @@ def word_for(data: dict, product_id: str | None, product_name: str = "") -> str:
 
 def links_for(data: dict, product_id: str | None) -> dict[str, str]:
     """The links that can really be sent for this product. No Store ID -> no Amazon link."""
-    entry = data["products"].get(product_id or "") or {}
-    off, out = set(entry.get("off") or ()), {}
-    if entry.get("tiktok") and "tiktok" not in off:
-        out["tiktok"] = entry["tiktok"]
-    if entry.get("asin") and data.get("store_id") and "amazon" not in off:
-        out["amazon"] = f"https://www.amazon.com/dp/{entry['asin']}?tag={data['store_id']}"
-    if entry.get("custom") and "custom" not in off:
-        out["custom"] = entry["custom"]
+    off = set((data["products"].get(product_id or "") or {}).get("off") or ())
+    found = {k: _real_link(data, product_id or "", k) for k in LINKS if k not in off}
+    return {k: url for k, url in found.items() if url}
+
+
+def _real_link(data: dict, product_id: str, kind: str) -> str | None:
+    """Where a link goes NOW, also when she stopped sending it: links already in someone's messages keep working."""
+    entry = data["products"].get(product_id) or {}
+    if kind == "amazon":
+        if not entry.get("asin") or not data.get("store_id"):
+            return None
+        return f"https://www.amazon.com/dp/{entry['asin']}?tag={data['store_id']}"
+    return entry.get(kind)
+
+
+# CutSell's own short links (cutsell.ai/l/...). The code points to the PRODUCT, not to an address: when she corrects
+# the product, the links already sent follow. Only a number of taps a day is kept, nothing about who tapped.
+
+
+def go_key(code: str) -> str:
+    return f"cutsell:v1:go:{code}"
+
+
+def taps_key(user_id: str) -> str:
+    return f"cutsell:v1:go_taps:{_scope(user_id)}"
+
+
+def short_links(user_id: str, product_id: str, base: str, *, client=None) -> dict[str, str]:
+    """{kind: short link} for the links that are on. A code is made once per product and kind."""
+    target = _redis_client(client)
+
+    def change(data):
+        entry = data["products"].setdefault(product_id, {})
+        codes = entry.setdefault("go", {})
+        for kind in links_for(data, product_id):
+            codes.setdefault(kind, secrets.token_urlsafe(8))
+
+    data = _update(user_id, change, client=client)
+    codes = data["products"][product_id]["go"]
+    out = {}
+    for kind in links_for(data, product_id):
+        target.set(go_key(codes[kind]), json.dumps({"user_id": user_id, "product_id": product_id, "kind": kind}))
+        out[kind] = f"{base.rstrip('/')}/l/{codes[kind]}"
     return out
+
+
+def follow(code: str, *, client=None, today: str | None = None) -> str | None:
+    """The address behind a short link, counting the tap. None when it no longer exists."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{8,16}", str(code or "")):
+        return None
+    target = _redis_client(client)
+    raw = target.get(go_key(code))
+    if not raw:
+        return None
+    ref = json.loads(raw)
+    url = _real_link(load(ref["user_id"], client=client), ref["product_id"], ref["kind"])
+    if url:
+        day = today or datetime.now(timezone.utc).date().isoformat()
+        target.hincrby(taps_key(ref["user_id"]), f"{ref['product_id']}|{ref['kind']}|{day}", 1)
+    return url
+
+
+def taps(user_id: str, *, client=None) -> dict[str, int]:
+    """Taps by product."""
+    out: dict[str, int] = {}
+    for field, count in _redis_client(client).hgetall(taps_key(user_id)).items():
+        product_id = (field.decode() if isinstance(field, bytes) else field).split("|")[0]
+        out[product_id] = out.get(product_id, 0) + int(count)
+    return out
+
+
+def account_keys(user_id: str, *, client=None) -> list[str]:
+    """Everything stored here for one creator, for account deletion."""
+    codes = [c for p in load(user_id, client=client)["products"].values() for c in (p.get("go") or {}).values()]
+    return [share_key(user_id), taps_key(user_id)] + [go_key(c) for c in codes]
 
 
 def asks_for_link(comment: str, word: str) -> bool:
@@ -250,9 +318,10 @@ def _fill(text: str, name: str, product: str) -> str:
     return "".join(name if p == "{name}" else product if p == "{product}" else p for p in parts)
 
 
-def build_message(data: dict, product_id: str, *, product_name: str, commenter: str, version: int) -> dict | None:
+def build_message(data: dict, product_id: str, *, product_name: str, commenter: str, version: int,
+                  links: dict[str, str] | None = None) -> dict | None:
     """The message for one comment, or None when there is no link to send (she is told; nothing empty goes out)."""
-    links = links_for(data, product_id)
+    links = links_for(data, product_id) if links is None else links   # `links`: her short links
     if not links:
         return None
     texts = data.get("messages") or DEFAULT_MESSAGES

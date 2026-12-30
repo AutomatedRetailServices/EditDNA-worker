@@ -115,3 +115,36 @@ def test_routes_are_off_by_default_then_work(r, monkeypatch):
     assert api.put("/v1/share/product", json={"user_id": "x", "product_id": pid, "word": "a"}).status_code == 404
     assert len(api.get("/v1/share/guide", params={"user_id": "u"}).json()["steps"]) == 3
     assert "tag=swanny-20" in api.get("/v1/share/preview", params={"user_id": "u", "product_id": pid}).json()["message"]["plain"]
+
+
+def test_short_links_follow_a_correction_count_taps_and_go_with_the_account(r):
+    sl.set_settings("u", store_id="swanny-20")
+    sl.set_product("u", "p", amazon="amazon.com/dp/B01MSSDEPK")
+    links = sl.short_links("u", "p", "https://cutsell.ai/")
+    assert links == sl.short_links("u", "p", "https://cutsell.ai") and links["amazon"].startswith("https://cutsell.ai/l/")
+    code = links["amazon"].rsplit("/", 1)[1]
+    assert sl.follow(code) == "https://www.amazon.com/dp/B01MSSDEPK?tag=swanny-20"
+    sl.set_product("u", "p", amazon="amazon.com/dp/B000000009", off=["amazon"])
+    assert sl.follow(code) == "https://www.amazon.com/dp/B000000009?tag=swanny-20"     # already sent: still works
+    assert sl.short_links("u", "p", "https://cutsell.ai") == {} and sl.taps("u") == {"p": 2}
+    assert sl.follow("nothere12") is None and sl.follow("../../x") is None
+    r.delete(*sl.account_keys("u"))
+    assert r.keys() == [] and sl.follow(code) is None
+
+
+def test_the_short_link_is_the_only_new_door_without_a_session(r, monkeypatch):
+    from fastapi.testclient import TestClient
+    from cutsell_app import auth_middleware
+    from cutsell_app.main import app
+    monkeypatch.setattr(auth_middleware, "_auth_required", lambda: True)
+    monkeypatch.setenv("CUTSELL_SHARE", "1")
+    sl.set_settings("u", store_id="swanny-20")
+    sl.set_product("u", "p", amazon="amazon.com/dp/B01MSSDEPK")
+    path = sl.short_links("u", "p", "https://x.co")["amazon"].replace("https://x.co", "")
+    api = TestClient(app, follow_redirects=False)
+    out = api.get(path)
+    assert out.status_code == 302 and out.headers["location"].endswith("?tag=swanny-20")
+    assert api.post(path).status_code == 401 and api.get("/v1/share?user_id=u").status_code == 401
+    assert api.get("/l/").status_code == 401 and api.get(path + "/x").status_code == 401
+    monkeypatch.delenv("CUTSELL_SHARE")
+    assert api.get(path).status_code == 404

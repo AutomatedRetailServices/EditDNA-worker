@@ -29,6 +29,9 @@ class FakePipe:
 
 
 class FakeRedis:
+    def get(self, key):
+        return None
+
     def pipeline(self):
         return FakePipe()
 
