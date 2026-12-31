@@ -63,6 +63,8 @@ GUIDE = (
      "where": "YouTube", "why": "Your videos need a channel to be posted to."},
     {"id": "amazon_store_id", "networks": NETWORKS, "optional": True, "title": "Add your Amazon Store ID",
      "where": "Amazon Associates", "why": "So Amazon pays you when someone buys from your link."},
+    {"id": "amazon_sites", "networks": NETWORKS, "optional": True, "title": "List your social accounts on Amazon",
+     "where": "Amazon Associates", "why": "Amazon wants to know every place where your links appear."},
 )
 
 
@@ -238,6 +240,8 @@ def _real_link(data: dict, product_id: str, kind: str) -> str | None:
 
 # CutSell's own short links (cutsell.ai/l/...). The code points to the PRODUCT, not to an address: when she corrects
 # the product, the links already sent follow. Only a number of taps a day is kept, nothing about who tapped.
+# NEVER for Amazon: its rules (Commission Statement 2(e)) take the commission away when a link passes through another
+# site by itself. The Amazon link is always amazon.com with her Store ID, so its taps are not counted here.
 
 
 def go_key(code: str) -> str:
@@ -256,12 +260,16 @@ def short_links(user_id: str, product_id: str, base: str, *, client=None) -> dic
         entry = data["products"].setdefault(product_id, {})
         codes = entry.setdefault("go", {})
         for kind in links_for(data, product_id):
-            codes.setdefault(kind, secrets.token_urlsafe(8))
+            if kind != "amazon":
+                codes.setdefault(kind, secrets.token_urlsafe(8))
 
     data = _update(user_id, change, client=client)
     codes = data["products"][product_id]["go"]
     out = {}
-    for kind in links_for(data, product_id):
+    for kind, url in links_for(data, product_id).items():
+        if kind == "amazon":
+            out[kind] = url
+            continue
         target.set(go_key(codes[kind]), json.dumps({"user_id": user_id, "product_id": product_id, "kind": kind}))
         out[kind] = f"{base.rstrip('/')}/l/{codes[kind]}"
     return out

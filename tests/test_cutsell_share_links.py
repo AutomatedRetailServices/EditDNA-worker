@@ -89,8 +89,8 @@ def test_message_has_the_links_the_commission_note_and_a_name_cannot_inject(r):
 
 def test_guide_has_every_step_she_needs_and_only_those():
     ids = lambda *a, **k: [s["id"] for s in sl.guide(*a, **k)]
-    assert ids(["youtube"]) == ["yt_channel", "amazon_store_id"]
-    assert ids(["instagram"]) == ["ig_professional", "ig_messages", "amazon_store_id"]
+    assert ids(["youtube"]) == ["yt_channel", "amazon_store_id", "amazon_sites"]
+    assert ids(["instagram"]) == ["ig_professional", "ig_messages", "amazon_store_id", "amazon_sites"]
     assert "tiktok_18" not in ids(["tiktok"]) and "fb_ig_link" in ids(["facebook", "instagram"])
     assert ids(list(sl.NETWORKS), import_videos=True) == [s["id"] for s in sl.GUIDE]
     assert ids([]) == [] and sl.guide(["youtube"], ["yt_channel"])[0]["done"]
@@ -113,19 +113,20 @@ def test_routes_are_off_by_default_then_work(r, monkeypatch):
     assert out["products"][0]["ready"] and out["products"][0]["word"] == "toner"
     assert api.put("/v1/share/settings", json={"user_id": "u", "store_id": "onamz-20"}).status_code == 422
     assert api.put("/v1/share/product", json={"user_id": "x", "product_id": pid, "word": "a"}).status_code == 404
-    assert len(api.get("/v1/share/guide", params={"user_id": "u"}).json()["steps"]) == 3
+    assert len(api.get("/v1/share/guide", params={"user_id": "u"}).json()["steps"]) == 4
     assert "tag=swanny-20" in api.get("/v1/share/preview", params={"user_id": "u", "product_id": pid}).json()["message"]["plain"]
 
 
 def test_short_links_follow_a_correction_count_taps_and_go_with_the_account(r):
     sl.set_settings("u", store_id="swanny-20")
-    sl.set_product("u", "p", amazon="amazon.com/dp/B01MSSDEPK")
+    sl.set_product("u", "p", amazon="amazon.com/dp/B01MSSDEPK", custom="https://mystore.com/x")
     links = sl.short_links("u", "p", "https://cutsell.ai/")
-    assert links == sl.short_links("u", "p", "https://cutsell.ai") and links["amazon"].startswith("https://cutsell.ai/l/")
-    code = links["amazon"].rsplit("/", 1)[1]
-    assert sl.follow(code) == "https://www.amazon.com/dp/B01MSSDEPK?tag=swanny-20"
-    sl.set_product("u", "p", amazon="amazon.com/dp/B000000009", off=["amazon"])
-    assert sl.follow(code) == "https://www.amazon.com/dp/B000000009?tag=swanny-20"     # already sent: still works
+    assert links == sl.short_links("u", "p", "https://cutsell.ai") and links["custom"].startswith("https://cutsell.ai/l/")
+    assert links["amazon"] == "https://www.amazon.com/dp/B01MSSDEPK?tag=swanny-20"     # through us it could lose the commission
+    code = links["custom"].rsplit("/", 1)[1]
+    assert sl.follow(code) == "https://mystore.com/x"
+    sl.set_product("u", "p", custom="https://mystore.com/y", off=["amazon", "custom"])
+    assert sl.follow(code) == "https://mystore.com/y"     # already sent: still works
     assert sl.short_links("u", "p", "https://cutsell.ai") == {} and sl.taps("u") == {"p": 2}
     assert sl.follow("nothere12") is None and sl.follow("../../x") is None
     r.delete(*sl.account_keys("u"))
@@ -139,11 +140,11 @@ def test_the_short_link_is_the_only_new_door_without_a_session(r, monkeypatch):
     monkeypatch.setattr(auth_middleware, "_auth_required", lambda: True)
     monkeypatch.setenv("CUTSELL_SHARE", "1")
     sl.set_settings("u", store_id="swanny-20")
-    sl.set_product("u", "p", amazon="amazon.com/dp/B01MSSDEPK")
-    path = sl.short_links("u", "p", "https://x.co")["amazon"].replace("https://x.co", "")
+    sl.set_product("u", "p", custom="https://mystore.com/x")
+    path = sl.short_links("u", "p", "https://x.co")["custom"].replace("https://x.co", "")
     api = TestClient(app, follow_redirects=False)
     out = api.get(path)
-    assert out.status_code == 302 and out.headers["location"].endswith("?tag=swanny-20")
+    assert out.status_code == 302 and out.headers["location"] == "https://mystore.com/x"
     assert api.post(path).status_code == 401 and api.get("/v1/share?user_id=u").status_code == 401
     assert api.get("/l/").status_code == 401 and api.get(path + "/x").status_code == 401
     monkeypatch.delenv("CUTSELL_SHARE")
