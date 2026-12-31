@@ -20,6 +20,12 @@ SURE, ASK = 0.80, 0.45
 LEAD = 0.12       # how far ahead of the second one it must be to be sure
 _FILLER = {"the", "and", "with", "for", "of", "a", "an", "in", "to", "by", "new", "official", "store", "shop", "hot",
            "sale", "viral", "tiktok", "amazon", "best", "seller", "free", "shipping", "pcs", "pc", "piece", "pieces"}
+# Words that make it ANOTHER product of the same line ("shimmer glass lip plump" is not "lip plump"). If only one of
+# the two names has one, it is never sure (31 Dec test with real results: it was sure of the wrong Tarte lip plump).
+_VERSION = {"mild", "mini", "travel", "trial", "sample", "refill", "kid", "baby", "men", "zero", "sugar", "free", "light",
+            "lite", "plus", "pro", "max", "ultra", "shimmer", "shimmery", "matte", "tinted", "liner", "oil", "balm", "serum",
+            "cream", "foam", "mask", "spray", "powder", "duo", "trio", "set", "kit", "bundle", "wardrobe", "case", "replacement",
+            "accessory", "book", "handbook", "guide", "wireless", "cordless", "waterproof", "scented", "unscented"}
 _UNITS = {"ounce": "oz", "ounces": "oz", "fl": "", "grams": "g", "gram": "g", "milliliter": "ml", "milliliters": "ml",
           "count": "ct", "counts": "ct", "pack": "pk", "packs": "pk", "capsules": "ct", "gummies": "ct"}
 _QTY = re.compile(r"(\d+(?:\.\d+)?)\s*(?:fl\s*)?(oz|ounces?|ml|milliliters?|grams?|g|lbs?|counts?|ct|packs?|pk|capsules)\b")
@@ -42,6 +48,11 @@ def words(text: str) -> set[str]:
             continue
         out.add(word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word)
     return out
+
+
+def _version(text: str, brand_words: set[str]) -> set[str]:
+    found = {w[:-1] if w.endswith("s") and w[:-1] in _VERSION else w for w in re.findall(r"[a-z]+", normalize(str(text or "").lower()))}
+    return (found & _VERSION) - brand_words
 
 
 def search_text(brand: str | None, name: str) -> str:
@@ -72,6 +83,9 @@ def score(brand: str | None, name: str, candidate: dict[str, Any]) -> float:
     mine, theirs = quantities(name), quantities(title)
     if any(unit in theirs and not mine[unit] & theirs[unit] for unit in mine):
         value = min(value, SURE - 0.05)
+    version = _version(name, brand_words) ^ _version(title, brand_words)
+    if version:
+        value = min(value, SURE - 0.05) - 0.05 * min(3, len(version))
     if not brand_words:
         value = min(value, SURE - 0.01)      # no brand known -> always ask
     return round(value, 3)

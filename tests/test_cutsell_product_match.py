@@ -42,3 +42,15 @@ def test_bad_rows_and_repeats_are_ignored():
 
 def test_search_text_drops_shop_noise():
     assert pm.search_text("CeraVe", "HOT SALE CeraVe Hydrating Cleanser Free Shipping") == "CeraVe Hydrating Cleanser"
+
+
+def test_another_version_of_the_same_line_is_never_sure():
+    """31 Dec: real search results. It was sure of the wrong one (Tarte shimmer glass)."""
+    assert one("Tarte", "maracuja juicy lip plump rose", "tarte maracuja juicy shimmer glass lip plump full size, rose") == "ask"
+    goli = [{"asin": "B0F284XV4Z", "title": "Goli Zero Sugar Apple Cider Vinegar Gummies 60 Count"},
+            {"asin": "B07R8GD47V", "title": "Goli Apple Cider Vinegar Gummies - Worlds First ACV Gummy with Vitamin B12 60 Count"}]
+    out = pm.choose("Goli", "apple cider vinegar gummies 60 count", goli)
+    assert out["answer"] == "sure" and out["pick"]["asin"] == "B07R8GD47V"
+    bissell = [{"asin": "B0D847DFL3", "title": "Bundle of BISSELL Little Green Portable Carpet Cleaner 1400B + Pet Pro Oxy"},
+               {"asin": "B0016HF5GK", "title": "BISSELL Little Green Multi-Purpose Portable Carpet Cleaner, 1400B"}]
+    assert pm.choose("Bissell", "Little Green portable carpet cleaner 1400B", bissell)["pick"]["asin"] == "B0016HF5GK"
